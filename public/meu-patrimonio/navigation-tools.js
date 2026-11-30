@@ -234,7 +234,7 @@
     };
   }
   refreshPendingBadges();
-}
+
   function installMobileNavigation() {
     const dock = document.querySelector('#mobileNavDock');
     const panel = document.querySelector('#mobileNavPanel');
