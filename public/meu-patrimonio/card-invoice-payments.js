@@ -9,6 +9,78 @@ function cardInvoicePaymentItems(cardId, month) {
   );
 }
 
+function cardInvoiceReconciliationCard(card, month, items, estimatedTotal, isClosed) {
+  if (!isClosed) return "";
+  const key = `${String(card.id)}::${month}`;
+  const saved = db.settings?.invoiceReconciliation?.[key] || {};
+  const checkedIds = new Set((saved.checkedIds || []).map(String));
+  const checkedItems = items.filter((item) => checkedIds.has(String(item.id)));
+  const checkedCents = checkedItems.reduce((sum, item) => sum + Math.round(Number(item.amount || 0) * 100), 0);
+  const bankCents = saved.bankTotalCents != null && Number.isFinite(Number(saved.bankTotalCents)) ? Number(saved.bankTotalCents) : null;
+  const deltaCents = bankCents == null ? null : bankCents - checkedCents;
+  const allChecked = items.length > 0 && checkedItems.length === items.length;
+  const exact = allChecked && deltaCents === 0;
+  const canEdit = !authUser?.readOnly && hasFeature("expenses.edit");
+  const inputs = items.map((item) => {
+    const checked = checkedIds.has(String(item.id));
+    return `<label class="invoice-reconcile-item ${checked ? "checked" : ""}"><input type="checkbox" data-reconcile-item="${esc(item.id)}" data-reconcile-card="${esc(card.id)}" data-reconcile-month="${esc(month)}" ${checked ? "checked" : ""} ${canEdit ? "" : "disabled"}><span><strong>${esc(item.name || "Lançamento")}</strong><small>${esc(item.category || "Despesa")}${Number(item.installments || 1) > 1 ? ` · Parcela ${esc(item.part || 1)}/${esc(item.installments)}` : ""}</small></span><b>${money(item.amount)}</b></label>`;
+  }).join("");
+  let status = "Informe o total cobrado pelo banco e confira os lançamentos.";
+  let statusClass = "pending";
+  if (bankCents != null) {
+    if (exact) {
+      status = "Conferência concluída: todos os itens foram marcados e o total bate com o banco.";
+      statusClass = "matched";
+    } else if (allChecked) {
+      status = `Todos os itens conferidos. Diferença em relação ao banco: ${money(Math.abs(deltaCents) / 100)} ${deltaCents > 0 ? "a mais no banco" : "a mais nos lançamentos"}.`;
+      statusClass = "mismatch";
+    } else {
+      status = `${checkedItems.length} de ${items.length} itens conferidos · soma marcada ${money(checkedCents / 100)} · diferença para o total do banco ${money(Math.abs(deltaCents) / 100)}.`;
+      statusClass = "pending";
+    }
+  }
+  return `<details class="invoice-reconciliation"><summary><span><strong>Conferir fatura fechada</strong><small>${items.length} lançamento(s) · estimativa ${money(estimatedTotal)}</small></span><span class="invoice-reconcile-badge ${statusClass}">${exact ? "Conferida" : "Conferir"}</span></summary><div class="invoice-reconcile-body"><p class="invoice-estimate-note">Marque cada lançamento localizado no aplicativo do banco. A conferência compara a soma marcada com o total cobrado informado por você.</p><label class="invoice-reconcile-total"><span>Total cobrado pelo banco</span><span class="invoice-reconcile-money"><span>R$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" aria-label="Total cobrado pelo banco" data-reconcile-total data-reconcile-card="${esc(card.id)}" data-reconcile-month="${esc(month)}" value="${bankCents == null ? "" : (bankCents / 100).toFixed(2)}" ${canEdit ? "" : "disabled"}></span></label><div class="invoice-reconcile-summary ${statusClass}" role="status" aria-live="polite"><span>${esc(status)}</span><strong>Soma marcada: ${money(checkedCents / 100)}</strong></div><div class="invoice-reconcile-list">${inputs || '<div class="empty">Esta fatura não tem lançamentos para conferir.</div>'}</div><small class="metric">A comparação usa centavos para evitar diferenças de arredondamento.</small></div></details>`;
+}
+
+function persistInvoiceReconciliation(target) {
+  const cardId = String(target.dataset.reconcileCard || "");
+  const month = String(target.dataset.reconcileMonth || "");
+  if (!cardId || !/^\d{4}-\d{2}$/.test(month) || !db?.settings) return;
+  const key = `${cardId}::${month}`;
+  db.settings.invoiceReconciliation ||= {};
+  const previous = db.settings.invoiceReconciliation[key] || {};
+  const card = (db.cards || []).find((entry) => String(entry.id) === cardId);
+  const items = card ? cardInvoicePaymentItems(cardId, month) : [];
+  const checkedIds = Array.isArray(previous.checkedIds) ? previous.checkedIds.map(String) : [];
+  const state = { ...previous, checkedIds };
+  if (target.matches("[data-reconcile-total]")) {
+    const amount = target.value === "" ? null : Number(target.value);
+    if (amount != null && (!Number.isFinite(amount) || amount < 0 || amount > 100000000)) {
+      toast("Informe um total válido para a fatura.");
+      return;
+    }
+    state.bankTotalCents = amount == null ? null : Math.round(amount * 100);
+  } else {
+    const itemId = String(target.dataset.reconcileItem || "");
+    if (!items.some((item) => String(item.id) === itemId)) return;
+    state.checkedIds = target.checked
+      ? [...new Set([...checkedIds, itemId])]
+      : checkedIds.filter((id) => id !== itemId);
+  }
+  db.settings.invoiceReconciliation[key] = state;
+  save();
+  render();
+}
+
+if (!window.__invoiceReconciliationBound) {
+  window.__invoiceReconciliationBound = true;
+  document.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.matches("[data-reconcile-total], [data-reconcile-item]")) persistInvoiceReconciliation(target);
+  });
+}
+
 function cardInvoicePaymentSummary(card, month = selected()) {
   const statement = (db.cardStatements || []).find(
       (entry) => String(entry.cardId) === String(card.id) && entry.month === month,

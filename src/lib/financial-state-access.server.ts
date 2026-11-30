@@ -30,6 +30,31 @@ export function validateFinancialState(before: State, after: State) {
     return 'O nome fantasia ultrapassa o limite permitido.';
   if (!same(oldCompany.pixKey, company.pixKey) && String(company.pixKey || '').length > 120)
     return 'A chave Pix ultrapassa o limite permitido.';
+  const beforeProfiles = before?.financeProfiles || { PF: before?.patrimonioApp || before };
+  const afterProfiles = after?.financeProfiles || { PF: after?.patrimonioApp || after };
+  for (const profileName of ['PF', 'PJ']) {
+    const oldEntry = beforeProfiles[profileName] || {};
+    const nextEntry = afterProfiles[profileName] || {};
+    const oldChecks = oldEntry.settings?.invoiceReconciliation || {};
+    const nextChecks = nextEntry.settings?.invoiceReconciliation || {};
+    if (same(oldChecks, nextChecks)) continue;
+    if (!nextChecks || typeof nextChecks !== 'object' || Array.isArray(nextChecks) || Object.keys(nextChecks).length > 500)
+      return 'Os dados de conferência das faturas são inválidos.';
+    const cards = new Set((nextEntry.cards || []).map((card: State) => String(card.id)));
+    const items = nextEntry.items || [];
+    for (const [key, entry] of Object.entries(nextChecks) as [string, State][]) {
+      const match = key.match(/^(.{1,100})::(\d{4}-\d{2})$/);
+      if (!match || !cards.has(match[1]) || !entry || typeof entry !== 'object' || Array.isArray(entry))
+        return 'Uma conferência está vinculada a um cartão ou período inválido.';
+      if (entry.bankTotalCents != null && (!Number.isSafeInteger(entry.bankTotalCents) || entry.bankTotalCents < 0 || entry.bankTotalCents > 10_000_000_000))
+        return 'O total informado para conferência é inválido.';
+      if (!Array.isArray(entry.checkedIds) || entry.checkedIds.length > 500 || entry.checkedIds.some((id: unknown) => typeof id !== 'string' || id.length > 120))
+        return 'A lista de itens conferidos é inválida.';
+      const monthItems = new Set(items.filter((item: State) => item.kind === 'expense' && String(item.cardId || '') === match[1] && String(item.month) === match[2]).map((item: State) => String(item.id)));
+      if (entry.checkedIds.some((id: string) => !monthItems.has(id))) return 'A conferência contém um lançamento que não pertence a esta fatura.';
+      if (entry.open != null && typeof entry.open !== 'boolean') return 'O estado da conferência é inválido.';
+    }
+  }
   const oldItems = new Map((oldProfile.items || []).map((item: State) => [String(item.id), item]));
   for (const item of nextProfile.items || []) {
     const previous = oldItems.get(String(item.id));
@@ -78,6 +103,7 @@ function itemFeatures(before: State[], after: State[]) {
 
 function settingsFeature(key: string) {
   if (key === 'monthlyBudgets') return 'budgets.manage';
+  if (key === 'invoiceReconciliation') return 'expenses.edit';
   if (key === 'companyProfile') return 'settings.companyFiscal';
   if (['people', 'peopleInBill', 'personPhones', 'whatsappByPerson', 'pixByPerson'].includes(key)) return 'settings.people';
   if (['hiddenValues', 'privacyHidden'].includes(key)) return 'privacy.toggle';
@@ -131,6 +157,7 @@ function filteredProfile(profile: State, features: Set<string>): State {
     result.reimbursements = [];
   }
   if (!features.has('budgets.view') && result.settings) delete result.settings.monthlyBudgets;
+  if (!features.has('invoices.view') && result.settings) delete result.settings.invoiceReconciliation;
   return result;
 }
 
@@ -158,6 +185,8 @@ function mergeProfile(oldProfile: State, incoming: State, features: Set<string>)
   if (old.settings || incoming.settings) {
     next.settings = { ...(old.settings || {}), ...(incoming.settings || {}) };
     if (!features.has('budgets.view') && old.settings?.monthlyBudgets) next.settings.monthlyBudgets = old.settings.monthlyBudgets;
+    if (!features.has('expenses.edit') && old.settings?.invoiceReconciliation)
+      next.settings.invoiceReconciliation = old.settings.invoiceReconciliation;
   }
   return next;
 }
