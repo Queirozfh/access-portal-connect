@@ -138,11 +138,16 @@ async function readCloudState() {
   let source = result.state || {};
   stateUpdatedAt = result.updated_at || null;
   stateConflict = false;
+  authUser.readOnly = Boolean(authUser.readOnly || authUser.expired || result.read_only);
+  if (authUser.readOnly) authUser.expired = true;
   originalState = source;
   activeFinanceProfile = activeBusinessWorkspaceId ? "PJ" : localStorage.getItem("cdm-active-finance-profile-" + authUser.id) === "PJ" ? "PJ" : "PF";
   KEY = financeProfileKey();
-  let queued = localStorage.getItem("cdm-pending-state-" + accountRow);
-  if (queued) {
+  const queueKey = "cdm-pending-state-" + accountRow;
+  const queued = localStorage.getItem(queueKey);
+  // Keep queued edits untouched while access is read-only. The server copy remains
+  // authoritative until access is restored or the user downloads an export.
+  if (queued && !authUser.readOnly) {
     try {
       let pending = JSON.parse(queued),
         cached =
@@ -170,10 +175,17 @@ async function readCloudState() {
   localStorage.setItem(financeProfileMapKey(), JSON.stringify(financeProfileStates));
   localStorage.setItem(KEY, JSON.stringify(db));
   backendSyncEnabled = true;
-  document.querySelector("#saveStatus").textContent = queued ? "Alterações pendentes de sincronização" : "Salvo online";
-  if (queued) flushPendingState();
+  document.querySelector("#saveStatus").textContent = authUser.readOnly
+    ? queued ? "Somente consulta · alteração local preservada" : "Somente consulta"
+    : queued ? "Alterações pendentes de sincronização" : "Salvo online";
+  if (queued && !authUser.readOnly) flushPendingState();
 }
 function flushPendingState() {
+  if (authUser?.readOnly) {
+    const status = document.querySelector("#saveStatus");
+    if (status) status.textContent = "Somente consulta · alterações locais preservadas";
+    return backendWrites;
+  }
   if (stateConflict || pendingSyncBusy || !navigator.onLine || !backendSyncEnabled || !authUser) return backendWrites;
   pendingSyncBusy = true;
   backendWrites = backendWrites
@@ -198,6 +210,17 @@ function flushPendingState() {
           showSyncConflict();
           break;
         }
+        if (response.status === 403) {
+          const denied = await response.json().catch(() => ({}));
+          if (denied.read_only) {
+            authUser.readOnly = true;
+            authUser.expired = true;
+            if (typeof applyFeatureAccess === "function") applyFeatureAccess();
+            document.querySelector("#saveStatus").textContent = "Somente consulta · alterações locais preservadas";
+            break;
+          }
+          throw Error(denied.error || "Acesso negado para sincronizar as alterações.");
+        }
         if (!response.ok) throw Error("Não foi possível sincronizar as alterações pendentes.");
         const saved = await response.json();
         stateUpdatedAt = saved.updated_at || stateUpdatedAt;
@@ -219,9 +242,9 @@ function flushPendingState() {
         }
       }
       if (stateConflict) return;
-      document.querySelector("#saveStatus").textContent = navigator.onLine
-        ? "Salvo online"
-        : "Offline · alterações em fila";
+      document.querySelector("#saveStatus").textContent = authUser?.readOnly
+        ? "Somente consulta · alterações locais preservadas"
+        : navigator.onLine ? "Salvo online" : "Offline · alterações em fila";
     })
     .catch(() => {
       const status = document.querySelector("#saveStatus");
@@ -233,6 +256,12 @@ function flushPendingState() {
   return backendWrites;
 }
 function save() {
+  if (authUser?.readOnly) {
+    const status = document.querySelector("#saveStatus");
+    if (status) status.textContent = "Somente consulta";
+    toast("Seu período de acesso terminou. Consulte os planos para voltar a editar.");
+    return;
+  }
   if (!backendSyncEnabled || !authUser) {
     toast("Conecte-se para salvar.");
     return;
@@ -319,6 +348,7 @@ async function verifyAccount() {
     role: roles.ok && (await roles.json()) === true ? "admin" : "access",
     expiresAt,
     expired: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now()),
+    readOnly: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now()),
     accessLevel: previous?.accessLevel,
     features: previous?.features,
   };
@@ -468,26 +498,7 @@ window.addEventListener("online", () => {
     refreshAccess();
   }
 });
-function enterBillingOnly() {
-  if (!authUser) return;
-  authUser.expired = true;
-  backendSyncEnabled = false;
-  db = emptyState();
-  originalState = null;
-  page = "plano";
-  document.body.classList.add("billing-only");
-  document.querySelectorAll("#nav [data-page]").forEach((item) => {
-    item.hidden = item.dataset.page !== "plano";
-  });
-  document.querySelectorAll(".sidebar .side-label").forEach((label) => (label.hidden = true));
-  document.querySelector("#monthPicker").hidden = true;
-  for (const selector of ["#monthLockButton", "#privacyToggle", "#passwordButton", "#themeToggle"]) {
-    const element = document.querySelector(selector);
-    if (element) element.hidden = true;
-  }
-  document.querySelector("#accessNotice").innerHTML = "";
-  document.querySelector("#pageTitle").textContent = "Meu plano";
-}
+
 function restoreBillingNavigation() {
   document.body.classList.remove("billing-only");
   document.querySelectorAll("#nav [data-page], .sidebar .side-label").forEach((item) => (item.hidden = false));
@@ -498,18 +509,6 @@ function restoreBillingNavigation() {
 }
 async function startAuthenticatedApp() {
   await verifyAccount();
-  if (authUser.expired) {
-    enterBillingOnly();
-    document.body.classList.remove("auth-locked");
-    document.querySelector("#authScreen").hidden = true;
-    document.querySelector('[data-page="admin"]').style.display = "none";
-    document.querySelector("#logoutButton").textContent = (authUser.name || authUser.email || "U").slice(0, 1).toUpperCase();
-    applyTheme();
-    setupProfileMenu();
-    window.doLogout = logoutPortalAccount;
-    render();
-    return;
-  }
   restoreBillingNavigation();
   await readCloudState();
   await loadFeatureAccess();
@@ -546,7 +545,43 @@ async function logoutPortalAccount() {
 function closeAccessNotifications(){const button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(!button||!panel)return;panel.hidden=true;button.setAttribute('aria-expanded','false')}
 function renderAccessNotifications(users){const wrap=document.querySelector('#accessNotifications'),button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel'),count=document.querySelector('#accessNotificationCount');if(!wrap||!button||!panel||!count)return;wrap.hidden=authUser?.role!=='admin';if(wrap.hidden)return;const now=Date.now(),warnings=users.filter(u=>!u.admin&&!u.suspended&&u.expires_at&&new Date(u.expires_at).getTime()>now&&new Date(u.expires_at).getTime()-now<=604800000).sort((a,b)=>new Date(a.expires_at)-new Date(b.expires_at));count.hidden=!warnings.length;count.textContent=warnings.length>99?'99+':String(warnings.length);button.setAttribute('aria-label',warnings.length?`${warnings.length} acesso(s) próximo(s) do vencimento`:'Notificações de acesso; nenhum vencimento próximo');const rows=warnings.map(user=>{const remaining=new Date(user.expires_at).getTime()-now,days=Math.floor(remaining/86400000),hours=Math.floor((remaining%86400000)/3600000),until=days>0?`vence em ${days} dia(s) e ${hours} h`:remaining<3600000?'vence em menos de 1 hora':`vence em ${hours} hora(s)`;return `<article class="access-notification-item"><strong>${esc(user.name||user.email||'Usuário')}</strong><span>${esc(until)}</span><small>Data limite: ${esc(new Date(user.expires_at).toLocaleString('pt-BR'))}</small></article>`}).join('');panel.innerHTML=`<h2>Acessos próximos do vencimento</h2><p>Contas ativas com prazo nos próximos 7 dias.</p>${warnings.length?`<div class="access-notification-list">${rows}</div>`:'<div class="access-notification-empty">Nenhum acesso próximo do vencimento.</div>'}<button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar acessos</button>`;panel.querySelector('[data-open-admin-users]').onclick=()=>{closeAccessNotifications();setPage('admin')};button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
 function setAccessNotificationError(){const wrap=document.querySelector('#accessNotifications'),button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(authUser?.role!=='admin'||!wrap||!button||!panel)return;wrap.hidden=false;panel.innerHTML='<h2>Acessos próximos do vencimento</h2><div class="access-notification-empty">Não foi possível carregar as notificações agora.</div><button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar acessos</button>';panel.querySelector('[data-open-admin-users]').onclick=()=>{closeAccessNotifications();setPage('admin')};button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
-document.addEventListener('click',event=>{const wrap=document.querySelector('#accessNotifications');if(wrap&&!wrap.contains(event.target))closeAccessNotifications()});async function refreshAccess(){if(!authUser||accessBusy)return;accessBusy=true;try{await verifyAccount();await loadFeatureAccess();let target=document.querySelector('#accessNotice');if(authUser.role==='admin'){let result=await adminCall({action:'list'});renderAccessNotifications(result.users);target.innerHTML=''}else{let wrap=document.querySelector('#accessNotifications');if(wrap)wrap.hidden=true;let remaining=authUser.expiresAt?Math.max(0,new Date(authUser.expiresAt)-Date.now()):null;target.innerHTML=remaining===null?'Acesso liberado pelo administrador: sem prazo':`<div class="access-warning">Tempo restante: ${Math.ceil(remaining/3600000)} hora(s) · até ${esc(new Date(authUser.expiresAt).toLocaleString('pt-BR'))}${remaining<=604800000?'<br>Regularize o pagamento e solicite a renovação antes do vencimento.':''}</div>`}}catch(error){if(error.message==='suspenso')showAuthScreen('suspended',error.message);else if(error.message==='Sua sessão expirou.')showAuthScreen('login',error.message);else{let target=document.querySelector('#accessNotice');if(target)target.innerHTML=authUser?.role==='admin'?'':'<div class="access-warning">Não foi possível atualizar os avisos de acesso. Sua sessão continua ativa.</div>';if(authUser?.role==='admin')setAccessNotificationError();console.warn('Falha ao atualizar informações administrativas:',error)}}finally{accessBusy=false}}
+document.addEventListener('click',event=>{const wrap=document.querySelector('#accessNotifications');if(wrap&&!wrap.contains(event.target))closeAccessNotifications()});async function refreshAccess() {
+  if (!authUser || accessBusy) return;
+  accessBusy = true;
+  try {
+    await verifyAccount();
+    await loadFeatureAccess();
+    const target = document.querySelector("#accessNotice");
+    if (authUser.role === "admin") {
+      const result = await adminCall({ action: "list" });
+      renderAccessNotifications(result.users);
+      if (target) target.innerHTML = "";
+    } else {
+      const wrap = document.querySelector("#accessNotifications");
+      if (wrap) wrap.hidden = true;
+      const remaining = authUser.expiresAt ? Math.max(0, new Date(authUser.expiresAt).getTime() - Date.now()) : null;
+      if (target && authUser.readOnly) {
+        target.innerHTML = '<div class="access-read-only-alert"><div><strong>Período de acesso encerrado</strong><span>Seu acesso está somente para consulta. Você pode visualizar e exportar seus registros, mas não criar, editar, excluir ou registrar pagamentos.</span></div><button type="button" class="btn primary" data-open-subscription-plans>Ver planos</button></div>';
+        target.querySelector("[data-open-subscription-plans]")?.addEventListener("click", () => setPage("plano"));
+      } else if (target && remaining === null) {
+        target.innerHTML = "Acesso liberado pelo administrador: sem prazo";
+      } else if (target) {
+        target.innerHTML = '<div class="access-warning">Tempo restante: ' + Math.ceil(remaining / 3600000) + ' hora(s) · até ' + esc(new Date(authUser.expiresAt).toLocaleString("pt-BR")) + (remaining <= 604800000 ? '<br>Regularize o pagamento antes do vencimento.' : '') + '</div>';
+      }
+    }
+  } catch (error) {
+    if (error.message === "suspenso") showAuthScreen("suspended", error.message);
+    else if (error.message === "Sua sessão expirou.") showAuthScreen("login", error.message);
+    else {
+      const target = document.querySelector("#accessNotice");
+      if (target) target.innerHTML = authUser?.role === "admin" ? "" : '<div class="access-warning">Não foi possível atualizar os avisos de acesso. Sua sessão continua ativa.</div>';
+      if (authUser?.role === "admin") setAccessNotificationError();
+      console.warn("Falha ao atualizar informações administrativas:", error);
+    }
+  } finally {
+    accessBusy = false;
+  }
+}
   window.addEventListener("focus", () => refreshAccess());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshAccess();
@@ -845,6 +880,7 @@ function moveItem(id, direction) {
   render();
 }
 function settingsWithOwner() {
+  if (authUser?.readOnly) return "";
   let html = sourceSettingsWithOwner();
   html = html.replace(/data-person-index="(\d+)"/g, (match, index) => match);
   for (let i = 0; i < db.people.length; i++)
@@ -1224,22 +1260,26 @@ function deleteCard(id) {
   render();
 }
 function safetyPage() {
+  if (authUser?.readOnly)
+    return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Exportar seus dados</h2><p>Baixe uma cópia dos registros atualmente salvos na sua conta.</p></div></div><p class="notice">O período de acesso terminou. No modo somente para consulta, você pode visualizar e exportar os dados. A restauração de cópias e todas as alterações estão desativadas.</p><div class="toolbar"><button class="btn primary" data-action="export-data">⇩ Baixar cópia JSON</button><button class="btn secondary" data-action="export-csv">⇩ Baixar CSV / Excel</button></div></section>`;
   if (typeof hasFeature === "function" && !hasFeature("account.export"))
     return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico e cópias de segurança</h2><p>Acesso restrito ao nível autorizado.</p></div></div></section>`;
   return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico de segurança</h2><p>Últimas 7 versões anteriores · apenas desta conta</p></div><button class="btn secondary" data-action="history-refresh">↻ Atualizar</button></div><div id="historyRows" class="table-wrap"><p>Carregando versões…</p></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Cópias diárias</h2><p>O primeiro acesso do dia cria uma cópia · até 7 cópias disponíveis por até uma semana.</p></div><button class="btn secondary" data-action="backup-refresh">↻ Atualizar</button></div><div id="dailyBackupRows" class="table-wrap"><p>Carregando cópias…</p></div></section>`;
 }
 async function loadHistory() {
-  let target = document.querySelector("#historyRows");
+  const target = document.querySelector("#historyRows");
   if (!target) return;
   try {
     await backendWrites;
-    let response = await cloudFetch("/rest/v1/app_state_history?select=id,saved_at&order=id.desc&limit=7");
+    const response = await cloudFetch("/rest/v1/app_state_history?select=id,saved_at&order=id.desc&limit=7");
     if (!response.ok) throw Error("Não foi possível carregar o histórico.");
-    let rows = await response.json();
+    const rows = await response.json();
+    const canRestore = !authUser?.readOnly;
     target.innerHTML = rows.length
-      ? `<table><thead><tr><th>Estado salvo em (Fortaleza)</th><th>Ação</th></tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(new Date(row.saved_at).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }))}</td><td><button class="btn secondary" data-action="history-restore" data-id="${row.id}">↶ Restaurar</button></td></tr>`).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>Estado salvo em (Fortaleza)</th>${canRestore ? "<th>Ação</th>" : ""}</tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(new Date(row.saved_at).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }))}</td>${canRestore ? `<td><button class="btn secondary" data-action="history-restore" data-id="${row.id}">↶ Restaurar</button></td>` : ""}</tr>`).join("")}</tbody></table>`
       : '<div class="empty">O histórico começa na próxima alteração salva online.</div>';
-    target.querySelectorAll("[data-action]").forEach((b) => (b.onclick = () => restoreHistory(b.dataset.id)));
+    if (!canRestore && rows.length) target.insertAdjacentHTML("beforeend", '<p class="notice">Restauração indisponível durante o acesso somente para consulta.</p>');
+    target.querySelectorAll("[data-action]").forEach((button) => (button.onclick = () => restoreHistory(button.dataset.id)));
   } catch (error) {
     target.textContent = error.message;
   }
@@ -1255,18 +1295,21 @@ async function loadDailyBackups() {
     });
     if (!response.ok) throw Error("Não foi possível carregar as cópias diárias.");
     const rows = await response.json();
+    const canRestore = !authUser?.readOnly;
     target.innerHTML = rows.length
-      ? `<table><thead><tr><th>Data da cópia</th><th>Última atualização</th><th>Ação</th></tr></thead><tbody>${rows.map(row => {
+      ? `<table><thead><tr><th>Data da cópia</th><th>Última atualização</th>${canRestore ? "<th>Ação</th>" : ""}</tr></thead><tbody>${rows.map(row => {
           const date = new Date(`${row.backup_date}T12:00:00-03:00`);
           const created = new Date(row.created_at).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" });
-          return `<tr><td>${esc(date.toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }))}</td><td>${esc(created)}</td><td><button class="btn secondary" data-action="backup-restore" data-id="${esc(row.backup_date)}">↶ Restaurar</button></td></tr>`;
+          return `<tr><td>${esc(date.toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }))}</td><td>${esc(created)}</td>${canRestore ? `<td><button class="btn secondary" data-action="backup-restore" data-id="${esc(row.backup_date)}">↶ Restaurar</button></td>` : ""}</tr>`;
         }).join("")}</tbody></table>`
       : '<div class="empty">A primeira cópia diária será criada no próximo ciclo de backup.</div>';
+    if (!canRestore && rows.length) target.insertAdjacentHTML("beforeend", '<p class="notice">Restauração indisponível durante o acesso somente para consulta.</p>');
   } catch (error) {
     target.textContent = error.message;
   }
 }
 async function restoreHistory(id) {
+  if (authUser?.readOnly) { toast("Restauração indisponível durante o acesso somente para consulta."); return; }
   if (
     !confirm(
       "Restaurar esta versão? Os dados atuais serão substituídos e guardados no histórico; a versão mais antiga pode sair do limite de 7.",
@@ -1290,6 +1333,7 @@ async function restoreHistory(id) {
   }
 }
 async function restoreDailyBackup(date) {
+  if (authUser?.readOnly) { toast("Restauração indisponível durante o acesso somente para consulta."); return; }
   const label = new Date(`${date}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" });
   if (!confirm(`Restaurar a cópia de ${label}? Os dados atuais serão preservados no histórico antes da restauração.`)) return;
   try {

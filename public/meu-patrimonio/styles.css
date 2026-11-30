@@ -3559,3 +3559,11 @@ body.privacy-mode input[type="number"].ai-limit-input {
   -webkit-text-security: none !important;
   text-security: none !important;
 }
+
+
+/* Read-only access after an account period expires */
+.access-read-only-alert{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:12px 18px;padding:14px 16px;border:1px solid var(--line);border-left:3px solid var(--orange);border-radius:12px;background:var(--paper);color:var(--ink)}
+.access-read-only-alert>div{display:grid;gap:4px}.access-read-only-alert strong{font-size:13px}.access-read-only-alert span{font-size:12px;line-height:1.5;color:var(--muted)}
+.read-only-locked{opacity:.55!important;filter:saturate(.45);cursor:not-allowed!important}
+.read-only-mode #saveStatus{color:var(--orange)}
+@media(max-width:640px){.access-read-only-alert{align-items:stretch;flex-direction:column;margin:10px 12px}.access-read-only-alert .btn{width:100%}}

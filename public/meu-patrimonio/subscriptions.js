@@ -329,10 +329,13 @@ function subscriptionPageMarkup(snapshot) {
     (annualBilling ? Number(plan.duration_days) >= 360 : Number(plan.duration_days) < 360)
   );
   const plans = [...freePlans, ...paidPlans];
+  const freeTrialExpired = status === "expired" && Boolean(currentPlan?.is_free || Number(currentPlan?.duration_days) === 7);
   const statusCopy = status === "trialing" && subscription.expiresAt
     ? `Seu teste gratuito termina em ${esc(subscriptionDate(subscription.expiresAt))}.`
     : status === "expired"
-      ? "O período de acesso terminou. Escolha um plano para continuar usando o sistema após a configuração do pagamento."
+      ? freeTrialExpired
+        ? "Seu teste gratuito terminou. Você continua com acesso somente para consulta e pode exportar seus registros. Solicite um plano para voltar a criar e editar movimentações."
+        : "Seu período de acesso terminou. Seus registros seguem disponíveis somente para consulta e exportação. Solicite um plano para voltar a editar movimentações."
       : status === "admin"
         ? "Sua conta administrativa tem acesso completo ao sistema."
         : currentPlan
@@ -616,29 +619,14 @@ render = function () {
 
 const previousSubscriptionSetPage = setPage;
 setPage = function (target) {
-  if (authUser?.expired && target !== "plano") {
-    toast("Seu acesso venceu. Consulte os planos para regularizar a conta.");
-    return;
-  }
   return previousSubscriptionSetPage(target);
 };
 
 const previousSubscriptionRefreshAccess = refreshAccess;
 refreshAccess = async function () {
   if (!authUser) return;
-  await verifyAccount();
-  if (authUser.expired) {
-    enterBillingOnly();
-    render();
-    return;
-  }
   restoreBillingNavigation();
-  const result = await previousSubscriptionRefreshAccess();
-  if (authUser?.expired) {
-    enterBillingOnly();
-    render();
-  }
-  return result;
+  return previousSubscriptionRefreshAccess();
 };
 
 document.addEventListener(
