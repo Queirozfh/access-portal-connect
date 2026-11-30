@@ -1498,14 +1498,27 @@ function openPartial(id) {
 function undoReceipt(id) {
   let x = db.items.find((a) => a.id === id);
   if (!x) return;
+  const aggregatePaymentAmount = (db.cardInvoicePayments || []).reduce((sum, payment) => {
+    if (x.recurring && payment.month !== selected()) return sum;
+    return (
+      sum +
+      (payment.allocations || [])
+        .filter((allocation) => String(allocation.itemId) === String(x.id))
+        .reduce((amount, allocation) => amount + Number(allocation.amount || 0), 0)
+    );
+  }, 0);
   if (
     !confirm(
       "Retornar este item a pendente? Os pagamentos deste item serão removidos" +
-        (x.recurring ? " somente no mês selecionado." : "."),
+        (x.recurring ? " somente no mês selecionado." : ".") +
+        (aggregatePaymentAmount > 0
+          ? ` ${money(aggregatePaymentAmount)} continuará contabilizado no total da fatura do cartão, sem vínculo com este item.`
+          : ""),
     )
   )
     return;
   resetItemPayment(x, selected());
+  if (page === "despesas" && x.kind === "expense") expenseStatusFilter = "pending";
   save();
   render();
   toast("Item marcado como pendente");
