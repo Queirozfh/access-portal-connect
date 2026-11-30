@@ -610,17 +610,7 @@ async function accessRequest(url, method = "GET", body = {}) {
   });
 }
 function adminPage() {
-  let html = sourceAdminPage();
-  const integrationStart = html.indexOf('<section class="card"><div class="section-head"><h2>Integração AI Gateway');
-  const integrationEnd = html.indexOf(
-    '<section class="card"><div class="section-head"><h2>Dados e privacidade',
-    integrationStart,
-  );
-  html =
-    html.slice(0, integrationStart) +
-    `<section class="card"><div class="section-head"><h2>Integração AI Gateway</h2></div><div class="field"><label>Análise de compras</label><input value="Lovable AI" disabled></div><div class="field"><label>Modelo</label><input value="openai/gpt-6-astra" disabled></div></section>` +
-    html.slice(integrationEnd);
-  html = html
+  let html = sourceAdminPage()
     .replace(
       "Os dados de cada conta ficam em arquivos separados no backend local. Este servidor atende apenas neste computador; faça cópias de segurança periódicas.",
       "Os dados financeiros de cada perfil são salvos online e permanecem separados.",
@@ -632,7 +622,6 @@ function adminPage() {
   const footer = html.lastIndexOf('<div class="notice">A autenticação usa sessão local');
   return footer >= 0 ? html.slice(0, footer) : html;
 }
-
 function openChangePassword() {
   showModal(
     "Alterar senha",
@@ -940,83 +929,6 @@ function importData(event) {
     }
   });
 }
-async function analyzePlan() {
-  if (aiBusy) return;
-  let description = document.querySelector("#planText").value.trim(),
-    total = Number(document.querySelector("#planAmount").value),
-    installments = Number(document.querySelector("#planParts").value),
-    start = document.querySelector("#planStart").value;
-  aiBusy = true;
-  document.querySelector("#planResult").textContent = "Analisando…";
-  try {
-    await backendWrites;
-    let response = await fetch("/api/public/planned-purchase", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await cloudToken()) },
-      body: JSON.stringify({
-        description,
-        total,
-        installments,
-        start,
-        person: ownerName(),
-        profileType: activeFinanceProfile,
-      }),
-    });
-    if (!response.ok) {
-      let error = await response.json();
-      throw Error(error.error || "Análise indisponível");
-    }
-    if (!response.body) throw Error("Análise sem resposta");
-    let reader = response.body.getReader(),
-      decoder = new TextDecoder(),
-      buffer = "",
-      comment = "",
-      draft = null;
-    for (;;) {
-      let chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true });
-      let lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-      for (let line of lines) {
-        if (!line) continue;
-        let data = JSON.parse(line);
-        if (data.error) throw Error(data.error);
-        if (data.estimate) {
-          let estimate = data.estimate;
-          draft = {
-            category: "Indicada na análise abaixo",
-            summary: "",
-            monthly: estimate.payment,
-            impact: estimate.months[0]?.percent || 0,
-            projections: estimate.months.map((m) => ({
-              month: m.month,
-              current: m.committed,
-              with: m.committed + m.payment,
-              balance: m.remaining,
-            })),
-          };
-        }
-        if (data.text) comment += data.text;
-        if (draft) {
-          draft.summary = comment;
-          document.querySelector("#planResult").innerHTML = planResult(draft);
-        }
-      }
-    }
-    if (draft) {
-      db.lastPlan = draft;
-      save();
-    }
-  } catch (error) {
-    document.querySelector("#planResult").textContent = error.message;
-    toast(error.message);
-  } finally {
-    aiBusy = false;
-    loadAiUsage();
-  }
-}
-
 function setupProfileMenu() {
   let btn = document.querySelector("#logoutButton"),
     menu = document.querySelector("#profileMenu");
@@ -1393,27 +1305,5 @@ async function restoreDailyBackup(date) {
     toast("Cópia diária restaurada");
   } catch (error) {
     toast(error.message);
-  }
-}
-async function loadAiUsage() {
-  let target = document.querySelector("#aiUsage");
-  if (!target) return;
-  try {
-    let response = await fetch("/api/public/ai-usage", {
-        headers: { Authorization: "Bearer " + (await cloudToken()) },
-      }),
-      data = await response.json();
-    if (!response.ok) throw Error(data.error);
-    target.textContent = !data.enabled
-      ? "IA desativada pelo administrador"
-      : data.limit === null
-        ? "Administrador · sem limite mensal de IA"
-        : `${data.used} de ${data.limit} análises utilizadas em ${monthLabel(data.month.slice(0, 7))} · renova dia 1º (Fortaleza)`;
-    let button = document.querySelector("#planForm button");
-    if (button) button.disabled = !data.allowed || aiBusy;
-  } catch (error) {
-    target.textContent = error.message;
-    let button = document.querySelector("#planForm button");
-    if (button) button.disabled = true;
   }
 }

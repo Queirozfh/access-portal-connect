@@ -49,7 +49,7 @@ export const ACCESS_FEATURE_GROUPS = [
   ] },
   { id: 'planning', label: 'Calculadoras', features: [
     { id: 'planning.view', label: 'Abrir calculadoras', minLevel: 3 },
-    { id: 'planning.analyze', label: 'Analisar compra planejada com IA', minLevel: 4 },
+    { id: 'planning.analyze', label: 'Simular impacto de compra planejada com cálculos locais', minLevel: 4 },
     { id: 'planning.compound', label: 'Simular juros compostos', minLevel: 4 },
     { id: 'planning.vehicleSimulator', label: 'Simular financiamento e troca de veículo', minLevel: 4 },
   ] },
