@@ -276,3 +276,52 @@ body[data-theme="dark"] .nav-search-input-wrap{background:#171b26}
     max-width:calc(100vw - 28px);
   }
 }
+
+
+/* Light-theme header contrast and a stable mobile avatar row. */
+body:not([data-theme="dark"]) .topbar .header-icon{
+  border-color:#d8deea;
+  background:linear-gradient(180deg,#fff,#f7f8fc);
+  box-shadow:0 2px 7px rgba(32,37,52,.08);
+}
+body:not([data-theme="dark"]) .topbar #navSearchCompact{color:#6553c4}
+body:not([data-theme="dark"]) .topbar #monthLockButton{color:#9a6d1b}
+body:not([data-theme="dark"]) .topbar #privacyToggle{color:#287f91}
+body:not([data-theme="dark"]) .topbar #passwordButton{color:#a77716}
+body:not([data-theme="dark"]) .topbar #themeToggle{color:#82631e}
+body:not([data-theme="dark"]) .topbar .access-notification-button{color:#7153bd}
+body:not([data-theme="dark"]) .topbar .finance-profile-toggle{
+  color:#292d3b;
+  border-color:color-mix(in srgb,#9b83e5 42%,#d8deea);
+  background:#f2efff;
+}
+@media(max-width:680px){
+  .topbar{
+    grid-template-columns:minmax(88px,1.45fr) repeat(6,minmax(27px,1fr));
+    grid-template-rows:minmax(50px,auto) 46px 38px;
+    gap:7px;
+  }
+  .topbar>.menu-toggle{display:none!important}
+  .topbar>div:first-of-type{
+    grid-column:1/7;
+    grid-row:1;
+    min-height:50px;
+    padding:0 4px 0 2px;
+  }
+  .topbar>.top-actions{display:contents}
+  .top-actions>#logoutButton{
+    position:static;
+    grid-column:7;
+    grid-row:1;
+    justify-self:center;
+    align-self:center;
+    width:38px;
+    height:38px;
+    margin:0;
+    z-index:auto;
+  }
+  .top-actions>.month-control{grid-row:2}
+  .top-actions>#financeProfileToggle,
+  .top-actions>.header-icon,
+  .top-actions>.access-notification-wrap{grid-row:3}
+}
