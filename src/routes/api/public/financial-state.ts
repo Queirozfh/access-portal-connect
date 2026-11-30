@@ -17,7 +17,7 @@ function personalStateIdForUser(userId: string) {
 export const Route = createFileRoute('/api/public/financial-state')({
   server: { handlers: {
     GET: async ({ request }) => {
-      const auth = await portalAuth(request);
+      const auth = await portalAuth(request, { allowExpired: true });
       if (!auth) return json({ error: 'Acesso suspenso ou sessão expirada. Entre novamente.' }, 403);
       try {
         const workspaceId = request.headers.get('x-business-workspace-id');
@@ -27,8 +27,10 @@ export const Route = createFileRoute('/api/public/financial-state')({
           if (!context) return json({ error: 'Você não tem acesso a este espaço empresarial.' }, 403);
           if (context.unavailable) return json({ error: 'O plano do titular não está ativo para este espaço.' }, 403);
           const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-          const { error: backupError } = await supabaseAdmin.rpc('create_daily_business_workspace_backup', { p_workspace_id: workspaceId });
-          if (backupError) console.error('[Business workspace backup] Snapshot could not be created.', { code: backupError.code });
+          if (!auth.readOnly) {
+            const { error: backupError } = await supabaseAdmin.rpc('create_daily_business_workspace_backup', { p_workspace_id: workspaceId });
+            if (backupError) console.error('[Business workspace backup] Snapshot could not be created.', { code: backupError.code });
+          }
           const { data, error } = await supabaseAdmin.from('business_workspace_state').select('json, updated_at').eq('workspace_id', workspaceId).maybeSingle();
           if (error) return json({ error: 'Não foi possível carregar os dados da empresa.' }, 503);
           if (!data) return json({ error: 'Os dados financeiros da empresa ainda não foram inicializados.' }, 404);
@@ -40,26 +42,29 @@ export const Route = createFileRoute('/api/public/financial-state')({
           if (!company || typeof company !== 'object' || Array.isArray(company))
             return json({ error: 'O espaço não possui um perfil PJ isolado; os dados foram bloqueados.' }, 503);
           const isolatedState = { v: stored?.v, financeProfiles: { PJ: company }, patrimonioApp: {} };
-          return json({ state: sanitizeFinancialState(isolatedState, new Set(context.features)), updated_at: data.updated_at, workspace: { id: context.workspace.id, name: context.workspace.name, role: context.role } });
+          return json({ state: sanitizeFinancialState(isolatedState, new Set(context.features)), updated_at: data.updated_at, read_only: Boolean(auth.readOnly), workspace: { id: context.workspace.id, name: context.workspace.name, role: context.role } });
         }
         const isAdmin = auth.userId === ADMIN_ID || (await auth.client.rpc('has_role', { _user_id: auth.userId, _role: 'admin' })).data === true;
         const features = new Set(isAdmin ? ['admin.all', 'profile.pj'] : (await accessPolicyForUser(auth.userId)).features);
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
         const id = personalStateIdForUser(auth.userId);
-        const { error: backupError } = await supabaseAdmin.rpc('create_daily_financial_backup_for_account', { p_account_id: id });
-        if (backupError) console.error('[Daily backup] Could not create the account snapshot.', backupError);
+        if (!auth.readOnly) {
+          const { error: backupError } = await supabaseAdmin.rpc('create_daily_financial_backup_for_account', { p_account_id: id });
+          if (backupError) console.error('[Daily backup] Could not create the account snapshot.', backupError);
+        }
         const { data, error } = await supabaseAdmin.from('app_state').select('json, updated_at').eq('id', id).maybeSingle();
         if (error) return json({ error: 'Não foi possível carregar os dados online.' }, 503);
         const state = data ? JSON.parse(data.json) : {};
-        return json({ state: isAdmin ? state : sanitizeFinancialState(state, features), updated_at: data?.updated_at ?? null });
+        return json({ state: isAdmin ? state : sanitizeFinancialState(state, features), updated_at: data?.updated_at ?? null, read_only: Boolean(auth.readOnly) });
       } catch {
         return json({ error: 'Não foi possível validar suas permissões.' }, 503);
       }
     },
     POST: async ({ request }) => {
       if (rejectCrossSiteRequest(request)) return json({ error: 'Origem inválida.' }, 403);
-      const auth = await portalAuth(request);
+      const auth = await portalAuth(request, { allowExpired: true });
       if (!auth) return json({ error: 'Acesso suspenso ou sessão expirada. Entre novamente.' }, 403);
+      if (auth.readOnly) return json({ error: 'Seu período de acesso terminou. O modo somente para consulta não permite salvar alterações.', read_only: true }, 403);
       const workspaceId = request.headers.get('x-business-workspace-id');
       let body: { json?: unknown; expected_updated_at?: unknown };
       try { body = await request.json(); } catch { return json({ error: 'Dados financeiros inválidos.' }, 400); }
