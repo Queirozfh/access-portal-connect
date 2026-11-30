@@ -39,7 +39,7 @@ function planWriteErrorMessage(error: { code?: string } | null, action: "criar" 
   return `Não foi possível ${action} o plano (código ${code}). Tente novamente; se persistir, informe este código ao administrador.`;
 }
 
-async function withFeatures(plan: PlanRow) {
+async function withFeatures(plan: Pick<PlanRow, "access_level">) {
   const enabled = new Set(await configuredAccessFeatures(plan.access_level));
   const category = new Map<string, string>();
   for (const group of ACCESS_FEATURE_GROUPS) {
@@ -60,6 +60,22 @@ export const Route = createFileRoute("/api/public/subscriptions")({
     handlers: {
       GET: async ({ request }) => {
         try {
+          if (new URL(request.url).searchParams.get("catalog") === "public") {
+            const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+            const { data, error } = await supabaseAdmin
+              .from("subscription_plans")
+              .select("id, slug, name, description, price_cents, duration_days, access_level, member_limit, is_free, is_active")
+              .eq("is_active", true)
+              .order("access_level")
+              .order("duration_days");
+            if (error) {
+              console.error("[subscriptions] Could not load public plan catalog", { code: error.code || "unknown" });
+              return json({ error: "Não foi possível carregar os planos agora." }, 503);
+            }
+            const publicRows = (data || []) as Pick<PlanRow, "id" | "slug" | "name" | "description" | "price_cents" | "duration_days" | "access_level" | "member_limit" | "is_free" | "is_active">[];
+            const plans = await Promise.all(publicRows.map(withFeatures));
+            return json({ plans, public: true });
+          }
           const auth = await portalAuth(request, { allowExpired: true });
           if (!auth) return json({ error: "Entre novamente para consultar os planos." }, 403);
           const { data: isAdmin, error: roleError } = await auth.client.rpc("has_role", {

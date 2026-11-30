@@ -1,6 +1,8 @@
 /* Plan catalog, PF self-service screen, and administrator plan editor. */
 let subscriptionCatalogCache = null;
 let adminPlanCache = [];
+let publicPlanCatalogCache = null;
+let publicPlanBillingPeriod = "monthly";
 
 function subscriptionsCall(method = "GET", body = null) {
   const controller = method === "GET" ? new AbortController() : null;
@@ -817,3 +819,111 @@ async function saveAdminPlanForm(event) {
     submit.disabled = false;
   }
 }
+
+
+function publicPlanCatalogMarkup(sourcePlans, billingPeriod = "monthly") {
+  const allPlans = (sourcePlans || []).filter((plan) => plan.is_active !== false);
+  const annualBilling = billingPeriod === "annual";
+  const freePlans = allPlans.filter((plan) => plan.is_free);
+  const paidPlans = allPlans
+    .filter((plan) => !plan.is_free && (annualBilling ? Number(plan.duration_days) >= 360 : Number(plan.duration_days) < 360))
+    .sort((a, b) => Number(a.access_level) - Number(b.access_level));
+  const plans = [...freePlans.sort((a, b) => Number(a.access_level) - Number(b.access_level)), ...paidPlans];
+  if (!plans.length) return '<div class="public-plan-empty">Os planos não estão disponíveis no momento.</div>';
+  const highestLevel = Math.max(0, ...paidPlans.map((plan) => Number(plan.access_level) || 0));
+  const periodSwitch = `<div class="subscription-period-switch" role="group" aria-label="Período do plano">
+    <button type="button" data-public-plan-period="monthly" aria-pressed="${String(!annualBilling)}" class="${annualBilling ? "" : "active"}">Mensal</button>
+    <button type="button" data-public-plan-period="annual" aria-pressed="${String(annualBilling)}" class="${annualBilling ? "active" : ""}">Anual <span>Até 33,22% de economia</span></button>
+  </div>`;
+  const cards = plans.map((plan) => {
+    const isAnnualPlan = !plan.is_free && Number(plan.duration_days) >= 360;
+    const displayName = subscriptionAnnualPlanName(plan);
+    const isHighest = !plan.is_free && Number(plan.access_level) === highestLevel;
+    const resourceSummary = Number(plan.access_level) === 5
+      ? "+ de 100 recursos disponíveis"
+      : `${plan.features?.length || 0} recursos disponíveis`;
+    const businessSeats = Number(plan.access_level) === 5
+      ? `<div class="subscription-business-seat-note"><strong>Espaço PJ compartilhado</strong><span>Até ${Number(plan.member_limit) || 5} pessoas na equipe</span></div>`
+      : "";
+    const priceMarkup = plan.is_free
+      ? '<div class="subscription-price">Gratuito</div>'
+      : isAnnualPlan
+        ? `<div class="subscription-price">${esc(subscriptionMoney(plan.price_cents))}<small>por ano</small></div>${subscriptionAnnualPriceDetails(plan, allPlans)}`
+        : `<div class="subscription-price">${esc(subscriptionMoney(plan.price_cents))}<small>por 30 dias</small></div>`;
+    const cta = plan.is_free ? "Criar conta gratuita" : "Entrar para solicitar";
+    const ctaMode = plan.is_free ? "register" : "login";
+    return `<article class="subscription-plan-card public-subscription-plan ${isHighest ? "is-highest" : ""} ${plan.is_free ? "is-free" : ""}">
+      ${isHighest ? `<span class="subscription-plan-ribbon">${isAnnualPlan ? "Maior economia anual" : "Nível mais completo"}</span>` : ""}
+      <div class="subscription-plan-heading"><div><span class="plan-level-pill">Nível ${Number(plan.access_level) || 1}</span><h3>${esc(displayName)}</h3></div></div>
+      <p class="subscription-plan-description">${esc(plan.description || "Acesso financeiro com recursos definidos por nível.")}</p>
+      ${priceMarkup}
+      <p class="subscription-term">${plan.is_free ? `${Number(plan.duration_days) || 7} dias de teste gratuito` : isAnnualPlan ? "Acesso por 1 ano (365 dias)" : "Acesso por 30 dias"}</p>
+      <div class="subscription-plan-includes"><span class="subscription-plan-includes-icon" aria-hidden="true">✓</span><span><strong>${esc(resourceSummary)}</strong><small>Confira a comparação completa abaixo</small></span></div>
+      ${businessSeats}
+      ${subscriptionPlanHighlightsMarkup(plan, plans)}
+      <button type="button" class="btn ${plan.is_free ? "primary" : "secondary"} subscription-plan-action" data-public-plan-cta="${ctaMode}">${cta}</button>
+    </article>`;
+  }).join("");
+  const noAnnualPlans = annualBilling && !paidPlans.length
+    ? '<div class="subscription-annual-empty">As opções anuais estão sendo preparadas.</div>'
+    : "";
+  const annualNotice = annualBilling
+    ? '<p class="subscription-period-note">Planos anuais com desconto por pagamento do período completo.</p>'
+    : "";
+  return `<section class="public-plan-catalog">
+    <section class="subscription-intro"><div class="subscription-intro-copy"><span class="eyebrow">PLANOS DO MEU PATRIMÔNIO</span><h2>${annualBilling ? "Planos anuais com desconto" : "Escolha o nível ideal para você"}</h2><p>Veja os recursos de cada nível e compare o que está incluído. O sistema PJ é exclusivo do nível 5.</p></div><span class="subscription-intro-mark" aria-hidden="true">✦</span></section>
+    ${periodSwitch}
+    ${annualNotice}
+    ${noAnnualPlans}
+    <div class="subscription-plan-grid">${cards}</div>
+    <p class="public-plan-payment-note">O plano Free oferece 7 dias de teste. Para solicitar um plano pago, entre na sua conta; a ativação depende de confirmação administrativa.</p>
+    ${subscriptionComparisonMarkup(plans)}
+  </section>`;
+}
+
+function renderPublicPlanCatalog() {
+  const root = document.querySelector("#publicPlanCatalog");
+  if (!root || !publicPlanCatalogCache) return;
+  root.innerHTML = publicPlanCatalogMarkup(publicPlanCatalogCache.plans, publicPlanBillingPeriod);
+}
+
+async function mountPublicPlanCatalog() {
+  const root = document.querySelector("#publicPlanCatalog");
+  if (!root || root.dataset.loading === "true") return;
+  if (publicPlanCatalogCache) {
+    renderPublicPlanCatalog();
+    return;
+  }
+  root.dataset.loading = "true";
+  root.innerHTML = '<div class="public-plan-loading" role="status">Carregando planos e funcionalidades…</div>';
+  try {
+    const response = await fetch("/api/public/subscriptions?catalog=public", { cache: "no-store", headers: { Accept: "application/json" } });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(result.error || "Não foi possível carregar os planos.");
+    publicPlanCatalogCache = { plans: Array.isArray(result.plans) ? result.plans : [] };
+    renderPublicPlanCatalog();
+  } catch (error) {
+    root.innerHTML = `<div class="public-plan-error" role="alert">${esc(error.message)}<button type="button" class="btn secondary" data-public-plan-retry>↻ Tentar novamente</button></div>`;
+  } finally {
+    root.dataset.loading = "false";
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const period = event.target?.closest?.("[data-public-plan-period]");
+  if (period) {
+    publicPlanBillingPeriod = period.dataset.publicPlanPeriod === "annual" ? "annual" : "monthly";
+    renderPublicPlanCatalog();
+    return;
+  }
+  if (event.target?.closest?.("[data-public-plan-retry]")) {
+    publicPlanCatalogCache = null;
+    void mountPublicPlanCatalog();
+    return;
+  }
+  const cta = event.target?.closest?.("[data-public-plan-cta]");
+  if (cta && typeof showAuthScreen === "function") {
+    showAuthScreen(cta.dataset.publicPlanCta === "register" ? "register" : "login");
+    document.querySelector(".auth-login")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});

@@ -100,3 +100,96 @@ body[data-theme="dark"] .subscription-comparison-pj-note>span{color:#d1ad6c}
 .subscription-business-seat-note span{color:var(--muted);font-size:10px}
 body[data-theme="dark"] .subscription-business-seat-note{background:rgba(195,157,96,.08);border-color:rgba(195,157,96,.24)}
 @media(max-width:560px){.admin-plan-members{grid-column:span 1}}
+
+/* Public plan catalog below the login form. */
+.auth-screen{
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  align-items:start;
+}
+.auth-page-layout{
+  width:min(1320px,100%);
+  min-height:100%;
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  gap:14px;
+  margin:auto;
+}
+.auth-page-layout>.auth-login{width:min(440px,100%)}
+.public-plan-disclosure{
+  width:100%;
+  overflow:hidden;
+  border:1px solid color-mix(in srgb,#c39d60 36%,var(--line));
+  border-radius:17px;
+  background:color-mix(in srgb,var(--paper) 96%,#c39d60 4%);
+  color:var(--ink);
+  box-shadow:0 12px 32px rgba(7,12,24,.1);
+}
+.public-plan-disclosure>summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  min-height:60px;
+  padding:12px 18px;
+  cursor:pointer;
+  list-style:none;
+}
+.public-plan-disclosure>summary::-webkit-details-marker{display:none}
+.public-plan-disclosure>summary::after{
+  content:"＋";
+  display:grid;
+  place-items:center;
+  width:31px;
+  height:31px;
+  flex:none;
+  border:1px solid rgba(195,157,96,.38);
+  border-radius:10px;
+  background:rgba(195,157,96,.1);
+  color:#ad8747;
+  font-size:18px;
+  transition:transform .18s ease;
+}
+.public-plan-disclosure[open]>summary::after{content:"−"}
+.public-plan-disclosure>summary>span{display:grid;gap:4px}
+.public-plan-disclosure>summary strong{font:700 14px Manrope,sans-serif;color:var(--ink)}
+.public-plan-disclosure>summary small{font-size:11px;color:var(--muted)}
+.public-plan-content{padding:0 14px 18px}
+.public-plan-loading,.public-plan-empty,.public-plan-error{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+  min-height:84px;
+  color:var(--muted);
+  font-size:12px;
+  text-align:center;
+}
+.public-plan-error{flex-wrap:wrap;color:var(--red)}
+.public-plan-catalog .subscription-intro{margin:0 0 14px}
+.public-plan-catalog .subscription-intro-mark{width:58px;height:58px}
+.public-plan-catalog .subscription-period-switch{margin:0 0 12px}
+.public-plan-catalog .subscription-annual-empty{margin-bottom:14px}
+.public-plan-catalog .subscription-plan-card{min-height:0}
+.public-plan-catalog .subscription-plan-action{margin-top:auto}
+.public-plan-payment-note{
+  margin:13px 2px 0;
+  padding:11px 13px;
+  border:1px solid color-mix(in srgb,#c39d60 28%,var(--line));
+  border-radius:11px;
+  background:color-mix(in srgb,#c39d60 7%,var(--paper));
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.55;
+}
+@media(max-width:680px){
+  .auth-screen{padding:16px 12px calc(18px + env(safe-area-inset-bottom))}
+  .auth-page-layout{align-content:start;min-height:0}
+  .public-plan-disclosure>summary{min-height:56px;padding:11px 13px}
+  .public-plan-disclosure>summary strong{font-size:12px}
+  .public-plan-disclosure>summary small{font-size:10px}
+  .public-plan-content{padding:0 8px 12px}
+  .public-plan-catalog .subscription-intro{margin-inline:0}
+}
+@media(prefers-reduced-motion:reduce){.public-plan-disclosure>summary::after{transition:none}}
