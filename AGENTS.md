@@ -14,7 +14,7 @@
 - Each account's financial state is one app_state row keyed by its user id (the original owner keeps id 'main'); admin user management goes through /api/public/admin-users, which verifies the bearer and admin role before using the service client.
 - Derive in-app access warnings from verified auth expiry metadata and the protected admin list, refreshing every minute and on focus; never write reminders into financial state.
 - Keep portfolio balances and exchange-rate snapshots inside each account's existing state; daily reference quotes are not real-time market prices.
-- Planned-purchase analysis reads caller-scoped persisted records, calculates amounts deterministically without double-counting bills, and streams AI commentary through a bearer-verified server route; it never creates purchases automatically.
+- Planned-purchase impact analysis runs with deterministic browser-local formulas, reconciles card bills and purchases to reduce double-counting, and never sends transaction details to generative AI or creates purchases automatically.
 - Complete exports serialize only the current account's financial state, never auth credentials or other accounts; CSV neutralizes spreadsheet formulas to keep exported text safe.
 - Serve the imported finance interface from public/meu-patrimonio with a Cloud bridge; do not deploy the source Node filesystem/session server because hosting is Worker-based.
 - Preserve original legacy state fields and store converted edits in patrimonioApp in the same account row; analysis and admin metrics must prefer that current state so historical records remain recoverable.

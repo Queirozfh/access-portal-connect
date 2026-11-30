@@ -234,5 +234,120 @@
     };
   }
   refreshPendingBadges();
-})();
+}
+  function installMobileNavigation() {
+    const dock = document.querySelector('#mobileNavDock');
+    const panel = document.querySelector('#mobileNavPanel');
+    const groupRoot = document.querySelector('#mobileNavGroups');
+    const backdrop = document.querySelector('#mobileNavBackdrop');
+    const more = document.querySelector('#mobileNavMore');
+    const search = document.querySelector('#mobileNavSearch');
+    const closeButton = document.querySelector('#mobileNavClose');
+    const addButton = document.querySelector('#mobileNavAdd');
+    const authScreen = document.querySelector('#authScreen');
+    if (!dock || !panel || !groupRoot || !backdrop) return;
 
+    const originalPages = () => [...document.querySelectorAll('#nav [data-page], .side-bottom [data-page]')];
+    function sourcePage(id) { return originalPages().find(item => item.dataset.page === id); }
+    function closePanel(returnFocus = false) {
+      panel.hidden = true;
+      backdrop.hidden = true;
+      backdrop.setAttribute('aria-hidden', 'true');
+      more?.setAttribute('aria-expanded', 'false');
+      more?.classList.remove('is-active');
+      if (returnFocus) more?.focus();
+    }
+    function buildGroups() {
+      groupRoot.replaceChildren();
+      const activeId = document.querySelector('#nav .nav-item.active')?.dataset.page || '';
+      const sources = [...document.querySelectorAll('#nav .nav-group, .side-bottom .nav-group')];
+      sources.forEach(source => {
+        const copy = source.cloneNode(true);
+        copy.removeAttribute('data-nav-group');
+        copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+        copy.querySelectorAll('.nav-group-toggle').forEach(toggle => toggle.removeAttribute('aria-controls'));
+        copy.querySelectorAll('[data-page]').forEach(item => {
+          const id = item.dataset.page;
+          const original = sourcePage(id);
+          if (!original || original.hidden || original.style.display === 'none' || original.closest('[hidden]')) {
+            item.remove();
+            return;
+          }
+          item.removeAttribute('data-page');
+          item.dataset.mobileTarget = id;
+          item.classList.toggle('active', id === activeId);
+          item.addEventListener('click', event => {
+            event.preventDefault();
+            sourcePage(id)?.click();
+            closePanel();
+          });
+        });
+        if (!copy.querySelector('[data-mobile-target]')) return;
+        const activeGroup = [...copy.querySelectorAll('[data-mobile-target]')].some(item => item.dataset.mobileTarget === activeId);
+        copy.classList.toggle('collapsed', !activeGroup);
+        const toggle = copy.querySelector('.nav-group-toggle');
+        toggle?.setAttribute('aria-expanded', String(activeGroup));
+        toggle?.addEventListener('click', () => {
+          const willExpand = copy.classList.contains('collapsed');
+          groupRoot.querySelectorAll('.nav-group').forEach(group => {
+            group.classList.add('collapsed');
+            group.querySelector('.nav-group-toggle')?.setAttribute('aria-expanded', 'false');
+          });
+          copy.classList.toggle('collapsed', !willExpand);
+          toggle.setAttribute('aria-expanded', String(willExpand));
+        });
+        groupRoot.append(copy);
+      });
+    }
+    function openPanel() {
+      buildGroups();
+      panel.hidden = false;
+      backdrop.hidden = false;
+      backdrop.setAttribute('aria-hidden', 'false');
+      more?.setAttribute('aria-expanded', 'true');
+      more?.classList.add('is-active');
+      requestAnimationFrame(() => closeButton?.focus());
+    }
+    function syncDock() {
+      const authenticated = Boolean(authScreen?.hidden);
+      dock.hidden = !authenticated;
+      if (!authenticated) closePanel();
+      const activeId = document.querySelector('#nav .nav-item.active')?.dataset.page || '';
+      let hasPrimary = false;
+      dock.querySelectorAll('[data-mobile-page]').forEach(button => {
+        const active = button.dataset.mobilePage === activeId;
+        button.classList.toggle('is-active', active);
+        if (active) hasPrimary = true;
+      });
+      more?.classList.toggle('is-active', Boolean(activeId && !hasPrimary));
+      const fab = document.querySelector('.quick-expense-fab');
+      if (addButton) addButton.hidden = Boolean(fab?.hidden);
+    }
+
+    dock.querySelectorAll('[data-mobile-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        sourcePage(button.dataset.mobilePage)?.click();
+        closePanel();
+      });
+    });
+    more?.addEventListener('click', () => panel.hidden ? openPanel() : closePanel());
+    backdrop.addEventListener('click', () => closePanel(true));
+    closeButton?.addEventListener('click', () => closePanel(true));
+    addButton?.addEventListener('click', () => document.querySelector('.quick-expense-fab:not([hidden])')?.click());
+    search?.addEventListener('click', () => {
+      closePanel();
+      (document.querySelector('#navSearchTrigger') || document.querySelector('#navSearchCompact'))?.click();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !panel.hidden) closePanel(true);
+    });
+    if (authScreen) new MutationObserver(syncDock).observe(authScreen, { attributes: true, attributeFilter: ['hidden'] });
+    const nav = document.querySelector('#nav');
+    if (nav) new MutationObserver(syncDock).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+    const fab = document.querySelector('.quick-expense-fab');
+    if (fab) new MutationObserver(syncDock).observe(fab, { attributes: true, attributeFilter: ['hidden'] });
+    syncDock();
+  }
+
+  installMobileNavigation();
+})();
