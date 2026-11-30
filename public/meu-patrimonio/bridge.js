@@ -21,6 +21,7 @@ function emptyState(name = "Eu") {
     items: [],
     assets: [],
     bills: [],
+    cardInvoicePayments: [],
     reimbursements: [],
     people: [name],
     peopleInBill: [name],
@@ -1070,12 +1071,16 @@ function billingMonth(date = new Date()) {
   );
 }
 function resetItemPayment(item, month) {
+  const validInvoicePaymentIds = new Set((db.cardInvoicePayments || []).map((payment) => payment.id));
   if (item.recurring) {
-    item.payments = (item.payments || []).filter((p) => (p.month || String(p.date || "").slice(0, 7)) !== month);
+    item.payments = (item.payments || []).filter((p) => {
+      const paymentMonth = p.month || String(p.date || "").slice(0, 7);
+      return paymentMonth !== month || validInvoicePaymentIds.has(p.cardInvoicePaymentId);
+    });
     item.paid = 0;
   } else {
-    item.payments = [];
-    item.paid = 0;
+    item.payments = (item.payments || []).filter((p) => validInvoicePaymentIds.has(p.cardInvoicePaymentId));
+    item.paid = Math.round(item.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) * 100) / 100;
   }
 }
 function cardCommitment(items, cardId, month) {
