@@ -70,6 +70,7 @@ function sourceLoad() {
     items: [],
     assets: [],
     bills: [],
+    cardInvoicePayments: [],
     reimbursements: [],
     people: ["Giovani", "Mônica", "Maria", "Rafaelly", "Vanaldo", "Karen", "João", "Deborah", "Queiroz."],
     peopleInBill: ["Mônica", "Giovani", "Rafaelly", "Vanaldo", "Queiroz."],
@@ -91,6 +92,7 @@ function sourceLoad() {
       items: saved.items || [],
       assets: saved.assets || [],
       bills: saved.bills || [],
+      cardInvoicePayments: saved.cardInvoicePayments || [],
       reimbursements: saved.reimbursements || [],
       people: saved.people || base.people,
       peopleInBill: saved.peopleInBill || base.peopleInBill,
@@ -120,7 +122,7 @@ function sourceSave() {
   }
 }
 function hasRecords(data) {
-  return !!(data && (data.items?.length || data.assets?.length || data.bills?.length || data.reimbursements?.length));
+  return !!(data && (data.items?.length || data.assets?.length || data.bills?.length || data.cardInvoicePayments?.length || data.reimbursements?.length));
 }
 async function sourceSyncBackend() {
   try {
@@ -143,6 +145,7 @@ async function sourceSyncBackend() {
       items: remote.items || [],
       assets: remote.assets || [],
       bills: remote.bills || [],
+      cardInvoicePayments: remote.cardInvoicePayments || [],
       reimbursements: remote.reimbursements || [],
       settings: { ...local.settings, ...remote.settings },
     };
@@ -1188,6 +1191,8 @@ function act(a, id, index) {
   if (a === "edit") openItem(db.items.find((x) => x.id === id)?.kind, id);
   if (a === "partial") openPartial(id);
   if (a === "mark-paid") markPaid(id);
+  if (a === "invoice-payment") openCardInvoicePayment(id);
+  if (a === "invoice-payment-undo") undoCardInvoicePayment(id);
   if (a === "undo-receipt") undoReceipt(id);
   if (a === "card-add") openCard();
   if (a === "card-edit") openCard(id);
