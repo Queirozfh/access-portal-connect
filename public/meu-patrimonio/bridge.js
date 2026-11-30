@@ -1071,16 +1071,19 @@ function billingMonth(date = new Date()) {
   );
 }
 function resetItemPayment(item, month) {
-  const validInvoicePaymentIds = new Set((db.cardInvoicePayments || []).map((payment) => payment.id));
+  for (const invoicePayment of db.cardInvoicePayments || []) {
+    if (!item.recurring || invoicePayment.month === month) {
+      invoicePayment.allocations = (invoicePayment.allocations || []).filter(
+        (allocation) => String(allocation.itemId) !== String(item.id),
+      );
+    }
+  }
   if (item.recurring) {
-    item.payments = (item.payments || []).filter((p) => {
-      const paymentMonth = p.month || String(p.date || "").slice(0, 7);
-      return paymentMonth !== month || validInvoicePaymentIds.has(p.cardInvoicePaymentId);
-    });
+    item.payments = (item.payments || []).filter((p) => (p.month || String(p.date || "").slice(0, 7)) !== month);
     item.paid = 0;
   } else {
-    item.payments = (item.payments || []).filter((p) => validInvoicePaymentIds.has(p.cardInvoicePaymentId));
-    item.paid = Math.round(item.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0) * 100) / 100;
+    item.payments = [];
+    item.paid = 0;
   }
 }
 function cardCommitment(items, cardId, month) {
