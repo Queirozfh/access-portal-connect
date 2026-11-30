@@ -333,7 +333,48 @@
     more?.addEventListener('click', () => panel.hidden ? openPanel() : closePanel());
     backdrop.addEventListener('click', () => closePanel(true));
     closeButton?.addEventListener('click', () => closePanel(true));
-    addButton?.addEventListener('click', () => document.querySelector('.quick-expense-fab:not([hidden])')?.click());
+    function launchQuickExpense() {
+      const fab = document.querySelector('.quick-expense-fab');
+      if (fab?.hidden || typeof quickExpense !== 'function') return;
+      const month = typeof selected === 'function' ? selected() : '';
+      if (!month || typeof monthIsClosed !== 'function' || !monthIsClosed(month)) {
+        quickExpense();
+        return;
+      }
+      if (typeof showModal !== 'function') {
+        toast('Este mês está fechado. Reabra pelo cadeado antes de lançar um gasto.');
+        return;
+      }
+
+      const monthName = typeof longMonthLabel === 'function' ? longMonthLabel(month) : month;
+      const safeMonth = typeof esc === 'function' ? esc(monthName) : String(monthName);
+      const saveButton = document.querySelector('#saveRecord');
+      const originalButtonText = saveButton?.textContent || 'Salvar';
+      showModal(
+        'Este mês está fechado',
+        `<div class="notice"><strong>${safeMonth} está fechado.</strong><br>Para registrar um gasto nesta competência, reabra o mês. A reabertura também libera a edição dos demais registros do período.</div>`,
+        () => {
+          if (monthIsClosed(month)) {
+            db.settings ||= {};
+            const months = typeof closedMonths === 'function'
+              ? closedMonths()
+              : Array.isArray(db.settings.closedMonths) ? db.settings.closedMonths : [];
+            db.settings.closedMonths = months.filter(value => value !== month);
+            save();
+            toast(`${monthName} reaberto. Continue com o lançamento.`);
+          }
+          window.setTimeout(() => {
+            if (typeof quickExpense === 'function') quickExpense();
+          }, 0);
+        }
+      );
+      if (saveButton) saveButton.textContent = 'Reabrir e continuar';
+      document.querySelector('#modal')?.addEventListener('close', () => {
+        if (saveButton) saveButton.textContent = originalButtonText;
+      }, { once: true });
+    }
+
+    addButton?.addEventListener('click', launchQuickExpense);
     search?.addEventListener('click', () => {
       closePanel();
       (document.querySelector('#navSearchTrigger') || document.querySelector('#navSearchCompact'))?.click();
