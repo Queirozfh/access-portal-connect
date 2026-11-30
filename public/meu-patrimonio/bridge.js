@@ -543,8 +543,29 @@ async function logoutPortalAccount() {
   showAuthScreen();
 }
 function closeAccessNotifications(){const button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(!button||!panel)return;panel.hidden=true;button.setAttribute('aria-expanded','false')}
-function renderAccessNotifications(users){const wrap=document.querySelector('#accessNotifications'),button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel'),count=document.querySelector('#accessNotificationCount');if(!wrap||!button||!panel||!count)return;wrap.hidden=authUser?.role!=='admin';if(wrap.hidden)return;const now=Date.now(),warnings=users.filter(u=>!u.admin&&!u.suspended&&u.expires_at&&new Date(u.expires_at).getTime()>now&&new Date(u.expires_at).getTime()-now<=604800000).sort((a,b)=>new Date(a.expires_at)-new Date(b.expires_at));count.hidden=!warnings.length;count.textContent=warnings.length>99?'99+':String(warnings.length);button.setAttribute('aria-label',warnings.length?`${warnings.length} acesso(s) próximo(s) do vencimento`:'Notificações de acesso; nenhum vencimento próximo');const rows=warnings.map(user=>{const remaining=new Date(user.expires_at).getTime()-now,days=Math.floor(remaining/86400000),hours=Math.floor((remaining%86400000)/3600000),until=days>0?`vence em ${days} dia(s) e ${hours} h`:remaining<3600000?'vence em menos de 1 hora':`vence em ${hours} hora(s)`;return `<article class="access-notification-item"><strong>${esc(user.name||user.email||'Usuário')}</strong><span>${esc(until)}</span><small>Data limite: ${esc(new Date(user.expires_at).toLocaleString('pt-BR'))}</small></article>`}).join('');panel.innerHTML=`<h2>Acessos próximos do vencimento</h2><p>Contas ativas com prazo nos próximos 7 dias.</p>${warnings.length?`<div class="access-notification-list">${rows}</div>`:'<div class="access-notification-empty">Nenhum acesso próximo do vencimento.</div>'}<button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar acessos</button>`;panel.querySelector('[data-open-admin-users]').onclick=()=>{closeAccessNotifications();setPage('admin')};button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
 function setAccessNotificationError(){const wrap=document.querySelector('#accessNotifications'),button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(authUser?.role!=='admin'||!wrap||!button||!panel)return;wrap.hidden=false;panel.innerHTML='<h2>Acessos próximos do vencimento</h2><div class="access-notification-empty">Não foi possível carregar as notificações agora.</div><button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar acessos</button>';panel.querySelector('[data-open-admin-users]').onclick=()=>{closeAccessNotifications();setPage('admin')};button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
+function renderAccessNotifications(users, planRequests = []) {
+  const wrap = document.querySelector('#accessNotifications'), button = document.querySelector('#accessNotificationsButton'), panel = document.querySelector('#accessNotificationsPanel'), count = document.querySelector('#accessNotificationCount');
+  if (!wrap || !button || !panel || !count) return;
+  wrap.hidden = authUser?.role !== 'admin';
+  if (wrap.hidden) return;
+  const now = Date.now();
+  const warnings = (users || []).filter(user => !user.admin && !user.suspended && user.expires_at && new Date(user.expires_at).getTime() > now && new Date(user.expires_at).getTime() - now <= 604800000).sort((a,b) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime());
+  const requests = Array.isArray(planRequests) ? planRequests : [];
+  const total = warnings.length + requests.length;
+  count.hidden = total === 0;
+  count.textContent = total > 99 ? '99+' : String(total);
+  button.setAttribute('aria-label', total ? `${total} notificação(ões), incluindo ${requests.length} solicitação(ões) de plano` : 'Notificações; nenhuma solicitação ou acesso próximo do vencimento');
+  const requestRows = requests.map(request => `<article class="access-notification-item plan-request-notification"><strong>${esc(request.name || request.email || 'Usuário')}</strong><span>${esc(request.planName)} · Nível ${Number(request.accessLevel) || 1} · ${esc(request.period)}</span><small>${esc(request.email)} · ${Number(request.durationDays) || 30} dias · ${money(Number(request.priceCents || 0) / 100)}${request.requestedAt ? ` · solicitado em ${esc(new Date(request.requestedAt).toLocaleString('pt-BR'))}` : ''}</small></article>`).join('');
+  const expiryRows = warnings.map(user => {
+    const remaining = new Date(user.expires_at).getTime() - now, days = Math.floor(remaining / 86400000), hours = Math.floor((remaining % 86400000) / 3600000);
+    const until = days > 0 ? `vence em ${days} dia(s) e ${hours} h` : remaining < 3600000 ? 'vence em menos de 1 hora' : `vence em ${hours} hora(s)`;
+    return `<article class="access-notification-item"><strong>${esc(user.name || user.email || 'Usuário')}</strong><span>${esc(until)}</span><small>Data limite: ${esc(new Date(user.expires_at).toLocaleString('pt-BR'))}</small></article>`;
+  }).join('');
+  panel.innerHTML = `<h2>Notificações administrativas</h2>${requests.length ? `<section class="access-notification-group"><h3>Solicitações de plano (${requests.length})</h3><div class="access-notification-list">${requestRows}</div></section>` : ''}${warnings.length ? `<section class="access-notification-group"><h3>Acessos próximos do vencimento (${warnings.length})</h3><div class="access-notification-list">${expiryRows}</div></section>` : ''}${total ? '' : '<div class="access-notification-empty">Nenhuma solicitação ou acesso próximo do vencimento.</div>'}<button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar no Admin</button>`;
+  panel.querySelector('[data-open-admin-users]').onclick = () => { closeAccessNotifications(); setPage('admin'); };
+  button.onclick = () => { panel.hidden = !panel.hidden; button.setAttribute('aria-expanded', String(!panel.hidden)); };
+}
 document.addEventListener('click',event=>{const wrap=document.querySelector('#accessNotifications');if(wrap&&!wrap.contains(event.target))closeAccessNotifications()});async function refreshAccess() {
   if (!authUser || accessBusy) return;
   accessBusy = true;
@@ -554,7 +575,7 @@ document.addEventListener('click',event=>{const wrap=document.querySelector('#ac
     const target = document.querySelector("#accessNotice");
     if (authUser.role === "admin") {
       const result = await adminCall({ action: "list" });
-      renderAccessNotifications(result.users);
+      renderAccessNotifications(result.users, result.planRequests);
       if (target) target.innerHTML = "";
     } else {
       const wrap = document.querySelector("#accessNotifications");

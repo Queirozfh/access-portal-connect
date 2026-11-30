@@ -52,6 +52,19 @@ function subscriptionDate(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" });
 }
 
+function subscriptionAdminWhatsAppUrl(plan) {
+  const phone = "5585992776833";
+  const period = Number(plan?.duration_days) >= 360 ? "anual" : "mensal";
+  const days = Math.max(1, Number(plan?.duration_days) || (period === "anual" ? 365 : 30));
+  const message = [
+    "Olá! Gostaria de tratar da adesão ao Meu Patrimônio.",
+    `Acesso: ${authUser?.name || authUser?.email || "Usuário"} (${authUser?.email || "e-mail não informado"})`,
+    `Plano: ${plan?.name || "Plano selecionado"} · nível ${Number(plan?.access_level) || 1}`,
+    `Período: ${period} · ${days} dias`,
+  ].join("\n");
+  return `https://api.whatsapp.com/send/?phone=${phone}&text=${encodeURIComponent(message)}&type=phone_number&app_absent=0`;
+}
+
 function subscriptionStatusText(status) {
   return ({
     admin: "Acesso administrativo",
@@ -349,8 +362,8 @@ function subscriptionPageMarkup(snapshot) {
   );
   const pending = pendingPlan
     ? pendingDowngrade
-      ? `<div class="subscription-pending"><strong>Redução solicitada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>Seu acesso atual continua até ${esc(subscriptionDate(subscription.expiresAt) || "o vencimento do ciclo")}. A mudança depende de confirmação administrativa.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small></div>`
-      : `<div class="subscription-pending"><strong>Solicitação registrada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>O plano continuará pendente até que exista confirmação do administrador.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small></div>`
+      ? `<div class="subscription-pending"><strong>Redução solicitada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>Seu acesso atual continua até ${esc(subscriptionDate(subscription.expiresAt) || "o vencimento do ciclo")}. A mudança depende de confirmação administrativa.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small><a class="btn secondary subscription-whatsapp-contact" href="${esc(subscriptionAdminWhatsAppUrl(pendingPlan))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp para combinar a mudança</a></div>`
+      : `<div class="subscription-pending"><strong>Solicitação registrada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>Entre em contato com o administrador pelo WhatsApp para informar seu acesso, plano e período. O plano permanece pendente até a confirmação administrativa.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small><a class="btn primary subscription-whatsapp-contact" href="${esc(subscriptionAdminWhatsAppUrl(pendingPlan))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp com os dados do pedido</a></div>`
     : "";
   const highestLevel = Math.max(0, ...paidPlans.map((plan) => Number(plan.access_level) || 0));
   const cards = plans.map((plan) => {
@@ -698,9 +711,7 @@ document.addEventListener("click", async (event) => {
     request.disabled = true;
     try {
       await subscriptionsCall("POST", { action: "request-plan", plan_id: request.dataset.requestPlan });
-      toast(request.dataset.annualUpgrade === "true"
-        ? "Pedido de upgrade anual registrado. A estimativa e o desconto serão confirmados pelo administrador; nenhuma cobrança foi feita."
-        : "Solicitação registrada. O plano só será ativado após confirmação do administrador.");
+      toast("Pedido registrado. Abra o WhatsApp pelo cartão de solicitação para combinar o plano e o período com o administrador. Nenhuma cobrança foi feita.");
       await loadSubscriptionPage();
     } catch (error) {
       toast(error.message);

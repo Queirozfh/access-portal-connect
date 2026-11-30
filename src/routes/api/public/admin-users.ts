@@ -107,8 +107,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const [{ data: subscriptions }, { data: plans }] = await Promise.all([
               supabaseAdmin
                 .from("user_subscriptions")
-                .select("user_id, plan_id, status, expires_at, access_level_override"),
-              supabaseAdmin.from("subscription_plans").select("id, access_level"),
+                .select("user_id, plan_id, status, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
+              supabaseAdmin.from("subscription_plans").select("id, access_level, name, duration_days, price_cents, is_free"),
             ]);
             const planLevels = new Map((plans || []).map((plan) => [plan.id, plan.access_level]));
             const subscribedLevels = new Map<string, number>();
@@ -160,8 +160,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               }
             }
             const key = (id: string) => (id === adminId ? (stats[id] ? id : "main") : id);
-            return json({
-              users: data.users.map((u) => {
+            const users = data.users.map((u) => {
                 const metadata = u.app_metadata as
                   { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
                 return {
@@ -193,8 +192,31 @@ export const Route = createFileRoute("/api/public/admin-users")({
                         : MONTHLY_AI_LIMIT,
                   access_levels_ready: true,
                 };
-              }),
-            });
+              });
+            const userById = new Map(users.map((user) => [user.id, user]));
+            const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
+            const planRequests = (subscriptions || [])
+              .filter((subscription) => Boolean(subscription.pending_plan_id))
+              .map((subscription) => {
+                const user = userById.get(subscription.user_id);
+                const plan = planById.get(subscription.pending_plan_id!);
+                if (!user || !plan || plan.is_free) return null;
+                return {
+                  userId: user.id,
+                  name: user.name || user.email || "Usuário",
+                  email: user.email || "",
+                  planId: plan.id,
+                  planName: plan.name,
+                  accessLevel: plan.access_level,
+                  period: Number(plan.duration_days) >= 360 ? "Anual" : "Mensal",
+                  durationDays: plan.duration_days,
+                  priceCents: plan.price_cents,
+                  requestedAt: subscription.pending_requested_at,
+                };
+              })
+              .filter((request): request is NonNullable<typeof request> => Boolean(request))
+              .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
+            return json({ users, planRequests });
           }
           case "access-policies": {
             const { data, error } = await a.getUserById(ACCESS_ADMIN_USER_ID);
