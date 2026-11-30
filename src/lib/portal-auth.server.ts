@@ -17,5 +17,5 @@ export async function portalAuth(request: Request, options: { allowExpired?: boo
   const expiry = data.user.app_metadata?.['expires_at'];
   const expired = typeof expiry === 'string' && new Date(expiry).getTime() <= Date.now();
   if (expired && !options.allowExpired) return null;
-  return { client, userId: data.user.id, user: data.user, expired };
+  return { client, userId: data.user.id, user: data.user, expired, readOnly: expired };
 }
