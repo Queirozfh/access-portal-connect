@@ -49,7 +49,6 @@ let db = emptyState(),
   expensePerson = "",
   expenseCategory = "",
   activeSub = "contas",
-  aiBusy = false,
   backendSyncEnabled = false,
   backendWrites = Promise.resolve(),
   authUser = null,
@@ -78,8 +77,6 @@ function sourceLoad() {
     settings: {
       ownerName: "Giovani",
       usd: 5.2,
-      aiEndpoint: "/api/ai/planned-purchase",
-      aiModel: "openai/gpt-5.4",
       yellowAlert: 70,
       redAlert: 90,
     },
@@ -361,7 +358,6 @@ function render() {
     loadHistory();
     loadDailyBackups();
   }
-  if (page === "planejar" || page === "calculadoras") loadAiUsage();
   if (page === "admin" && authUser?.role === "admin") loadAccesses();
   if (page === "tutorial") loadTutorialContent();
 }
@@ -704,10 +700,12 @@ function assetSnapshotTable(m) {
     )}<tr><td><strong>Total</strong></td><td><strong>${money(assetTotal(m))}</strong></td><td><strong>US$ ${(assetTotal(m) / Number(db.settings.usd || 1)).toFixed(2)}</strong></td></tr></tbody></table></div>`;
 }
 function planPage() {
-  return `${welcome("Decida com mais clareza antes de comprar", null, "")}<div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Simular compra planejada</h2><p>A estimativa considera seus lançamentos e parcelas registrados.</p></div><span class="tag-ai">AI GATEWAY</span></div><div id="aiUsage" role="status"></div><form id="planForm"><div class="field"><label for="planText">O que você pretende comprar?</label><textarea id="planText" required placeholder="Ex.: notebook por R$ 4.500 em 10 parcelas de R$ 450, a partir de janeiro"></textarea></div><div class="form-grid"><div class="field"><label>Preço total (R$)</label><input id="planAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label>Número de parcelas</label><input id="planParts" type="number" min="1" max="120" value="1"></div><div class="field"><label>Primeira parcela</label><input id="planStart" type="month" value="${selected()}"></div><div class="field"><label>Categoria (opcional)</label><input id="planCategory" placeholder="A IA pode sugerir"></div></div><button class="btn primary" ${aiBusy ? "disabled" : ""}>${aiBusy ? "Analisando…" : "✳ Analisar impacto"}</button></form></section><section class="card"><div class="section-head"><div><h2>Resultado da análise</h2><p>Recomendações são estimativas, não aconselhamento financeiro.</p></div></div><div id="planResult">${db.lastPlan ? planResult(db.lastPlan) : '<div class="empty"><strong>Nenhuma compra analisada</strong>Preencha os dados para estimar o efeito mês a mês.</div>'}</div></section></div>`;
+  return `${welcome("Decida com mais clareza antes de comprar", null, "")}<div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Simular compra planejada</h2><p>A estimativa considera seus lançamentos e parcelas registrados.</p></div><span class="tag">Cálculo local</span></div><form id="planForm"><div class="field"><label for="planText">O que você pretende comprar?</label><textarea id="planText" required placeholder="Ex.: notebook por R$ 4.500 em 10 parcelas de R$ 450, a partir de janeiro"></textarea></div><div class="form-grid"><div class="field"><label>Preço total (R$)</label><input id="planAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label>Número de parcelas</label><input id="planParts" type="number" min="1" max="120" value="1"></div><div class="field"><label>Primeira parcela</label><input id="planStart" type="month" value="${selected()}"></div><div class="field"><label>Categoria (opcional)</label><input id="planCategory" placeholder="Deixe vazio para sugerir por palavras-chave"></div></div><button class="btn primary">Calcular impacto no orçamento</button></form><p class="notice">A projeção usa fórmulas locais: entradas previstas menos compromissos atuais e a nova parcela. Faturas e gastos próprios são conciliados para reduzir dupla contagem. A simulação não envia seus dados a um serviço de IA.</p></section><section class="card"><div class="section-head"><div><h2>Resultado da análise</h2><p>Recomendações são estimativas, não aconselhamento financeiro.</p></div></div><div id="planResult">${db.lastPlan ? planResult(db.lastPlan) : '<div class="empty"><strong>Nenhuma compra analisada</strong>Preencha os dados para estimar o efeito mês a mês.</div>'}</div></section></div>`;
 }
 function planResult(r) {
-  return `<div class="callout"><strong>Categoria sugerida: ${esc(r.category || "A definir")}</strong><br>${esc(r.summary || "")}</div><div class="grid stats" style="grid-template-columns:1fr 1fr">${statsCard("Parcela estimada", money(r.monthly), "Valor mensal aproximado", "↘")}${statsCard("Impacto no orçamento", `${Number(r.impact || 0).toFixed(1)}%`, "Da entrada prevista média", "◒")}</div><h3 style="font:600 12px Manrope">Projeção por parcela</h3><div class="table-wrap"><table><thead><tr><th>Mês</th><th>Despesa atual</th><th>Com a compra</th><th>Saldo projetado</th></tr></thead><tbody>${(r.projections || []).map((p) => `<tr><td>${monthLabel(p.month)}</td><td>${money(p.current)}</td><td>${money(p.with)}</td><td class="${p.balance >= 0 ? "positive" : "negative"}">${money(p.balance)}</td></tr>`).join("")}</tbody></table></div>`;
+  const impact = r.impact == null ? "—" : `${Number(r.impact).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const impactHint = r.impact == null ? "Cadastre entradas para estimar" : "Média da renda comprometida nos meses com entradas";
+  return `<div class="callout"><strong>Categoria considerada: ${esc(r.category || "Não informada")}</strong><br>${esc(r.summary || "")}</div><div class="grid stats" style="grid-template-columns:1fr 1fr">${statsCard("Parcela estimada", money(r.monthly), "Valor mensal aproximado", "↘")}${statsCard("Renda comprometida", impact, impactHint, "◒")}</div><h3 style="font:600 12px Manrope">Projeção por parcela</h3><div class="table-wrap"><table><thead><tr><th>Mês</th><th>Despesa atual</th><th>Com a compra</th><th>Entrada prevista</th><th>Saldo projetado</th></tr></thead><tbody>${(r.projections || []).map((p) => `<tr><td>${monthLabel(p.month)}</td><td>${money(p.current)}</td><td>${money(p.with)}</td><td>${money(p.income)}</td><td class="${p.balance >= 0 ? "positive" : "negative"}">${money(p.balance)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 const donutPalette = [
   "#c39d60",
@@ -1069,7 +1067,7 @@ document.addEventListener(
   true,
 );
 function sourceAdminPage() {
-  return `${welcome("Administração de acessos", null, "")}<section class="card access-panel"><div class="section-head"><div><h2>Acessos a outras pessoas</h2><p>Cada e-mail tem conta própria, com dados separados da sua conta.</p></div><button class="btn primary" data-action="access-add">＋ Conceder acesso</button></div><div id="accessRows"><div class="empty">Carregando acessos…</div></div></section><div class="spacer"></div><div class="grid admin-grid"><section class="card"><div class="section-head"><h2>Perfil</h2></div><div class="field"><label>Nome de exibição</label><input value="${esc(ownerName())}" disabled></div><div class="field"><label>Moeda padrão</label><select disabled><option>Real brasileiro (BRL)</option></select></div><p class="metric">Conta autenticada: ${esc(authUser?.email || "")}. Os dados dos acessos são separados no backend.</p></section><section class="card"><div class="section-head"><h2>Integração AI Gateway</h2></div><div class="field"><label>URL do proxy seguro</label><input id="aiEndpoint" value="${esc(db.settings.aiEndpoint || "")}"><small>Endpoint backend compatível com POST JSON para análise. Ex.: /api/ai/planned-purchase</small></div><div class="field"><label>Modelo</label><input id="aiModel" value="${esc(db.settings.aiModel || "")}"></div><button class="btn secondary" data-action="save-ai">Salvar integração</button><div class="notice">Uma aplicação implantada precisa de uma função backend para encaminhar pedidos ao AI Gateway. Segredos nunca devem ser embutidos no front-end.</div></section><section class="card"><div class="section-head"><h2>Dados e privacidade</h2></div><p style="font-size:11px;line-height:1.6;color:#707789">Os dados de cada conta ficam em arquivos separados no backend local. Este servidor atende apenas neste computador; faça cópias de segurança periódicas.</p><button class="btn secondary" data-action="export-data">Baixar cópia JSON</button><div class="field"><label>Importar backup JSON ou CSV de lançamentos</label><input type="file" id="importFile" accept="application/json,.json,.csv,text/csv"><small>CSV precisa ter colunas de descrição, valor e mês. Também aceita pessoa, categoria, tipo, parcelas e valor pago/recebido. Também aceita a cópia completa JSON do sistema antigo.</small></div><button class="btn danger" data-action="reset-data">Apagar todos os dados</button></section></div><div class="notice">A autenticação usa sessão local, senhas com hash e bloqueio de prazo no servidor. Para permitir acesso de outras pessoas pela internet, hospede com HTTPS e configure backups protegidos.</div>`;
+  return `${welcome("Administração de acessos", null, "")}<section class="card access-panel"><div class="section-head"><div><h2>Acessos a outras pessoas</h2><p>Cada e-mail tem conta própria, com dados separados da sua conta.</p></div><button class="btn primary" data-action="access-add">＋ Conceder acesso</button></div><div id="accessRows"><div class="empty">Carregando acessos…</div></div></section><div class="spacer"></div><div class="grid admin-grid"><section class="card"><div class="section-head"><h2>Perfil</h2></div><div class="field"><label>Nome de exibição</label><input value="${esc(ownerName())}" disabled></div><div class="field"><label>Moeda padrão</label><select disabled><option>Real brasileiro (BRL)</option></select></div><p class="metric">Conta autenticada: ${esc(authUser?.email || "")}. Os dados dos acessos são separados no backend.</p></section><section class="card"><div class="section-head"><h2>Dados e privacidade</h2></div><p style="font-size:11px;line-height:1.6;color:#707789">Os dados de cada conta ficam em arquivos separados no backend local. Este servidor atende apenas neste computador; faça cópias de segurança periódicas.</p><button class="btn secondary" data-action="export-data">Baixar cópia JSON</button><div class="field"><label>Importar backup JSON ou CSV de lançamentos</label><input type="file" id="importFile" accept="application/json,.json,.csv,text/csv"><small>CSV precisa ter colunas de descrição, valor e mês. Também aceita pessoa, categoria, tipo, parcelas e valor pago/recebido. Também aceita a cópia completa JSON do sistema antigo.</small></div><button class="btn danger" data-action="reset-data">Apagar todos os dados</button></section></div><div class="notice">A autenticação usa sessão local, senhas com hash e bloqueio de prazo no servidor. Para permitir acesso de outras pessoas pela internet, hospede com HTTPS e configure backups protegidos.</div>`;
 }
 function bindPage() {
   document.querySelectorAll("[data-person-phone]").forEach(
@@ -1179,7 +1177,7 @@ function bindPage() {
   if (pf)
     pf.onsubmit = (e) => {
       e.preventDefault();
-      analyzePlan();
+      sourceAnalyzePlan();
     };
   let file = document.querySelector("#importFile");
   if (file) file.onchange = importData;
@@ -1275,12 +1273,6 @@ function act(a, id, index) {
     save();
     toast("Cotação salva");
     render();
-  }
-  if (a === "save-ai") {
-    db.settings.aiEndpoint = document.querySelector("#aiEndpoint").value.trim();
-    db.settings.aiModel = document.querySelector("#aiModel").value.trim();
-    save();
-    toast("Configuração do AI Gateway salva");
   }
   if (a === "compound-reset") {
     compoundInputs = {
@@ -1748,80 +1740,52 @@ function monthsFrom(start, n) {
   return Array.from({ length: n }, (_, i) => isoMonth(new Date(y, m - 1 + i, 1)));
 }
 function sourceAnalyzePlan() {
-  if (aiBusy) return;
-  let desc = document.querySelector("#planText").value.trim(),
-    amount = Number(document.querySelector("#planAmount").value),
-    n = Math.min(120, Math.max(1, Number(document.querySelector("#planParts").value) || 1)),
-    start = document.querySelector("#planStart").value || selected();
-  let monthly = amount / n,
-    months = monthsFrom(start, n),
-    recentIn = months.map((m) => typeItems("income", m).reduce((s, x) => s + x.amount, 0)).filter(Boolean),
-    avgIn = recentIn.length ? recentIn.reduce((a, b) => a + b, 0) / recentIn.length : 0;
-  let category = document.querySelector("#planCategory").value.trim() || suggestCategory(desc),
-    projections = months.map((m) => {
-      let current = typeItems("expense", m).reduce((s, x) => s + x.amount, 0);
-      return { month: m, current, with: current + monthly, balance: avgIn - current - monthly };
-    }),
-    draft = {
-      category,
-      summary: `A compra adicionaria aproximadamente ${money(monthly)} por mês em ${n} parcela(s). ${avgIn ? "A estimativa usa a média das entradas mensais cadastradas nos meses projetados." : "Cadastre entradas para refinar a avaliação de comprometimento do orçamento."}`,
-      monthly,
-      impact: avgIn ? (monthly / avgIn) * 100 : 0,
-      projections,
-      amount,
-      parts: n,
-    };
+  const form = document.querySelector("#planForm");
+  if (!form || !form.reportValidity()) return;
+  const description = document.querySelector("#planText").value.trim();
+  const total = Number(document.querySelector("#planAmount").value);
+  const parts = Number(document.querySelector("#planParts").value);
+  const start = document.querySelector("#planStart").value || selected();
+  if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(parts) || parts < 1 || parts > 120) {
+    toast("Informe o valor e a quantidade de parcelas corretamente.");
+    return;
+  }
+  const monthly = Math.round((total / parts + Number.EPSILON) * 100) / 100;
+  const months = monthsFrom(start, parts);
+  const owner = ownerName();
+  const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const projections = months.map((month) => {
+    const expenses = typeItems("expense", month);
+    const personal = expenses.filter((item) => !item.person || item.person === owner)
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const peopleInBill = Array.isArray(db.peopleInBill) ? db.peopleInBill : [];
+    const embeddedThirdParty = expenses.filter((item) => item.person && item.person !== owner && peopleInBill.includes(item.person))
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const invoiceTotal = typeof monthStats === "function" ? Number(monthStats(month).billTotal || 0) : 0;
+    const current = Math.max(0, invoiceTotal - embeddedThirdParty, personal);
+    const income = typeItems("income", month).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const withPurchase = current + monthly;
+    return { month, current: roundMoney(current), with: roundMoney(withPurchase), income: roundMoney(income),
+      balance: roundMoney(income - withPurchase), percent: income > 0 ? roundMoney(withPurchase / income * 100) : null };
+  });
+  const measurable = projections.filter((row) => row.income > 0 && row.percent != null);
+  const impact = measurable.length ? roundMoney(measurable.reduce((sum, row) => sum + row.percent, 0) / measurable.length) : null;
+  const category = document.querySelector("#planCategory").value.trim() || suggestCategory(description);
+  const deficitMonths = projections.filter((row) => row.income > 0 && row.balance < 0);
+  let summary = "Total de " + money(total) + " em " + parts + " parcela(s) aproximadas de " + money(monthly) +
+    ", começando em " + monthLabel(start) + ". O cálculo pressupõe parcelas sem juros ou taxas não informadas.";
+  if (impact == null) {
+    summary += " Não há entradas cadastradas nos meses analisados; cadastre-as para estimar a renda comprometida e o saldo.";
+  } else {
+    summary += " A média da renda comprometida após a compra é " + impact.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "% nos meses com entradas registradas.";
+    if (deficitMonths.length) summary += " O saldo projetado fica negativo em " + deficitMonths.map((row) => monthLabel(row.month)).join(", ") + ".";
+    else summary += " Nos meses com entradas cadastradas, o saldo projetado permanece positivo.";
+  }
+  const draft = { category, summary, monthly, impact, projections, amount: total, parts };
   db.lastPlan = draft;
   save();
   render();
-  let endpoint = db.settings.aiEndpoint;
-  if (!endpoint) {
-    toast("Configure o endpoint do AI Gateway em Admin");
-    return;
-  }
-  aiBusy = true;
-  let result = document.querySelector("#planResult");
-  if (result) result.innerHTML = '<div class="empty">Consultando AI Gateway…</div>';
-  fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: db.settings.aiModel,
-      task: "planned-purchase-impact",
-      purchase: { description: desc, totalAmount: amount, installments: n, firstMonth: start },
-      transactions: db.items.map((x) => ({
-        kind: x.kind,
-        name: x.name,
-        category: x.category,
-        amount: x.amount,
-        paid: x.paid,
-        month: x.month,
-        due: x.due,
-        installments: x.installments,
-        part: x.part,
-      })),
-      responseFormat: { category: "string", summary: "string", risks: "array", suggestion: "string" },
-    }),
-  })
-    .then((r) => {
-      if (!r.ok) throw Error(`HTTP ${r.status}`);
-      return r.json();
-    })
-    .then((data) => {
-      let ai = data.result || data.output || data;
-      draft.category = ai.category || draft.category;
-      draft.summary =
-        [ai.summary, ai.suggestion, Array.isArray(ai.risks) ? ai.risks.join(" ") : ""].filter(Boolean).join(" ") ||
-        draft.summary;
-      db.lastPlan = draft;
-      save();
-      toast("Análise AI concluída");
-    })
-    .catch(() => toast("AI indisponível; mostrando estimativa local"))
-    .finally(() => {
-      aiBusy = false;
-      render();
-    });
+  toast("Impacto calculado neste dispositivo");
 }
 function suggestCategory(s) {
   let t = s.toLowerCase();
