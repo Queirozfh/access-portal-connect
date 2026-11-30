@@ -354,7 +354,7 @@ function render() {
   if (page === "plano") c.innerHTML = "";
   bindPage();
   updateBulkSelectionUi();
-  if (page === "ajustes" && hasFeature("account.export")) {
+  if (page === "ajustes" && hasFeature("account.export") && !authUser?.readOnly) {
     loadHistory();
     loadDailyBackups();
   }
