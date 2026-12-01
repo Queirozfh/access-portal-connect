@@ -2268,6 +2268,30 @@ body[data-theme="dark"] .delete-icon {
   color: var(--muted);
   font-size: 11px;
 }
+.bulk-selection-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.bulk-selection-total {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, #c39d60 38%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, #c39d60 12%, var(--paper));
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bulk-selection-total[hidden] {
+  display: none;
+}
 .bulk-actions select {
   min-width: 160px;
   max-width: 100%;

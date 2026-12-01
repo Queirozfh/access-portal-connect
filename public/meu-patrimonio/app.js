@@ -545,7 +545,7 @@ function itemsTable(arr, compact = false, selectable = false, reorder = false) {
           .join("") +
         '</select><button type="button" class="btn secondary" data-action="assign-card-selected" disabled>Vincular cartão</button>'
       : "";
-  return `${selectable ? `<div class="bulk-actions"><span id="bulkSelectionLabel">Nenhum item selecionado</span>${bulkCardControls}<button type="button" class="btn danger" data-action="delete-selected" disabled>Excluir selecionados</button></div>` : ""}<div class="table-wrap"><table><thead><tr>${selectable ? '<th class="select-column"><input type="checkbox" data-select-all aria-label="Selecionar todos os itens visíveis"></th>' : ""}${reorder ? "<th>#</th>" : ""}<th>Descrição</th><th>Categoria / pessoa</th><th>Vencimento</th><th>Valor</th><th>${arr[0]?.kind === "income" ? "Recebido" : "Pago / recebido"}</th><th>Restante</th><th>Status</th><th class="no-print">Ações</th></tr></thead><tbody>${arr
+  return `${selectable ? `<div class="bulk-actions"><div class="bulk-selection-summary"><span id="bulkSelectionLabel">Nenhum item selecionado</span><span id="bulkSelectionTotal" class="bulk-selection-total" aria-live="polite" hidden></span></div>${bulkCardControls}<button type="button" class="btn danger" data-action="delete-selected" disabled>Excluir selecionados</button></div>` : ""}<div class="table-wrap"><table><thead><tr>${selectable ? '<th class="select-column"><input type="checkbox" data-select-all aria-label="Selecionar todos os itens visíveis"></th>' : ""}${reorder ? "<th>#</th>" : ""}<th>Descrição</th><th>Categoria / pessoa</th><th>Vencimento</th><th>Valor</th><th>${arr[0]?.kind === "income" ? "Recebido" : "Pago / recebido"}</th><th>Restante</th><th>Status</th><th class="no-print">Ações</th></tr></thead><tbody>${arr
     .map((x, index) => {
       let rem = remaining(x),
         amountPaid = paid(x),
@@ -1293,8 +1293,14 @@ function act(a, id, index) {
 function updateBulkSelectionUi() {
   let boxes = [...document.querySelectorAll("[data-select-item]")],
     count = boxes.filter((x) => x.checked).length,
+    selectedTotal = boxes.reduce((sum, box) => {
+      if (!box.checked) return sum;
+      const item = db.items.find((candidate) => String(candidate.id) === String(box.dataset.selectItem));
+      return sum + Number(item?.amount || 0);
+    }, 0),
     button = document.querySelector("[data-action=delete-selected]"),
     label = document.querySelector("#bulkSelectionLabel"),
+    totalLabel = document.querySelector("#bulkSelectionTotal"),
     all = document.querySelector("[data-select-all]");
   if (button) {
     button.onclick = deleteSelectedItems;
@@ -1302,6 +1308,10 @@ function updateBulkSelectionUi() {
     button.textContent = count ? `Excluir ${count} item(ns)` : "Excluir selecionados";
   }
   if (label) label.textContent = count ? `${count} item(ns) selecionado(s)` : "Nenhum item selecionado";
+  if (totalLabel) {
+    totalLabel.hidden = !count;
+    totalLabel.textContent = count ? `Soma dos valores: ${money(selectedTotal)}` : "";
+  }
   if (all) {
     all.checked = boxes.length > 0 && count === boxes.length;
     all.indeterminate = count > 0 && count < boxes.length;
