@@ -129,7 +129,11 @@ export async function accessPolicyForUser(userId: string) {
   ]);
   if (targetError || !target.user) throw targetError || new Error('Usuário não encontrado.');
   if (adminError || !admin.user) throw adminError || new Error('Administrador principal não encontrado.');
-  const metadata = target.user.app_metadata as { access_level?: number } | undefined;
+  const metadata = target.user.app_metadata as {
+    access_level?: number;
+    provisional_access_level?: number;
+    provisional_access_expires_at?: string;
+  } | undefined;
   let subscribedLevel: number | null = null;
   const { data: subscription } = await supabaseAdmin
     .from('user_subscriptions')
@@ -153,7 +157,14 @@ export async function accessPolicyForUser(userId: string) {
   }
   // Accounts predating self-service registration retain their legacy full access.
   const fallbackLevel = defaultUserAccessLevel(target.user.created_at);
-  const level = Math.max(1, Math.min(5, subscribedLevel || Number(metadata?.access_level) || fallbackLevel));
+  const provisionalActive = Boolean(
+    metadata?.provisional_access_expires_at &&
+    Date.parse(metadata.provisional_access_expires_at) > Date.now(),
+  );
+  const level = Math.max(1, Math.min(5, Math.max(
+    subscribedLevel || Number(metadata?.access_level) || fallbackLevel,
+    provisionalActive ? Number(metadata?.provisional_access_level) || 1 : 1,
+  )));
   const adminMetadata = admin.user.app_metadata as { access_policies?: Array<{ level: number; features: string[] }>; access_policy_version?: number } | undefined;
   const policy = adminMetadata?.access_policies?.find(item => Number(item.level) === level);
   const features = Array.isArray(policy?.features)

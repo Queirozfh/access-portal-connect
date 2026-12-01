@@ -4,6 +4,7 @@ import { ACCESS_FEATURES, ACCESS_FEATURE_GROUPS, configuredAccessFeatures } from
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { FREE_TRIAL_DAYS, FREE_TRIAL_DESCRIPTION } from "@/lib/subscription-plans";
 import { isInfinitePayReady, verifyAndActivateInfinitePayOrder } from "@/lib/infinitepay.server";
+import { infinitePayStoreProduct } from "@/lib/infinitepay-store";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -194,10 +195,31 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             currentPlanRow ? withFeatures(currentPlanRow) : null,
             pendingPlanRow ? withFeatures(pendingPlanRow) : null,
           ]);
+          const { data: paymentRequest, error: paymentRequestError } = await supabaseAdmin
+            .from("payment_orders")
+            .select("id, order_nsu, plan_id, plan_name, amount_cents, duration_days, access_level, checkout_url, created_at")
+            .eq("user_id", auth.userId)
+            .like("checkout_url", "https://loja.infinitepay.io/%")
+            .eq("status", "pending")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (paymentRequestError) {
+            console.error("[subscriptions] Could not load pending store purchase", { code: paymentRequestError.code || "unknown" });
+            return json({ error: "Não foi possível consultar sua solicitação de pagamento." }, 503);
+          }
+          const provisionalExpiry = typeof metadata["provisional_access_expires_at"] === "string"
+            ? metadata["provisional_access_expires_at"]
+            : null;
+          const provisionalLevel = Number(metadata["provisional_access_level"]) || null;
+          const provisionalActive = Boolean(provisionalExpiry && provisionalLevel && Date.parse(provisionalExpiry) > Date.now());
+          const storePaymentRequest = paymentRequest
+            ? { ...paymentRequest, provisional_expires_at: new Date(Date.parse(paymentRequest.created_at) + 24 * 60 * 60 * 1000).toISOString() }
+            : null;
           return json({
             plans: decoratedPlans,
             subscription: {
-              status: isAdmin ? "admin" : status,
+              status: isAdmin ? "admin" : provisionalActive ? "provisional" : status,
               currentPlan,
               pendingPlan,
               pendingRequestedAt: subscription?.pending_requested_at || null,
@@ -205,11 +227,15 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               currentAccessLevel: isAdmin
                 ? 5
                 : subscription?.access_level_override || currentPlan?.access_level || fallbackLevel,
+              provisionalAccess: provisionalExpiry && provisionalLevel
+                ? { level: provisionalLevel, expiresAt: provisionalExpiry, active: Date.parse(provisionalExpiry) > Date.now() }
+                : null,
+              paymentRequest: storePaymentRequest,
               legacy: !subscription,
             },
             admin: Boolean(isAdmin),
             expired: Boolean(auth.expired),
-            paymentProvider: { name: "InfinitePay", available: isInfinitePayReady(), recurring: false },
+            paymentProvider: { name: "InfinitePay", available: true, mode: "store_manual", recurring: false },
           });
         } catch (error) {
           console.error("[subscriptions] Catalog request failed", error);
@@ -287,6 +313,102 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             }
             if (writeError) return json({ error: "Não foi possível registrar a solicitação do plano." }, 500);
             return json({ ok: true, status: "pending_payment" });
+          }
+
+          if (body.action === "create-store-payment-request") {
+            if (isAdmin) return json({ error: "Contas administradoras não precisam solicitar um plano." }, 403);
+            const planId = String(body.plan_id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(planId)) return json({ error: "Selecione um plano válido." }, 400);
+            const { data: plan, error: planError } = await supabaseAdmin
+              .from("subscription_plans")
+              .select("id, name, price_cents, duration_days, access_level, is_free, is_active")
+              .eq("id", planId)
+              .maybeSingle();
+            if (planError || !plan) return json({ error: "Esse plano não está disponível." }, 404);
+            const product = infinitePayStoreProduct(plan);
+            if (!plan.is_active || plan.is_free || !product)
+              return json({ error: "O plano ou o preço não corresponde a um produto ativo da Loja InfinitePay." }, 400);
+            if (!auth.user.email) return json({ error: "Sua conta precisa ter um e-mail para relacionar a compra." }, 400);
+
+            const metadata = (auth.user.app_metadata || {}) as Record<string, unknown>;
+            if (!metadata["expires_at"] && Number(metadata["access_level"]) > 1)
+              return json({ error: "Sua conta possui acesso permanente concedido pelo administrador. Fale com ele antes de solicitar outro plano." }, 409);
+            const { data: current, error: currentError } = await supabaseAdmin
+              .from("user_subscriptions")
+              .select("plan_id, status, expires_at, pending_plan_id")
+              .eq("user_id", auth.userId)
+              .maybeSingle();
+            if (currentError) return json({ error: "Não foi possível consultar sua assinatura." }, 503);
+            if (current?.pending_plan_id)
+              return json({ error: "Você já tem uma solicitação de plano em análise. Aguarde a conferência administrativa." }, 409);
+            if (
+              current?.plan_id === plan.id &&
+              ["active", "trialing"].includes(current.status) &&
+              (!current.expires_at || Date.parse(current.expires_at) > Date.now())
+            ) return json({ error: "Sua conta já está neste plano." }, 409);
+
+            const { data: existingRequest, error: existingError } = await supabaseAdmin
+              .from("payment_orders")
+              .select("id")
+              .eq("user_id", auth.userId)
+              .like("checkout_url", "https://loja.infinitepay.io/%")
+              .eq("status", "pending")
+              .maybeSingle();
+            if (existingError) return json({ error: "Não foi possível verificar uma solicitação em aberto." }, 503);
+            if (existingRequest) return json({ error: "Você já tem uma compra aguardando conferência. Não faça outro pedido antes da resposta do administrador." }, 409);
+
+            const now = new Date();
+            const provisionalExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+            const orderNsu = crypto.randomUUID();
+            const { data: order, error: insertError } = await supabaseAdmin.from("payment_orders").insert({
+              order_nsu: orderNsu,
+              user_id: auth.userId,
+              plan_id: plan.id,
+              plan_name: plan.name,
+              amount_cents: plan.price_cents,
+              duration_days: plan.duration_days,
+              access_level: plan.access_level,
+              status: "pending",
+              checkout_url: product.url,
+              created_at: now.toISOString(),
+              updated_at: now.toISOString(),
+            }).select("id").single();
+            if (insertError || !order) {
+              console.error("[subscriptions] Could not create store purchase request", { code: insertError?.code || "unknown" });
+              return json({ error: "Não foi possível registrar o pedido de pagamento." }, 503);
+            }
+
+            const pendingWrite = current
+              ? await supabaseAdmin.from("user_subscriptions").update({ pending_plan_id: plan.id, pending_requested_at: now.toISOString(), updated_at: now.toISOString() }).eq("user_id", auth.userId)
+              : await supabaseAdmin.from("user_subscriptions").insert({ user_id: auth.userId, plan_id: null, status: "expired", pending_plan_id: plan.id, pending_requested_at: now.toISOString(), updated_at: now.toISOString() });
+            if (pendingWrite.error) {
+              await supabaseAdmin.from("payment_orders").delete().eq("id", order.id);
+              return json({ error: "Não foi possível registrar a análise administrativa." }, 503);
+            }
+
+            const { error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(auth.userId, {
+              app_metadata: {
+                ...metadata,
+                provisional_access_level: plan.access_level,
+                provisional_access_expires_at: provisionalExpiresAt,
+                provisional_payment_order_id: orderNsu,
+              },
+            });
+            if (metadataError) {
+              if (current) await supabaseAdmin.from("user_subscriptions").update({ pending_plan_id: null, pending_requested_at: null, updated_at: new Date().toISOString() }).eq("user_id", auth.userId);
+              else await supabaseAdmin.from("user_subscriptions").delete().eq("user_id", auth.userId).is("plan_id", null);
+              await supabaseAdmin.from("payment_orders").delete().eq("id", order.id);
+              console.error("[subscriptions] Could not grant provisional access", { code: metadataError.status || "unknown" });
+              return json({ error: "O pedido não foi concluído porque o acesso provisório não pôde ser configurado." }, 503);
+            }
+            return json({
+              ok: true,
+              checkoutUrl: product.url,
+              email: auth.user.email,
+              provisionalExpiresAt,
+              accessLevel: plan.access_level,
+              period: product.period,
+            });
           }
 
           if (body.action === "create-checkout") {
@@ -384,6 +506,107 @@ export const Route = createFileRoute("/api/public/subscriptions")({
           }
 
           if (!isAdmin) return json({ error: "Acesso negado." }, 403);
+          if (body.action === "list-store-payment-requests") {
+            const { data: orders, error } = await supabaseAdmin
+              .from("payment_orders")
+              .select("id, order_nsu, user_id, plan_id, plan_name, amount_cents, duration_days, access_level, status, checkout_url, created_at, applied_expires_at, auth_synced_at, capture_method")
+              .like("checkout_url", "https://loja.infinitepay.io/%")
+              .or("status.eq.pending,and(status.eq.paid,capture_method.eq.manual_admin,auth_synced_at.is.null)")
+              .order("created_at", { ascending: false })
+              .limit(100);
+            if (error) return json({ error: "Não foi possível carregar as compras aguardando aprovação." }, 503);
+            const requests = await Promise.all((orders || []).map(async (order) => {
+              const { data } = await supabaseAdmin.auth.admin.getUserById(order.user_id);
+              return {
+                ...order,
+                provisional_expires_at: new Date(Date.parse(order.created_at) + 24 * 60 * 60 * 1000).toISOString(),
+                email: data.user?.email || "E-mail indisponível",
+                userName: typeof data.user?.user_metadata?.["name"] === "string" ? data.user.user_metadata["name"] : "Usuário",
+              };
+            }));
+            return json({ requests });
+          }
+          if (body.action === "approve-store-payment") {
+            const orderId = String(body.id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "Solicitação inválida." }, 400);
+            const { data: requestedOrder, error: requestedOrderError } = await supabaseAdmin
+              .from("payment_orders")
+              .select("id, order_nsu, user_id, plan_id, amount_cents, status, checkout_url, applied_expires_at, capture_method")
+              .eq("id", orderId)
+              .maybeSingle();
+            if (requestedOrderError || !requestedOrder || !requestedOrder.checkout_url?.startsWith("https://loja.infinitepay.io/"))
+              return json({ error: "Solicitação de pagamento não encontrada." }, 404);
+            if (requestedOrder.status !== "pending" && !(requestedOrder.status === "paid" && requestedOrder.capture_method === "manual_admin"))
+              return json({ error: "Somente solicitações pendentes podem ser aprovadas." }, 409);
+            const { data: approved, error: approveError } = await supabaseAdmin.rpc("confirm_infinitepay_payment", {
+              p_order_nsu: requestedOrder.order_nsu,
+              p_transaction_nsu: `manual-store-${requestedOrder.order_nsu}`,
+              p_invoice_slug: `manual-review-${requestedOrder.order_nsu}`,
+              p_amount_cents: requestedOrder.amount_cents,
+              p_paid_amount_cents: requestedOrder.amount_cents,
+              p_capture_method: "manual_admin",
+            });
+            const approval = approved?.[0];
+            if (approveError || !approval) {
+              console.error("[subscriptions] Could not approve store payment", { code: approveError?.code || "unknown" });
+              return json({ error: "Não foi possível confirmar a compra. Confira se o pedido ainda está pendente." }, 503);
+            }
+            const { data: account, error: accountError } = await supabaseAdmin.auth.admin.getUserById(approval.user_id);
+            if (accountError || !account.user) return json({ error: "A compra foi aprovada, mas a sincronização do acesso precisa ser repetida pelo administrador." }, 503);
+            const accountMetadata = { ...((account.user.app_metadata || {}) as Record<string, unknown>) };
+            if (accountMetadata["provisional_payment_order_id"] === requestedOrder.order_nsu) {
+              delete accountMetadata["provisional_access_level"];
+              delete accountMetadata["provisional_access_expires_at"];
+              delete accountMetadata["provisional_payment_order_id"];
+            }
+            const { error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(approval.user_id, {
+              app_metadata: { ...accountMetadata, access_level: approval.access_level, expires_at: approval.expires_at },
+            });
+            if (metadataError) return json({ error: "A compra foi aprovada, mas a sincronização do acesso precisa ser repetida pelo administrador." }, 503);
+            const { error: syncError } = await supabaseAdmin.from("payment_orders")
+              .update({ auth_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+              .eq("id", orderId);
+            if (syncError) return json({ error: "O acesso foi liberado; a conferência será concluída na próxima atualização." }, 503);
+            return json({ ok: true, expiresAt: approval.expires_at, accessLevel: approval.access_level, alreadyApproved: approval.already_paid });
+          }
+          if (body.action === "reject-store-payment") {
+            const orderId = String(body.id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "Solicitação inválida." }, 400);
+            const { data: order, error: readError } = await supabaseAdmin.from("payment_orders")
+              .select("id, order_nsu, user_id, plan_id, checkout_url, status, capture_method")
+              .eq("id", orderId)
+              .maybeSingle();
+            if (readError || !order || !order.checkout_url?.startsWith("https://loja.infinitepay.io/")) return json({ error: "Solicitação não encontrada." }, 404);
+            if (order.status !== "pending") return json({ error: "Somente compras pendentes podem ser rejeitadas." }, 409);
+            const now = new Date().toISOString();
+            const { data: account } = await supabaseAdmin.auth.admin.getUserById(order.user_id);
+            if (account.user) {
+              const metadata = { ...((account.user.app_metadata || {}) as Record<string, unknown>) };
+              if (metadata["provisional_payment_order_id"] === order.order_nsu) {
+                delete metadata["provisional_access_level"];
+                delete metadata["provisional_access_expires_at"];
+                delete metadata["provisional_payment_order_id"];
+                const { error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(order.user_id, { app_metadata: metadata });
+                if (metadataError) return json({ error: "O pedido foi recusado, mas o acesso provisório precisa ser sincronizado." }, 503);
+              }
+            }
+            const { data: subscription } = await supabaseAdmin.from("user_subscriptions")
+              .select("pending_plan_id")
+              .eq("user_id", order.user_id)
+              .maybeSingle();
+            if (subscription?.pending_plan_id === order.plan_id) {
+              const { error: pendingError } = await supabaseAdmin.from("user_subscriptions")
+                .update({ pending_plan_id: null, pending_requested_at: null, updated_at: now })
+                .eq("user_id", order.user_id);
+              if (pendingError) return json({ error: "O pedido foi recusado, mas a solicitação do plano precisa ser sincronizada." }, 503);
+            }
+            const { error: rejectError } = await supabaseAdmin.from("payment_orders")
+              .update({ status: "canceled", capture_method: "manual_rejected", provider_checked_at: now, updated_at: now })
+              .eq("id", orderId)
+              .eq("status", "pending");
+            if (rejectError) return json({ error: "A decisão não foi concluída. A solicitação continua visível para nova tentativa." }, 503);
+            return json({ ok: true });
+          }
           if (body.action === "sync-commercial-plans") {
             const renamedPlans: Array<[string, string]> = [
               ["Cópia de Free", "Essencial"],

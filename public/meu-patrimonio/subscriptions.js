@@ -71,6 +71,7 @@ function subscriptionStatusText(status) {
     admin: "Acesso administrativo",
     trialing: "Período de teste",
     active: "Ativo",
+    provisional: "Pré-acesso temporário",
     expired: "Período encerrado",
     canceled: "Cancelado",
   })[status] || "Acesso atual";
@@ -334,6 +335,8 @@ function subscriptionPageMarkup(snapshot) {
   const currentPlan = subscription.currentPlan;
   const pendingPlan = subscription.pendingPlan;
   const status = subscription.status || "active";
+  const paymentRequest = subscription.paymentRequest;
+  const provisional = subscription.provisionalAccess;
   const expired = Boolean(snapshot.expired || authUser?.expired || status === "expired");
   const annualBilling = subscriptionBillingPeriod === "annual";
   const allPlans = snapshot.plans || [];
@@ -352,16 +355,22 @@ function subscriptionPageMarkup(snapshot) {
         : "Seu período de acesso terminou. Seus registros seguem disponíveis somente para consulta e exportação. Solicite um plano para voltar a editar movimentações."
       : status === "admin"
         ? "Sua conta administrativa tem acesso completo ao sistema."
+        : status === "provisional"
+          ? `Pré-acesso nível ${provisional?.level || subscription.currentAccessLevel || 1} ativo até ${esc(subscriptionDate(provisional?.expiresAt))}. O acesso completo ao plano depende da confirmação do pagamento pelo administrador.`
         : currentPlan
           ? `Plano vigente até ${esc(subscriptionDate(subscription.expiresAt) || "prazo indeterminado")}.`
           : "Sua conta mantém as condições de acesso anteriores. Escolha um plano quando desejar conhecer as opções comerciais.";
-  const current = currentPlan
+  const current = status === "provisional" && provisional?.active
+    ? `<strong>Pré-acesso temporário</strong><span>Nível ${provisional.level} · até ${esc(subscriptionDate(provisional.expiresAt))}</span>`
+    : currentPlan
     ? `<strong>${esc(subscriptionAnnualPlanName(currentPlan))}</strong><span>Nível ${currentPlan.access_level} · ${esc(subscriptionStatusText(status))}${Number(currentPlan.duration_days) >= 360 ? " · Anual" : ""}</span>`
     : `<strong>${status === "admin" ? "Administrador" : "Acesso atual"}</strong><span>Nível ${Number(subscription.currentAccessLevel) || 1} · ${esc(subscriptionStatusText(status))}</span>`;
   const pendingDowngrade = Boolean(
     currentPlan && pendingPlan && (Number(pendingPlan.access_level) < Number(currentPlan.access_level) || Number(pendingPlan.duration_days) < Number(currentPlan.duration_days))
   );
-  const pending = pendingPlan
+  const pending = paymentRequest
+    ? `<div class="subscription-pending subscription-store-pending"><strong>Compra aguardando conferência</strong><span>${esc(paymentRequest.plan_name)} · ${esc(subscriptionMoney(paymentRequest.amount_cents))} · ${paymentRequest.duration_days >= 360 ? "anual" : "mensal"}. O administrador confirmará a compra depois de localizá-la na InfinitePay.</span><small>Pré-acesso nível ${paymentRequest.access_level} ${provisional?.active ? `até ${esc(subscriptionDate(provisional.expiresAt))}` : "encerrado; aguardando a análise"}.</small><span class="subscription-store-email"><strong>Use no checkout o mesmo e-mail desta conta:</strong> ${esc(authUser?.email || "E-mail indisponível")}</span></div>`
+    : pendingPlan
     ? pendingDowngrade
       ? `<div class="subscription-pending"><strong>Redução solicitada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>Seu acesso atual continua até ${esc(subscriptionDate(subscription.expiresAt) || "o vencimento do ciclo")}. A mudança depende de confirmação administrativa.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small><a class="btn secondary subscription-whatsapp-contact" href="${esc(subscriptionAdminWhatsAppUrl(pendingPlan))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp para combinar a mudança</a></div>`
       : `<div class="subscription-pending"><strong>Solicitação registrada: ${esc(subscriptionAnnualPlanName(pendingPlan))}</strong><span>Entre em contato com o administrador pelo WhatsApp para informar seu acesso, plano e período. O plano permanece pendente até a confirmação administrativa.</span><small>Solicitado em ${esc(subscriptionDate(subscription.pendingRequestedAt))}</small><a class="btn primary subscription-whatsapp-contact" href="${esc(subscriptionAdminWhatsAppUrl(pendingPlan))}" target="_blank" rel="noopener noreferrer">Abrir WhatsApp com os dados do pedido</a></div>`
@@ -371,14 +380,14 @@ function subscriptionPageMarkup(snapshot) {
     const isAnnualPlan = !plan.is_free && Number(plan.duration_days) >= 360;
     const displayName = subscriptionAnnualPlanName(plan);
     const isCurrent = currentPlan?.id === plan.id && ["active", "trialing"].includes(status) && !expired;
-    const isPending = pendingPlan?.id === plan.id;
+    const isPending = Boolean(paymentRequest || pendingPlan?.id === plan.id);
     const action = plan.is_free
       ? (isCurrent ? "Plano atual" : "Teste incluído no cadastro")
       : isCurrent
         ? "Plano atual"
-        : isPending
-          ? "Solicitação pendente"
-          : subscriptionCatalogCache?.paymentProvider?.available ? "Pagar com InfinitePay" : "Solicitar plano";
+      : isPending
+          ? "Aguardando conferência"
+          : subscriptionCatalogCache?.paymentProvider?.available ? "Comprar na InfinitePay" : "Solicitar plano";
     const disabled = Boolean(plan.is_free || isCurrent || isPending || status === "admin");
     const isHighest = !plan.is_free && Number(plan.access_level) === highestLevel;
     const resourceSummary = Number(plan.access_level) === 5
@@ -415,7 +424,7 @@ function subscriptionPageMarkup(snapshot) {
     ? '<p class="subscription-period-note">Pagamento anual com desconto progressivo. O plano Completo e PJ oferece a maior economia.</p>'
     : "";
   const renewalNotice = subscriptionCatalogCache?.paymentProvider?.available
-    ? '<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Pagamento seguro pela InfinitePay</strong><span>Os pagamentos são avulsos: não há renovação automática. Ao fim do período, você poderá iniciar um novo pagamento. O acesso só é liberado após confirmação pelo servidor.</span></div></div>'
+    ? `<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Compra pela Loja InfinitePay</strong><span>Use no checkout exatamente o mesmo e-mail da sua conta (${esc(authUser?.email || "e-mail indisponível")}). Ao iniciar a compra, o nível escolhido fica pré-liberado por até 24 horas. O período completo só começa depois que o administrador conferir e aprovar o pagamento. Os pagamentos são avulsos, sem renovação automática.</span></div></div>`
     : '<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Solicitações e renovações</strong><span>O checkout online ainda está desligado. Os pedidos seguem pendentes de validação administrativa. Simulações de upgrade anual são estimativas; downgrades não reduzem seu acesso antes do vencimento do ciclo.</span></div></div>';
   const plansGrid = plans.length
     ? `<div class="subscription-plan-grid">${cards}</div>`
@@ -508,8 +517,12 @@ function adminPlansMarkup() {
     </form><div class="admin-plan-list" id="adminPlanList"><p class="empty">Carregando planos…</p></div>`;
 }
 
+function adminPaymentRequestsMarkup() {
+  return `<div class="admin-plan-toolbar"><div><h2>Aprovação de pagamentos</h2><p>Confira a compra na Loja InfinitePay pelo e-mail do usuário antes de liberar o período completo.</p></div><button type="button" class="btn secondary" data-store-payments-reload>↻ Atualizar</button></div><div id="adminStorePaymentList"><p class="empty">Carregando solicitações…</p></div>`;
+}
+
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button></div>`;
+  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Aprovação de pagamentos</button></div>`;
 }
 
 function mountAdminTabs() {
@@ -525,11 +538,40 @@ function mountAdminTabs() {
   plansPane.dataset.adminPane = "plans";
   plansPane.hidden = true;
   plansPane.innerHTML = `<section class="card admin-plans-card">${adminPlansMarkup()}</section>`;
+  const paymentsPane = document.createElement("div");
+  paymentsPane.className = "admin-tab-pane";
+  paymentsPane.dataset.adminPane = "payments";
+  paymentsPane.hidden = true;
+  paymentsPane.innerHTML = `<section class="card admin-plans-card">${adminPaymentRequestsMarkup()}</section>`;
   content.replaceChildren();
   content.insertAdjacentHTML("beforeend", adminTabsMarkup());
-  content.append(accessPane, plansPane);
+  content.append(accessPane, plansPane, paymentsPane);
   const planForm = plansPane.querySelector("#adminPlanForm");
   if (planForm) planForm.onsubmit = saveAdminPlanForm;
+}
+
+async function loadAdminStorePayments() {
+  const root = document.querySelector("#adminStorePaymentList");
+  if (!root) return;
+  root.innerHTML = '<p class="empty">Carregando solicitações…</p>';
+  try {
+    const result = await subscriptionsCall("POST", { action: "list-store-payment-requests" });
+    const requests = result.requests || [];
+    if (!requests.length) {
+      root.innerHTML = '<div class="empty">Nenhuma compra aguardando aprovação.</div>';
+      return;
+    }
+    root.innerHTML = `<div class="admin-store-payment-list">${requests.map((request) => {
+      const syncPending = request.status === "paid" && !request.auth_synced_at;
+      return `<article class="admin-store-payment-row">
+        <div class="admin-store-payment-main"><div><span class="plan-level-pill">Nível ${Number(request.access_level)}</span><h3>${esc(request.plan_name)}</h3></div><span class="admin-plan-state ${syncPending ? "disabled" : "enabled"}">${syncPending ? "Acesso aguardando sincronização" : "Aguardando aprovação"}</span></div>
+        <div class="admin-store-payment-details"><div><small>Usuário</small><strong>${esc(request.userName || "Usuário")}</strong><span>${esc(request.email)}</span></div><div><small>Plano e período</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual (365 dias)" : "Mensal (30 dias)"}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Pré-acesso</small><strong>${esc(subscriptionDate(request.provisional_expires_at) || "Sem informação")}</strong><span>Verifique o pagamento na InfinitePay antes de aprovar</span></div></div>
+        <div class="admin-store-payment-actions">${syncPending ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Sincronizar acesso aprovado</button>` : `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Confirmar pagamento e liberar plano</button><button type="button" class="btn secondary" data-store-payment-reject="${esc(request.id)}">Rejeitar solicitação</button>`}</div>
+      </article>`;
+    }).join("")}</div>`;
+  } catch (error) {
+    root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar as solicitações.")}</div>`;
+  }
 }
 
 function renderAdminPlanList(plans) {
@@ -659,6 +701,7 @@ function activateAdminTab(name) {
     pane.hidden = pane.dataset.adminPane !== name;
   });
   if (name === "plans" && !adminPlanCache.length) loadAdminPlans();
+  if (name === "payments") loadAdminStorePayments();
 }
 
 const previousSubscriptionRender = render;
@@ -708,6 +751,40 @@ document.addEventListener("click", async (event) => {
     activateAdminTab(tab.dataset.adminTab);
     return;
   }
+  if (event.target.closest("[data-store-payments-reload]")) {
+    await loadAdminStorePayments();
+    return;
+  }
+  const approveStorePayment = event.target.closest("[data-store-payment-approve]");
+  if (approveStorePayment) {
+    const requestRow = approveStorePayment.closest(".admin-store-payment-row");
+    const email = requestRow?.querySelector(".admin-store-payment-details div span")?.textContent || "usuário";
+    if (!window.confirm(`Confirme que você localizou e verificou o pagamento da conta ${email} na InfinitePay. A aprovação libera o plano pelo período completo.`)) return;
+    approveStorePayment.disabled = true;
+    try {
+      const result = await subscriptionsCall("POST", { action: "approve-store-payment", id: approveStorePayment.dataset.storePaymentApprove });
+      toast(`Pagamento confirmado. Nível ${result.accessLevel} liberado até ${subscriptionDate(result.expiresAt)}.`);
+      await loadAdminStorePayments();
+    } catch (error) {
+      toast(error.message || "Não foi possível aprovar o pagamento.");
+      approveStorePayment.disabled = false;
+    }
+    return;
+  }
+  const rejectStorePayment = event.target.closest("[data-store-payment-reject]");
+  if (rejectStorePayment) {
+    if (!window.confirm("Confirma rejeitar este pedido? O pré-acesso provisório será removido.")) return;
+    rejectStorePayment.disabled = true;
+    try {
+      await subscriptionsCall("POST", { action: "reject-store-payment", id: rejectStorePayment.dataset.storePaymentReject });
+      toast("Solicitação rejeitada e pré-acesso removido.");
+      await loadAdminStorePayments();
+    } catch (error) {
+      toast(error.message || "Não foi possível rejeitar a solicitação.");
+      rejectStorePayment.disabled = false;
+    }
+    return;
+  }
   if (event.target.closest("[data-plan-new]")) {
     openAdminPlanForm();
     return;
@@ -751,21 +828,29 @@ document.addEventListener("click", async (event) => {
     request.disabled = true;
     let checkoutWindow = null;
     try {
-      if (subscriptionCatalogCache?.paymentProvider?.available && request.dataset.annualUpgrade !== "true") {
+      if (subscriptionCatalogCache?.paymentProvider?.mode === "store_manual" && request.dataset.annualUpgrade !== "true") {
+        if (!window.confirm(`No checkout da InfinitePay, informe exatamente este mesmo e-mail: ${authUser?.email || "e-mail da conta"}. O nível solicitado será pré-liberado por até 24 horas, até o administrador conferir o pagamento. Continuar?`)) {
+          request.disabled = false;
+          return;
+        }
         // Open synchronously from the click so preview iframes and popup blockers
         // do not trap the external checkout inside the application frame.
         checkoutWindow = window.open("about:blank", "_blank");
-        const checkout = await subscriptionsCall("POST", { action: "create-checkout", plan_id: request.dataset.requestPlan });
+        const checkout = await subscriptionsCall("POST", { action: "create-store-payment-request", plan_id: request.dataset.requestPlan });
         if (!checkout.checkoutUrl) throw Error("O servidor não retornou o link de pagamento.");
         const checkoutUrl = new URL(checkout.checkoutUrl);
-        if (checkoutUrl.protocol !== "https:" || !/(^|\.)infinitepay\.io$/i.test(checkoutUrl.hostname))
+        if (checkoutUrl.protocol !== "https:" || checkoutUrl.hostname !== "loja.infinitepay.io")
           throw Error("O servidor retornou um endereço de checkout inválido.");
         if (checkoutWindow && !checkoutWindow.closed) {
           checkoutWindow.opener = null;
           checkoutWindow.location.replace(checkoutUrl.toString());
         } else {
           location.assign(checkoutUrl.toString());
+          return;
         }
+        if (typeof refreshAccess === "function") await refreshAccess().catch(() => {});
+        toast(`Pré-acesso ao nível ${checkout.accessLevel} liberado por 24 horas. O administrador recebeu o pedido de aprovação.`);
+        await loadSubscriptionPage();
         return;
       }
       await subscriptionsCall("POST", { action: "request-plan", plan_id: request.dataset.requestPlan });
