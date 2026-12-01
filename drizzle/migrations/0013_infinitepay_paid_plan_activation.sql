@@ -105,7 +105,7 @@ BEGIN
     v_order.user_id, v_order.plan_id, 'active', now(), v_expires,
     NULL, NULL, NULL, now()
   )
-  ON CONFLICT (user_id) DO UPDATE SET
+  ON CONFLICT ON CONSTRAINT user_subscriptions_pkey DO UPDATE SET
     plan_id = EXCLUDED.plan_id,
     status = 'active',
     started_at = CASE
