@@ -3,6 +3,7 @@ import { portalAuth } from "@/lib/portal-auth.server";
 import { ACCESS_FEATURES, ACCESS_FEATURE_GROUPS, configuredAccessFeatures } from "@/lib/access-control";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { FREE_TRIAL_DAYS, FREE_TRIAL_DESCRIPTION } from "@/lib/subscription-plans";
+import { isInfinitePayReady, verifyAndActivateInfinitePayOrder } from "@/lib/infinitepay.server";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -38,6 +39,65 @@ function planWriteErrorMessage(error: { code?: string } | null, action: "criar" 
   if (code === "42501") return "O servidor não tem permissão para salvar planos. Verifique a configuração administrativa do banco.";
   if (code === "42P01" || code === "PGRST205") return "A tabela de planos não está disponível no banco. A migração de planos precisa ser aplicada.";
   return `Não foi possível ${action} o plano (código ${code}). Tente novamente; se persistir, informe este código ao administrador.`;
+}
+
+function publicAppBaseUrl() {
+  const value = process.env["PUBLIC_APP_URL"]?.trim();
+  if (!value) throw new Error("PUBLIC_APP_URL is not configured");
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    throw new Error("PUBLIC_APP_URL must be a clean HTTPS origin or base path");
+  return url.toString().replace(/\/$/, "");
+}
+
+async function createInfinitePayLink(input: {
+  orderNsu: string;
+  description: string;
+  amountCents: number;
+  createdAt: string;
+  email?: string;
+  name?: string;
+}) {
+  const handle = process.env["INFINITEPAY_HANDLE"]?.trim();
+  const apiKey = process.env["INFINITEPAY_API_KEY"]?.trim();
+  if (!handle || !apiKey || !isInfinitePayReady()) throw new Error("InfinitePay checkout is not enabled");
+  const base = publicAppBaseUrl();
+  const validUntil = new Date(new Date(input.createdAt).getTime() + 72 * 60 * 60 * 1000).toISOString();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch("https://api.checkout.infinitepay.io/links", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": apiKey },
+      body: JSON.stringify({
+        handle,
+        items: [{ description: input.description.slice(0, 120), price: input.amountCents, quantity: 1 }],
+        order_nsu: input.orderNsu,
+        redirect_url: `${base}/meu-patrimonio/index.html?infinitepay=return`,
+        webhook_url: `${base}/api/public/infinitepay-webhook`,
+        ...(input.email ? { customer: { email: input.email, ...(input.name ? { name: input.name } : {}) } } : {}),
+        options: { single_payment: true, valid_until: validUntil },
+      }),
+      signal: controller.signal,
+    });
+    const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) {
+      console.error("[infinitepay] Link creation failed", { status: response.status });
+      throw new Error("A InfinitePay não conseguiu criar o link agora. Confira a configuração da conta e tente novamente.");
+    }
+    const rawUrl = typeof result["url"] === "string" ? result["url"] : typeof result["checkout_url"] === "string" ? result["checkout_url"] : "";
+    let checkoutUrl: URL;
+    try {
+      checkoutUrl = new URL(rawUrl);
+    } catch {
+      throw new Error("A InfinitePay retornou um link inválido. Tente novamente.");
+    }
+    if (checkoutUrl.protocol !== "https:" || !/(^|\.)infinitepay\.io$/i.test(checkoutUrl.hostname))
+      throw new Error("A InfinitePay retornou um domínio de checkout inesperado.");
+    return checkoutUrl.toString();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function withFeatures<T extends Pick<PlanRow, "access_level"> & Partial<Pick<PlanRow, "is_free" | "duration_days" | "description">>>(plan: T) {
@@ -146,6 +206,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             },
             admin: Boolean(isAdmin),
             expired: Boolean(auth.expired),
+            paymentProvider: { name: "InfinitePay", available: isInfinitePayReady(), recurring: false },
           });
         } catch (error) {
           console.error("[subscriptions] Catalog request failed", error);
@@ -223,6 +284,100 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             }
             if (writeError) return json({ error: "Não foi possível registrar a solicitação do plano." }, 500);
             return json({ ok: true, status: "pending_payment" });
+          }
+
+          if (body.action === "create-checkout") {
+            if (!isInfinitePayReady()) return json({ error: "O checkout InfinitePay ainda está desligado ou incompleto. Nenhuma cobrança foi criada." }, 503);
+            const planId = String(body.plan_id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(planId)) return json({ error: "Selecione um plano válido." }, 400);
+            const { data: plan, error: planError } = await supabaseAdmin
+              .from("subscription_plans")
+              .select("id, name, price_cents, duration_days, access_level, is_free, is_active")
+              .eq("id", planId)
+              .maybeSingle();
+            if (planError || !plan) return json({ error: "Esse plano não está disponível." }, 404);
+            if (!plan.is_active || plan.is_free || plan.price_cents < 100)
+              return json({ error: "Selecione um plano pago ativo, de no mínimo R$ 1,00." }, 400);
+            const { data: current, error: currentError } = await supabaseAdmin
+              .from("user_subscriptions")
+              .select("plan_id, status, expires_at")
+              .eq("user_id", auth.userId)
+              .maybeSingle();
+            if (currentError) return json({ error: "Não foi possível consultar sua assinatura." }, 503);
+            if (current?.plan_id === plan.id && ["active", "trialing"].includes(current.status) && current.expires_at && new Date(current.expires_at).getTime() > Date.now())
+              return json({ error: "Sua conta já está neste plano." }, 409);
+
+            const now = new Date();
+            const cutoff = new Date(now.getTime() - 72 * 60 * 60 * 1000).toISOString();
+            const { data: openOrder, error: openOrderError } = await supabaseAdmin
+              .from("payment_orders")
+              .select("order_nsu, checkout_url, created_at")
+              .eq("user_id", auth.userId)
+              .eq("plan_id", plan.id)
+              .eq("status", "pending")
+              .not("checkout_url", "is", null)
+              .gte("created_at", cutoff)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (openOrderError) return json({ error: "Não foi possível verificar pedidos de pagamento em aberto." }, 503);
+            if (openOrder?.checkout_url) return json({ ok: true, checkoutUrl: openOrder.checkout_url, reused: true });
+
+            const orderNsu = crypto.randomUUID();
+            const createdAt = now.toISOString();
+            const { data: order, error: insertError } = await supabaseAdmin.from("payment_orders").insert({
+              order_nsu: orderNsu,
+              user_id: auth.userId,
+              plan_id: plan.id,
+              plan_name: plan.name,
+              amount_cents: plan.price_cents,
+              duration_days: plan.duration_days,
+              access_level: plan.access_level,
+              status: "pending",
+              created_at: createdAt,
+              updated_at: createdAt,
+            }).select("id").single();
+            if (insertError || !order) {
+              console.error("[infinitepay] Could not record checkout order", { code: insertError?.code || "unknown" });
+              return json({ error: "Não foi possível preparar o pedido de pagamento." }, 503);
+            }
+            try {
+              const checkoutUrl = await createInfinitePayLink({
+                orderNsu,
+                description: `Meu Patrimônio · ${plan.name} · ${plan.duration_days} dias`,
+                amountCents: plan.price_cents,
+                createdAt,
+                ...(auth.user.email ? { email: auth.user.email } : {}),
+                ...(typeof auth.user.user_metadata?.["name"] === "string" ? { name: auth.user.user_metadata["name"] } : {}),
+              });
+              const { error: saveLinkError } = await supabaseAdmin.from("payment_orders")
+                .update({ checkout_url: checkoutUrl, updated_at: new Date().toISOString() })
+                .eq("id", order.id);
+              if (saveLinkError) {
+                console.error("[infinitepay] Could not save checkout link", { code: saveLinkError.code || "unknown" });
+                return json({ error: "O link foi criado, mas não pôde ser registrado no pedido. Não faça um novo pagamento; contate o suporte." }, 503);
+              }
+              return json({ ok: true, checkoutUrl, reused: false });
+            } catch (error) {
+              await supabaseAdmin.from("payment_orders").update({ status: "checkout_failed", updated_at: new Date().toISOString() }).eq("id", order.id);
+              console.error("[infinitepay] Checkout creation failed", { message: error instanceof Error ? error.message : "unknown" });
+              return json({ error: error instanceof Error ? error.message : "Não foi possível criar o checkout." }, 502);
+            }
+          }
+
+          if (body.action === "verify-infinitepay-payment") {
+            const orderNsu = String(body["order_nsu"] || "");
+            const transactionNsu = String(body["transaction_nsu"] || "");
+            const invoiceSlug = String(body["slug"] || "");
+            if (![orderNsu, transactionNsu, invoiceSlug].every((value) => value.length > 0 && value.length <= 200))
+              return json({ error: "Os dados de retorno do pagamento estão incompletos." }, 400);
+            const { data: order, error: orderError } = await supabaseAdmin.from("payment_orders")
+              .select("user_id")
+              .eq("order_nsu", orderNsu)
+              .maybeSingle();
+            if (orderError || !order || order.user_id !== auth.userId) return json({ error: "Pedido de pagamento não encontrado para esta conta." }, 404);
+            const result = await verifyAndActivateInfinitePayOrder({ orderNsu, transactionNsu, invoiceSlug });
+            return json(result, result.paid ? 200 : 202);
           }
 
           if (!isAdmin) return json({ error: "Acesso negado." }, 403);

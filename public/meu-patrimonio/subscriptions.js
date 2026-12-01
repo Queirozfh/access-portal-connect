@@ -378,7 +378,7 @@ function subscriptionPageMarkup(snapshot) {
         ? "Plano atual"
         : isPending
           ? "Solicitação pendente"
-          : "Solicitar plano";
+          : subscriptionCatalogCache?.paymentProvider?.available ? "Pagar com InfinitePay" : "Solicitar plano";
     const disabled = Boolean(plan.is_free || isCurrent || isPending || status === "admin");
     const isHighest = !plan.is_free && Number(plan.access_level) === highestLevel;
     const resourceSummary = Number(plan.access_level) === 5
@@ -414,7 +414,9 @@ function subscriptionPageMarkup(snapshot) {
   const annualNotice = annualBilling
     ? '<p class="subscription-period-note">Pagamento anual com desconto progressivo. O plano Completo e PJ oferece a maior economia.</p>'
     : "";
-  const renewalNotice = '<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Solicitações e renovações</strong><span>O pagamento online ainda não está configurado. Os pedidos ficam pendentes de validação administrativa. Simulações de upgrade anual são estimativas; downgrades não reduzem seu acesso antes do vencimento do ciclo. A renovação seguirá o preço vigente informado, após confirmação.</span></div></div>';
+  const renewalNotice = subscriptionCatalogCache?.paymentProvider?.available
+    ? '<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Pagamento seguro pela InfinitePay</strong><span>Os pagamentos são avulsos: não há renovação automática. Ao fim do período, você poderá iniciar um novo pagamento. O acesso só é liberado após confirmação pelo servidor.</span></div></div>'
+    : '<div class="subscription-payment-notice"><span class="subscription-payment-icon" aria-hidden="true">ⓘ</span><div><strong>Solicitações e renovações</strong><span>O checkout online ainda está desligado. Os pedidos seguem pendentes de validação administrativa. Simulações de upgrade anual são estimativas; downgrades não reduzem seu acesso antes do vencimento do ciclo.</span></div></div>';
   const plansGrid = plans.length
     ? `<div class="subscription-plan-grid">${cards}</div>`
     : "";
@@ -448,6 +450,42 @@ async function loadSubscriptionPage() {
     renderSubscriptionPageFromCache();
   } catch (error) {
     if (page === "plano") content.innerHTML = `<section class="card"><div class="auth-error">${esc(error.message)}</div><button class="btn secondary" data-subscription-reload>↻ Tentar novamente</button></section>`;
+  }
+}
+
+let infinitePayReturnAttempted = false;
+async function processInfinitePayReturn() {
+  if (infinitePayReturnAttempted || !authUser) return;
+  const url = new URL(location.href);
+  if (url.searchParams.get("infinitepay") !== "return") return;
+  const orderNsu = url.searchParams.get("order_nsu") || "";
+  const transactionNsu = url.searchParams.get("transaction_nsu") || "";
+  const slug = url.searchParams.get("slug") || "";
+  if (!orderNsu || !transactionNsu || !slug) {
+    infinitePayReturnAttempted = true;
+    toast("Retorno da InfinitePay incompleto. Se o pagamento foi concluído, aguarde a confirmação automática do servidor.");
+    return;
+  }
+  infinitePayReturnAttempted = true;
+  try {
+    const result = await subscriptionsCall("POST", {
+      action: "verify-infinitepay-payment",
+      order_nsu: orderNsu,
+      transaction_nsu: transactionNsu,
+      slug,
+    });
+    if (!result.paid) {
+      toast("Ainda não recebemos a confirmação do pagamento. Aguarde alguns instantes e atualize a página.");
+      return;
+    }
+    for (const key of ["infinitepay", "order_nsu", "transaction_nsu", "slug", "capture_method", "receipt_url"]) url.searchParams.delete(key);
+    history.replaceState(history.state, "", url.toString());
+    if (typeof refreshCloudSession === "function") await refreshCloudSession().catch(() => {});
+    if (typeof refreshAccess === "function") await refreshAccess();
+    toast("Pagamento confirmado e plano liberado.");
+    setPage("plano");
+  } catch (error) {
+    toast(error.message || "Não foi possível confirmar o retorno. O servidor continuará verificando o pagamento.");
   }
 }
 
@@ -628,6 +666,7 @@ render = function () {
   const result = previousSubscriptionRender();
   if (page === "plano") loadSubscriptionPage();
   if (page === "admin" && authUser?.role === "admin") mountAdminTabs();
+  if (authUser) void processInfinitePayReturn();
   return result;
 };
 
@@ -711,8 +750,16 @@ document.addEventListener("click", async (event) => {
   if (request) {
     request.disabled = true;
     try {
+      if (subscriptionCatalogCache?.paymentProvider?.available && request.dataset.annualUpgrade !== "true") {
+        const checkout = await subscriptionsCall("POST", { action: "create-checkout", plan_id: request.dataset.requestPlan });
+        if (!checkout.checkoutUrl) throw Error("O servidor não retornou o link de pagamento.");
+        location.assign(checkout.checkoutUrl);
+        return;
+      }
       await subscriptionsCall("POST", { action: "request-plan", plan_id: request.dataset.requestPlan });
-      toast("Pedido registrado. Abra o WhatsApp pelo cartão de solicitação para combinar o plano e o período com o administrador. Nenhuma cobrança foi feita.");
+      toast(request.dataset.annualUpgrade === "true"
+        ? "Solicitação enviada para análise administrativa. A simulação anual não gerou cobrança."
+        : "Pedido registrado. Abra o WhatsApp pelo cartão de solicitação para combinar o plano e o período com o administrador. Nenhuma cobrança foi feita.");
       await loadSubscriptionPage();
     } catch (error) {
       toast(error.message);

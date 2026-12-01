@@ -17,6 +17,7 @@ import { Route as ApiPublicDollarRateRouteImport } from './routes/api/public/dol
 import { Route as ApiPublicFeatureAccessRouteImport } from './routes/api/public/feature-access'
 import { Route as ApiPublicFinancialStateRouteImport } from './routes/api/public/financial-state'
 import { Route as ApiPublicGoogleCalendarConfigRouteImport } from './routes/api/public/google-calendar-config'
+import { Route as ApiPublicInfinitepayWebhookRouteImport } from './routes/api/public/infinitepay-webhook'
 import { Route as ApiPublicLogoutRouteImport } from './routes/api/public/logout'
 import { Route as ApiPublicPlannedPurchaseRouteImport } from './routes/api/public/planned-purchase'
 import { Route as ApiPublicRegisterRouteImport } from './routes/api/public/register'
@@ -66,6 +67,12 @@ const ApiPublicGoogleCalendarConfigRoute =
     path: '/api/public/google-calendar-config',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicInfinitepayWebhookRoute =
+  ApiPublicInfinitepayWebhookRouteImport.update({
+    id: '/api/public/infinitepay-webhook',
+    path: '/api/public/infinitepay-webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicLogoutRoute = ApiPublicLogoutRouteImport.update({
   id: '/api/public/logout',
   path: '/api/public/logout',
@@ -107,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/api/public/feature-access': typeof ApiPublicFeatureAccessRoute
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
+  '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -123,6 +131,7 @@ export interface FileRoutesByTo {
   '/api/public/feature-access': typeof ApiPublicFeatureAccessRoute
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
+  '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -140,6 +149,7 @@ export interface FileRoutesById {
   '/api/public/feature-access': typeof ApiPublicFeatureAccessRoute
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
+  '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/api/public/feature-access'
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
+    | '/api/public/infinitepay-webhook'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/api/public/feature-access'
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
+    | '/api/public/infinitepay-webhook'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -190,6 +202,7 @@ export interface FileRouteTypes {
     | '/api/public/feature-access'
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
+    | '/api/public/infinitepay-webhook'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -207,6 +220,7 @@ export interface RootRouteChildren {
   ApiPublicFeatureAccessRoute: typeof ApiPublicFeatureAccessRoute
   ApiPublicFinancialStateRoute: typeof ApiPublicFinancialStateRoute
   ApiPublicGoogleCalendarConfigRoute: typeof ApiPublicGoogleCalendarConfigRoute
+  ApiPublicInfinitepayWebhookRoute: typeof ApiPublicInfinitepayWebhookRoute
   ApiPublicLogoutRoute: typeof ApiPublicLogoutRoute
   ApiPublicPlannedPurchaseRoute: typeof ApiPublicPlannedPurchaseRoute
   ApiPublicRegisterRoute: typeof ApiPublicRegisterRoute
@@ -273,6 +287,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGoogleCalendarConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/infinitepay-webhook': {
+      id: '/api/public/infinitepay-webhook'
+      path: '/api/public/infinitepay-webhook'
+      fullPath: '/api/public/infinitepay-webhook'
+      preLoaderRoute: typeof ApiPublicInfinitepayWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/logout': {
       id: '/api/public/logout'
       path: '/api/public/logout'
@@ -327,6 +348,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFeatureAccessRoute: ApiPublicFeatureAccessRoute,
   ApiPublicFinancialStateRoute: ApiPublicFinancialStateRoute,
   ApiPublicGoogleCalendarConfigRoute: ApiPublicGoogleCalendarConfigRoute,
+  ApiPublicInfinitepayWebhookRoute: ApiPublicInfinitepayWebhookRoute,
   ApiPublicLogoutRoute: ApiPublicLogoutRoute,
   ApiPublicPlannedPurchaseRoute: ApiPublicPlannedPurchaseRoute,
   ApiPublicRegisterRoute: ApiPublicRegisterRoute,
