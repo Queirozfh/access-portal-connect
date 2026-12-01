@@ -2447,6 +2447,13 @@ html {
 .person-ledger-stats b {
   color: var(--ink);
 }
+.person-ledger-stats .person-spend-comparison {
+  align-items: flex-start;
+  flex-direction: column;
+}
+.person-ledger-stats .person-spend-comparison b {
+  line-height: 1.5;
+}
 .person-ledger-actions {
   display: flex;
   gap: 6px;
