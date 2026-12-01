@@ -749,11 +749,23 @@ document.addEventListener("click", async (event) => {
   const request = event.target.closest("[data-request-plan]");
   if (request) {
     request.disabled = true;
+    let checkoutWindow = null;
     try {
       if (subscriptionCatalogCache?.paymentProvider?.available && request.dataset.annualUpgrade !== "true") {
+        // Open synchronously from the click so preview iframes and popup blockers
+        // do not trap the external checkout inside the application frame.
+        checkoutWindow = window.open("about:blank", "_blank");
         const checkout = await subscriptionsCall("POST", { action: "create-checkout", plan_id: request.dataset.requestPlan });
         if (!checkout.checkoutUrl) throw Error("O servidor não retornou o link de pagamento.");
-        location.assign(checkout.checkoutUrl);
+        const checkoutUrl = new URL(checkout.checkoutUrl);
+        if (checkoutUrl.protocol !== "https:" || !/(^|\.)infinitepay\.io$/i.test(checkoutUrl.hostname))
+          throw Error("O servidor retornou um endereço de checkout inválido.");
+        if (checkoutWindow && !checkoutWindow.closed) {
+          checkoutWindow.opener = null;
+          checkoutWindow.location.replace(checkoutUrl.toString());
+        } else {
+          location.assign(checkoutUrl.toString());
+        }
         return;
       }
       await subscriptionsCall("POST", { action: "request-plan", plan_id: request.dataset.requestPlan });
@@ -762,6 +774,7 @@ document.addEventListener("click", async (event) => {
         : "Pedido registrado. Abra o WhatsApp pelo cartão de solicitação para combinar o plano e o período com o administrador. Nenhuma cobrança foi feita.");
       await loadSubscriptionPage();
     } catch (error) {
+      if (checkoutWindow && !checkoutWindow.closed) checkoutWindow.close();
       toast(error.message);
       request.disabled = false;
     }

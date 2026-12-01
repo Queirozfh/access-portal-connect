@@ -74,7 +74,10 @@ async function createInfinitePayLink(input: {
         items: [{ description: input.description.slice(0, 120), price: input.amountCents, quantity: 1 }],
         order_nsu: input.orderNsu,
         redirect_url: `${base}/meu-patrimonio/index.html?infinitepay=return`,
-        webhook_url: `${base}/api/public/infinitepay-webhook`,
+        webhook: {
+          url: `${base}/api/public/infinitepay-webhook`,
+          events: ["paid", "refunded", "canceled"],
+        },
         ...(input.email ? { customer: { email: input.email, ...(input.name ? { name: input.name } : {}) } } : {}),
         options: { single_payment: true, valid_until: validUntil },
       }),
