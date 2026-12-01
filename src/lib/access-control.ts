@@ -1,4 +1,12 @@
-export const ACCESS_FEATURE_GROUPS = [
+export const ACCESS_FEATURE_GROUPS: ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
+  readonly features: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly minLevel: number;
+  }>;
+}> = [
   { id: 'home', label: 'Visão geral', features: [{ id: 'home.view', label: 'Abrir fluxo de caixa / início', minLevel: 1 }] },
   { id: 'budgets', label: 'Orçamento mensal', features: [
     { id: 'budgets.view', label: 'Consultar orçamento por categoria', minLevel: 1 },

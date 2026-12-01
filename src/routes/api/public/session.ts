@@ -42,7 +42,7 @@ export const Route = createFileRoute('/api/public/session')({
     if (!input) {
       return reply({ error: 'Sessão inválida.' }, 400);
     }
-    const refreshToken = readRefreshCookie(request) || (typeof input.refresh_token === 'string' ? input.refresh_token : '');
+    const refreshToken = readRefreshCookie(request) || (typeof input['refresh_token'] === 'string' ? input['refresh_token'] : '');
     if (!refreshToken || refreshToken.length > 4_096) return reply({ error: 'Sessão expirada.' }, 401, clearRefreshCookie());
     const url = process.env['SUPABASE_URL'], key = process.env['SUPABASE_PUBLISHABLE_KEY'];
     if (!url || !key) return reply({ error: 'Sessão temporariamente indisponível.' }, 503);

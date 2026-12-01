@@ -4,6 +4,11 @@ import type { Database } from "@/integrations/supabase/types";
 import { publicSession, refreshCookie, rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { FREE_TRIAL_DAYS } from "@/lib/subscription-plans";
 
+type AuthRpc = (
+  name: "consume_auth_attempt" | "reset_auth_attempt",
+  args: { p_kind: "login" | "signup"; p_ip_hash: string },
+) => Promise<{ data: any; error: { code?: string; message?: string } | null }>;
+
 const json = (body: unknown, status = 200, extraHeaders?: HeadersInit) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "Cache-Control": "no-store", ...Object.fromEntries(new Headers(extraHeaders)) } });
 async function hashClientIp(ip: string) {
@@ -23,7 +28,7 @@ function reserveLocalAuthAttempt(kind: "login" | "signup", ipHash: string) {
 function resetLocalAuthAttempts(kind: "login" | "signup", ipHash: string) {
   localAuthAttempts.delete(`${kind}:${ipHash}`);
 }
-function signupErrorMessage(error: { code?: string; message?: string; status?: number }): string {
+function signupErrorMessage(error: { code?: string | undefined; message?: string | undefined; status?: number | undefined }): string {
   const code = String(error.code || "").toLowerCase(),
     message = String(error.message || "").toLowerCase();
   if (code === "signup_disabled" || /signups? (are )?disabled|signups? not allowed/.test(message))
@@ -86,7 +91,7 @@ export const Route = createFileRoute("/api/public/register")({
           );
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const ipHash = await hashClientIp(ip);
-        const { data: persistentAttemptAllowed, error: attemptError } = await supabaseAdmin.rpc("consume_auth_attempt", {
+        const { data: persistentAttemptAllowed, error: attemptError } = await (supabaseAdmin.rpc as unknown as AuthRpc)("consume_auth_attempt", {
           p_kind: isLogin ? "login" : "signup",
           p_ip_hash: ipHash,
         });
@@ -133,7 +138,7 @@ export const Route = createFileRoute("/api/public/register")({
           if (!data.session)
             return json({ error: "Não foi possível iniciar a sessão. Confirme seu e-mail e tente novamente." }, 401);
           resetLocalAuthAttempts("login", ipHash);
-          await supabaseAdmin.rpc("reset_auth_attempt", { p_kind: "login", p_ip_hash: ipHash });
+          await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "login", p_ip_hash: ipHash });
           return json({ ok: true, session: publicSession(data.session) }, 200, { "Set-Cookie": refreshCookie(data.session.refresh_token) });
         }
         const { data, error } = await authClient.auth.signUp({ email, password });
@@ -148,7 +153,7 @@ export const Route = createFileRoute("/api/public/register")({
         if (!user) return json({ error: "Não foi possível concluir o cadastro. Tente novamente." }, 400);
         if (Array.isArray(user.identities) && user.identities.length === 0) {
           resetLocalAuthAttempts("signup", ipHash);
-          await supabaseAdmin.rpc("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
+          await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
           return json({ ok: true, confirmationRequired: true });
         }
         try {
@@ -198,7 +203,7 @@ export const Route = createFileRoute("/api/public/register")({
           return json({ error: "Não foi possível preparar a conta. Tente novamente mais tarde." }, 503);
         }
         resetLocalAuthAttempts("signup", ipHash);
-        await supabaseAdmin.rpc("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
+        await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
         return json({ ok: true, confirmationRequired: !data.session, session: data.session ? publicSession(data.session) : null }, 200, data.session ? { "Set-Cookie": refreshCookie(data.session.refresh_token) } : undefined);
       },
     },

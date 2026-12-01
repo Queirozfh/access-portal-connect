@@ -7,6 +7,10 @@ import { rejectCrossSiteRequest } from '@/lib/session-cookie.server';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const ADMIN_ID = 'ad46a5e7-af23-4cff-b190-ea6b6140013d';
+type BackupRpc = (
+  name: 'create_daily_financial_backup_for_account',
+  args: { p_account_id: string },
+) => Promise<{ data: any; error: { code?: string; message?: string } | null }>;
 
 // Personal finance is always scoped to the verified session. A workspace
 // membership never changes this identifier or grants access to its owner's row.
@@ -49,7 +53,7 @@ export const Route = createFileRoute('/api/public/financial-state')({
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
         const id = personalStateIdForUser(auth.userId);
         if (!auth.readOnly) {
-          const { error: backupError } = await supabaseAdmin.rpc('create_daily_financial_backup_for_account', { p_account_id: id });
+          const { error: backupError } = await (supabaseAdmin.rpc as unknown as BackupRpc)('create_daily_financial_backup_for_account', { p_account_id: id });
           if (backupError) console.error('[Daily backup] Could not create the account snapshot.', backupError);
         }
         const { data, error } = await supabaseAdmin.from('app_state').select('json, updated_at').eq('id', id).maybeSingle();

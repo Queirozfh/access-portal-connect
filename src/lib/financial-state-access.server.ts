@@ -1,4 +1,33 @@
-type State = Record<string, any>;
+type State = Record<string, any> & {
+  id?: any;
+  kind?: any;
+  cardId?: any;
+  month?: any;
+  financeProfiles?: any;
+  patrimonioApp?: any;
+  settings?: any;
+  companyProfile?: any;
+  cnpj?: any;
+  dueDay?: any;
+  legalName?: any;
+  tradeName?: any;
+  pixKey?: any;
+  invoiceReconciliation?: any;
+  cards?: any;
+  items?: any;
+  bankTotalCents?: any;
+  checkedIds?: any;
+  open?: any;
+  invoiceStatus?: any;
+  counterparty?: any;
+  costCenter?: any;
+  documentReference?: any;
+  assets?: any;
+  bills?: any;
+  reimbursements?: any;
+  monthlyBudgets?: any;
+  v?: any;
+};
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -6,7 +35,7 @@ function validCnpj(value: unknown) {
   const digits = String(value || '').replace(/\D/g, '');
   if (!/^\d{14}$/.test(digits) || /^([0-9])\1{13}$/.test(digits)) return false;
   const check = (base: string, weights: number[]) => {
-    const sum = [...base].reduce((total, digit, index) => total + Number(digit) * weights[index], 0);
+    const sum = [...base].reduce((total, digit, index) => total + Number(digit) * (weights[index] ?? 0), 0);
     const remainder = sum % 11;
     return remainder < 2 ? 0 : 11 - remainder;
   };
@@ -164,9 +193,9 @@ function filteredProfile(profile: State, features: Set<string>): State {
 export function sanitizeFinancialState(source: State, features: Set<string>) {
   const raw = source || {};
   const profiles = raw.financeProfiles || { PF: raw.patrimonioApp || raw };
-  const financeProfiles: State = { PF: filteredProfile(profiles.PF || {}, features) };
-  if (features.has('profile.pj') && profiles.PJ) financeProfiles.PJ = filteredProfile(profiles.PJ, features);
-  return { v: raw.v, financeProfiles, patrimonioApp: financeProfiles.PF };
+  const financeProfiles: State = { PF: filteredProfile(profiles['PF'] || {}, features) };
+  if (features.has('profile.pj') && profiles['PJ']) financeProfiles['PJ'] = filteredProfile(profiles['PJ'], features);
+  return { v: raw.v, financeProfiles, patrimonioApp: financeProfiles['PF'] };
 }
 
 function mergeProfile(oldProfile: State, incoming: State, features: Set<string>): State {
@@ -197,8 +226,8 @@ export function mergeFinancialState(oldState: State, incoming: State, features: 
   const oldProfiles = old.financeProfiles || { PF: old.patrimonioApp || old };
   const incomingProfiles = incoming?.financeProfiles || { PF: incoming?.patrimonioApp || incoming };
   next.financeProfiles = { ...oldProfiles };
-  next.financeProfiles.PF = mergeProfile(oldProfiles.PF || {}, incomingProfiles.PF || {}, features);
-  if (features.has('profile.pj')) next.financeProfiles.PJ = mergeProfile(oldProfiles.PJ || {}, incomingProfiles.PJ || {}, features);
-  next.patrimonioApp = next.financeProfiles.PF;
+  next.financeProfiles['PF'] = mergeProfile(oldProfiles['PF'] || {}, incomingProfiles['PF'] || {}, features);
+  if (features.has('profile.pj')) next.financeProfiles['PJ'] = mergeProfile(oldProfiles['PJ'] || {}, incomingProfiles['PJ'] || {}, features);
+  next.patrimonioApp = next.financeProfiles['PF'];
   return next;
 }

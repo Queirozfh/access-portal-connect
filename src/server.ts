@@ -35,7 +35,7 @@ async function applySecurityHeaders(request: Request, response: Response): Promi
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (new URL(request.url).protocol === 'https:') headers.set('Strict-Transport-Security', 'max-age=31536000');
   if (path.startsWith('/api/')) { headers.set('Cache-Control', 'no-store, max-age=0'); headers.set('Pragma', 'no-cache'); }
-  let body = response.body;
+  let body: BodyInit | null = response.body;
   if (scriptNonce && headers.get('content-type')?.includes('text/html')) {
     const html = await response.text();
     body = html.replace(/<script\b(?![^>]*\bnonce=)/gi, `<script nonce="${scriptNonce}"`);

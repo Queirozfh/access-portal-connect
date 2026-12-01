@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/public/ai-usage")({
         const { data: account, error: accountError } = await supabaseAdmin.auth.admin.getUserById(auth.userId);
         if (accountError || !account.user)
           return Response.json({ error: "Não foi possível verificar o limite da conta." }, { status: 503 });
-        const configuredLimit = account.user.app_metadata?.ai_monthly_limit ?? MONTHLY_AI_LIMIT;
+        const configuredLimit = account.user.app_metadata?.['ai_monthly_limit'] ?? MONTHLY_AI_LIMIT;
         return Response.json({
           ...quotaDecision(enabled, usage.data?.used ?? 0, role.data === true, configuredLimit),
           enabled,

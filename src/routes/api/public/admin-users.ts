@@ -186,9 +186,9 @@ export const Route = createFileRoute("/api/public/admin-users")({
                     u.id === adminId
                       ? null
                       : Number.isInteger(metadata?.ai_monthly_limit) &&
-                          Number(metadata.ai_monthly_limit) >= 0 &&
-                          Number(metadata.ai_monthly_limit) <= 10000
-                        ? Number(metadata.ai_monthly_limit)
+                          Number(metadata?.ai_monthly_limit) >= 0 &&
+                          Number(metadata?.ai_monthly_limit) <= 10000
+                        ? Number(metadata?.ai_monthly_limit)
                         : MONTHLY_AI_LIMIT,
                   access_levels_ready: true,
                 };

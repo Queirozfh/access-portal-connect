@@ -112,8 +112,8 @@ export const Route = createFileRoute("/api/public/subscriptions")({
           }
           const allRows = new Map([...planRows, ...related].map((plan) => [plan.id, plan]));
           const metadata = (auth.user.app_metadata || {}) as Record<string, unknown>;
-          const legacyExpiry = typeof metadata.expires_at === "string" ? metadata.expires_at : null;
-          const fallbackLevel = Math.max(1, Math.min(5, Number(metadata.access_level) || 1));
+          const legacyExpiry = typeof metadata['expires_at'] === "string" ? metadata['expires_at'] : null;
+          const fallbackLevel = Math.max(1, Math.min(5, Number(metadata['access_level']) || 1));
           const expiresAt = subscription?.expires_at || legacyExpiry;
           const status = subscription
             ? expiresAt && new Date(expiresAt).getTime() <= Date.now()
@@ -157,7 +157,17 @@ export const Route = createFileRoute("/api/public/subscriptions")({
         try {
           const auth = await portalAuth(request, { allowExpired: true });
           if (!auth) return json({ error: "Entre novamente para continuar." }, 403);
-          let body: Record<string, unknown>;
+          let body: Record<string, unknown> & {
+            action?: unknown;
+            plan_id?: unknown;
+            id?: unknown;
+            name?: unknown;
+            description?: unknown;
+            price_cents?: unknown;
+            duration_days?: unknown;
+            access_level?: unknown;
+            is_active?: unknown;
+          };
           try {
             body = await request.json();
           } catch {
@@ -217,7 +227,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
 
           if (!isAdmin) return json({ error: "Acesso negado." }, 403);
           if (body.action === "sync-commercial-plans") {
-            const renamedPlans = [
+            const renamedPlans: Array<[string, string]> = [
               ["Cópia de Free", "Essencial"],
               ["Cópia de Cópia de Free", "Intermediário"],
               ["Cópia de Cópia de Cópia de Free", "Avançado"],
