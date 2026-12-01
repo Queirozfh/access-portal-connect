@@ -8,6 +8,7 @@ type AuthRpc = (
   name: "consume_auth_attempt" | "reset_auth_attempt",
   args: { p_kind: "login" | "signup"; p_ip_hash: string },
 ) => Promise<{ data: any; error: { code?: string; message?: string } | null }>;
+type SupabaseAdminClient = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
 const json = (body: unknown, status = 200, extraHeaders?: HeadersInit) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "Cache-Control": "no-store", ...Object.fromEntries(new Headers(extraHeaders)) } });
@@ -27,6 +28,19 @@ function reserveLocalAuthAttempt(kind: "login" | "signup", ipHash: string) {
 }
 function resetLocalAuthAttempts(kind: "login" | "signup", ipHash: string) {
   localAuthAttempts.delete(`${kind}:${ipHash}`);
+}
+async function resetPersistentAuthAttempt(admin: SupabaseAdminClient, kind: "login" | "signup", ipHash: string) {
+  try {
+    const { error } = await (admin.rpc as unknown as AuthRpc)("reset_auth_attempt", {
+      p_kind: kind,
+      p_ip_hash: ipHash,
+    });
+    if (error) console.warn("[auth-rate-limit] Could not reset the persistent attempt counter", { code: error.code || "unknown" });
+  } catch (error) {
+    console.warn("[auth-rate-limit] Could not reset the persistent attempt counter", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+  }
 }
 function signupErrorMessage(error: { code?: string | undefined; message?: string | undefined; status?: number | undefined }): string {
   const code = String(error.code || "").toLowerCase(),
@@ -89,22 +103,28 @@ export const Route = createFileRoute("/api/public/register")({
             },
             503,
           );
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const ipHash = await hashClientIp(ip);
-        const { data: persistentAttemptAllowed, error: attemptError } = await (supabaseAdmin.rpc as unknown as AuthRpc)("consume_auth_attempt", {
-          p_kind: isLogin ? "login" : "signup",
-          p_ip_hash: ipHash,
-        });
-        let attemptAllowed = persistentAttemptAllowed;
-        if (attemptError) {
-          const code = String(attemptError.code || "unknown");
-          if (code === "PGRST202" || code === "42883") {
-            console.warn("[auth-rate-limit] Persistent limiter migration is missing; using process-local fallback", { code });
-            attemptAllowed = reserveLocalAuthAttempt(isLogin ? "login" : "signup", ipHash);
+        const authKind = isLogin ? "login" : "signup";
+        let supabaseAdmin: SupabaseAdminClient | undefined;
+        let attemptAllowed: boolean;
+        try {
+          supabaseAdmin = (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+          const { data, error } = await (supabaseAdmin.rpc as unknown as AuthRpc)("consume_auth_attempt", {
+            p_kind: authKind,
+            p_ip_hash: ipHash,
+          });
+          if (error || typeof data !== "boolean") {
+            const code = String(error?.code || "invalid_limiter_response");
+            console.error("[auth-rate-limit] Persistent limiter failed; using process-local fallback", { code });
+            attemptAllowed = reserveLocalAuthAttempt(authKind, ipHash);
           } else {
-            console.error("[auth-rate-limit] Could not reserve an attempt", { code });
-            return json({ error: "Login e cadastro estão temporariamente indisponíveis." }, 503);
+            attemptAllowed = data;
           }
+        } catch (error) {
+          console.error("[auth-rate-limit] Persistent limiter unavailable; using process-local fallback", {
+            error: error instanceof Error ? error.name : "unknown",
+          });
+          attemptAllowed = reserveLocalAuthAttempt(authKind, ipHash);
         }
         if (!attemptAllowed)
           return json(
@@ -115,6 +135,14 @@ export const Route = createFileRoute("/api/public/register")({
             },
             429,
           );
+        if (!isLogin) {
+          try {
+            if (!supabaseAdmin) throw new Error("Admin client unavailable");
+            void supabaseAdmin.auth;
+          } catch {
+            return json({ error: "O cadastro está temporariamente indisponível." }, 503);
+          }
+        }
         const authClient = createClient<Database>(url, key, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
@@ -138,9 +166,10 @@ export const Route = createFileRoute("/api/public/register")({
           if (!data.session)
             return json({ error: "Não foi possível iniciar a sessão. Confirme seu e-mail e tente novamente." }, 401);
           resetLocalAuthAttempts("login", ipHash);
-          await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "login", p_ip_hash: ipHash });
+          if (supabaseAdmin) await resetPersistentAuthAttempt(supabaseAdmin, "login", ipHash);
           return json({ ok: true, session: publicSession(data.session) }, 200, { "Set-Cookie": refreshCookie(data.session.refresh_token) });
         }
+        if (!supabaseAdmin) return json({ error: "O cadastro está temporariamente indisponível." }, 503);
         const { data, error } = await authClient.auth.signUp({ email, password });
         if (error) {
           console.error("[register] Supabase signup failed", {
@@ -153,7 +182,7 @@ export const Route = createFileRoute("/api/public/register")({
         if (!user) return json({ error: "Não foi possível concluir o cadastro. Tente novamente." }, 400);
         if (Array.isArray(user.identities) && user.identities.length === 0) {
           resetLocalAuthAttempts("signup", ipHash);
-          await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
+          await resetPersistentAuthAttempt(supabaseAdmin, "signup", ipHash);
           return json({ ok: true, confirmationRequired: true });
         }
         try {
@@ -203,7 +232,7 @@ export const Route = createFileRoute("/api/public/register")({
           return json({ error: "Não foi possível preparar a conta. Tente novamente mais tarde." }, 503);
         }
         resetLocalAuthAttempts("signup", ipHash);
-        await (supabaseAdmin.rpc as unknown as AuthRpc)("reset_auth_attempt", { p_kind: "signup", p_ip_hash: ipHash });
+        await resetPersistentAuthAttempt(supabaseAdmin, "signup", ipHash);
         return json({ ok: true, confirmationRequired: !data.session, session: data.session ? publicSession(data.session) : null }, 200, data.session ? { "Set-Cookie": refreshCookie(data.session.refresh_token) } : undefined);
       },
     },
