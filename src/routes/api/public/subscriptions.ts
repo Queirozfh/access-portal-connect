@@ -358,7 +358,6 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             if (existingRequest) return json({ error: "Você já tem uma compra aguardando conferência. Não faça outro pedido antes da resposta do administrador." }, 409);
 
             const now = new Date();
-            const provisionalExpiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
             const orderNsu = crypto.randomUUID();
             const { data: order, error: insertError } = await supabaseAdmin.from("payment_orders").insert({
               order_nsu: orderNsu,
@@ -386,26 +385,47 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               return json({ error: "Não foi possível registrar a análise administrativa." }, 503);
             }
 
-            const { error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(auth.userId, {
-              app_metadata: {
-                ...metadata,
-                provisional_access_level: plan.access_level,
-                provisional_access_expires_at: provisionalExpiresAt,
-                provisional_payment_order_id: orderNsu,
-              },
+            const { data: grantRows, error: grantError } = await supabaseAdmin.rpc("try_grant_provisional_access", {
+              p_user_id: auth.userId,
+              p_payment_order_id: order.id,
             });
-            if (metadataError) {
+            const grant = grantRows?.[0];
+            if (grantError || !grant) {
               if (current) await supabaseAdmin.from("user_subscriptions").update({ pending_plan_id: null, pending_requested_at: null, updated_at: new Date().toISOString() }).eq("user_id", auth.userId);
               else await supabaseAdmin.from("user_subscriptions").delete().eq("user_id", auth.userId).is("plan_id", null);
               await supabaseAdmin.from("payment_orders").delete().eq("id", order.id);
-              console.error("[subscriptions] Could not grant provisional access", { code: metadataError.status || "unknown" });
-              return json({ error: "O pedido não foi concluído porque o acesso provisório não pôde ser configurado." }, 503);
+              console.error("[subscriptions] Could not check provisional access eligibility", { code: grantError?.code || "empty_result" });
+              return json({ error: "Não foi possível verificar o intervalo do pré-acesso. Nenhuma concessão foi feita; tente novamente." }, 503);
+            }
+
+            const provisionalExpiresAt = grant.granted && grant.granted_at
+              ? new Date(Date.parse(grant.granted_at) + 24 * 60 * 60 * 1000).toISOString()
+              : null;
+            if (provisionalExpiresAt) {
+              const { error: metadataError } = await supabaseAdmin.auth.admin.updateUserById(auth.userId, {
+                app_metadata: {
+                  ...metadata,
+                  provisional_access_level: plan.access_level,
+                  provisional_access_expires_at: provisionalExpiresAt,
+                  provisional_payment_order_id: orderNsu,
+                },
+              });
+              if (metadataError) {
+                await supabaseAdmin.from("provisional_access_grants").delete().eq("payment_order_id", order.id);
+                if (current) await supabaseAdmin.from("user_subscriptions").update({ pending_plan_id: null, pending_requested_at: null, updated_at: new Date().toISOString() }).eq("user_id", auth.userId);
+                else await supabaseAdmin.from("user_subscriptions").delete().eq("user_id", auth.userId).is("plan_id", null);
+                await supabaseAdmin.from("payment_orders").delete().eq("id", order.id);
+                console.error("[subscriptions] Could not grant provisional access", { code: metadataError.status || "unknown" });
+                return json({ error: "O pedido não foi concluído porque o acesso provisório não pôde ser configurado." }, 503);
+              }
             }
             return json({
               ok: true,
               checkoutUrl: product.url,
               email: auth.user.email,
               provisionalExpiresAt,
+              provisionalAccessGranted: Boolean(provisionalExpiresAt),
+              provisionalAvailableAt: grant.next_eligible_at,
               accessLevel: plan.access_level,
               period: product.period,
             });
@@ -515,11 +535,17 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               .order("created_at", { ascending: false })
               .limit(100);
             if (error) return json({ error: "Não foi possível carregar as compras aguardando aprovação." }, 503);
+            const orderIds = (orders || []).map(order => order.id);
+            const { data: grants } = orderIds.length
+              ? await supabaseAdmin.from("provisional_access_grants").select("payment_order_id, granted_at").in("payment_order_id", orderIds)
+              : { data: [] };
+            const grantsByOrder = new Map((grants || []).map(grant => [grant.payment_order_id, grant.granted_at]));
             const requests = await Promise.all((orders || []).map(async (order) => {
               const { data } = await supabaseAdmin.auth.admin.getUserById(order.user_id);
+              const grantedAt = grantsByOrder.get(order.id);
               return {
                 ...order,
-                provisional_expires_at: new Date(Date.parse(order.created_at) + 24 * 60 * 60 * 1000).toISOString(),
+                provisional_expires_at: grantedAt ? new Date(Date.parse(grantedAt) + 24 * 60 * 60 * 1000).toISOString() : null,
                 email: data.user?.email || "E-mail indisponível",
                 userName: typeof data.user?.user_metadata?.["name"] === "string" ? data.user.user_metadata["name"] : "Usuário",
               };

@@ -413,6 +413,27 @@ export type Database = {
           },
         ]
       }
+      provisional_access_grants: {
+        Row: {
+          granted_at: string
+          id: string
+          payment_order_id: string
+          user_id: string
+        }
+        Insert: {
+          granted_at?: string
+          id?: string
+          payment_order_id: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          id?: string
+          payment_order_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       subscription_plans: {
         Row: {
           access_level: number
@@ -570,6 +591,10 @@ export type Database = {
           plan_id: string
           user_id: string
         }[]
+      }
+      try_grant_provisional_access: {
+        Args: { p_payment_order_id: string; p_user_id: string }
+        Returns: { granted: boolean; granted_at: string | null; next_eligible_at: string | null }[]
       }
       consume_auth_attempt: {
         Args: { p_ip_hash: string; p_kind: string }

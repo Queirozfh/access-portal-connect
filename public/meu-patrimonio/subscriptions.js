@@ -565,7 +565,7 @@ async function loadAdminStorePayments() {
       const syncPending = request.status === "paid" && !request.auth_synced_at;
       return `<article class="admin-store-payment-row">
         <div class="admin-store-payment-main"><div><span class="plan-level-pill">Nível ${Number(request.access_level)}</span><h3>${esc(request.plan_name)}</h3></div><span class="admin-plan-state ${syncPending ? "disabled" : "enabled"}">${syncPending ? "Acesso aguardando sincronização" : "Aguardando aprovação"}</span></div>
-        <div class="admin-store-payment-details"><div><small>Usuário</small><strong>${esc(request.userName || "Usuário")}</strong><span>${esc(request.email)}</span></div><div><small>Plano e período</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual (365 dias)" : "Mensal (30 dias)"}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Pré-acesso</small><strong>${esc(subscriptionDate(request.provisional_expires_at) || "Sem informação")}</strong><span>Verifique o pagamento na InfinitePay antes de aprovar</span></div></div>
+        <div class="admin-store-payment-details"><div><small>Usuário</small><strong>${esc(request.userName || "Usuário")}</strong><span>${esc(request.email)}</span></div><div><small>Plano e período</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual (365 dias)" : "Mensal (30 dias)"}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Pré-acesso</small><strong>${esc(subscriptionDate(request.provisional_expires_at) || "Não concedido")}</strong><span>${request.provisional_expires_at ? "Verifique o pagamento na InfinitePay antes de aprovar" : "Intervalo de 30 dias ainda em andamento; pedido pode ser aprovado após conferir o pagamento"}</span></div></div>
         <div class="admin-store-payment-actions">${syncPending ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Sincronizar acesso aprovado</button>` : `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Confirmar pagamento e liberar plano</button><button type="button" class="btn secondary" data-store-payment-reject="${esc(request.id)}">Rejeitar solicitação</button>`}</div>
       </article>`;
     }).join("")}</div>`;
@@ -829,7 +829,7 @@ document.addEventListener("click", async (event) => {
     let checkoutWindow = null;
     try {
       if (subscriptionCatalogCache?.paymentProvider?.mode === "store_manual" && request.dataset.annualUpgrade !== "true") {
-        if (!window.confirm(`No checkout da InfinitePay, informe exatamente este mesmo e-mail: ${authUser?.email || "e-mail da conta"}. O nível solicitado será pré-liberado por até 24 horas, até o administrador conferir o pagamento. Continuar?`)) {
+        if (!window.confirm(`No checkout da InfinitePay, informe exatamente este mesmo e-mail: ${authUser?.email || "e-mail da conta"}. O pré-acesso de 24 horas só é concedido uma vez a cada 30 dias; se já foi usado nesse intervalo, o pedido será registrado sem novo pré-acesso. Continuar?`)) {
           request.disabled = false;
           return;
         }
@@ -848,8 +848,13 @@ document.addEventListener("click", async (event) => {
           location.assign(checkoutUrl.toString());
           return;
         }
-        if (typeof refreshAccess === "function") await refreshAccess().catch(() => {});
-        toast(`Pré-acesso ao nível ${checkout.accessLevel} liberado por 24 horas. O administrador recebeu o pedido de aprovação.`);
+        if (checkout.provisionalAccessGranted) {
+          if (typeof refreshAccess === "function") await refreshAccess().catch(() => {});
+          toast(`Pré-acesso ao nível ${checkout.accessLevel} liberado por até 24 horas. O administrador recebeu o pedido de aprovação.`);
+        } else {
+          const nextDate = checkout.provisionalAvailableAt ? subscriptionDate(checkout.provisionalAvailableAt) : "após 30 dias da última concessão";
+          toast(`Pedido registrado sem novo pré-acesso. Uma nova concessão só poderá ocorrer em ${nextDate}. Se o acesso atual estiver vencido, o sistema permanece somente para consulta até a aprovação.`);
+        }
         await loadSubscriptionPage();
         return;
       }
