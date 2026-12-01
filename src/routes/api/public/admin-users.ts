@@ -32,6 +32,10 @@ async function requireAdmin(request: Request) {
   });
   const { data, error } = await sb.auth.getClaims(token);
   if (error || !data?.claims?.sub) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(String(data.claims.sub));
+  const bannedUntil = userData.user?.banned_until ? new Date(userData.user.banned_until).getTime() : 0;
+  if (userError || !userData.user || bannedUntil > Date.now()) return null;
   const { data: ok } = await sb.rpc("has_role", { _user_id: data.claims.sub, _role: "admin" });
   return ok ? data.claims.sub : null;
 }

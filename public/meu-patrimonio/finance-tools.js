@@ -6,7 +6,7 @@ const FINANCE_TOOL_DEFAULTS = {
   liquidAssetClasses: ['emergency', 'checking'],
 };
 const financeSettings = () => (db.settings ||= {});
-const financePercentages = () => financeSettings().splitPercentages || {};
+const financePercentages = () => Object.fromEntries(Object.entries(financeSettings().splitPercentages || {}).filter(([person, value]) => typeof person === 'string' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100).map(([person, value]) => [person, Number(value)]));
 const financeCategories = () => [...new Set([...(db.categories || []), ...db.items.map(x => x.category).filter(Boolean)])];
 const financeEsc = value => typeof esc === 'function' ? esc(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const financeNumber = value => Number(value || 0);

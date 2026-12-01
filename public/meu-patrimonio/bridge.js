@@ -13,6 +13,9 @@ let pendingSyncBusy = false;
 let stateUpdatedAt = null;
 let stateConflict = false;
 const LOGIN_LIMIT_KEY = "cdm-login-limit-v1";
+function safeHiddenMonths(values) {
+  return [...new Set((Array.isArray(values) ? values : []).filter((value) => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)))];
+}
 function passwordMeetsPolicy(value) {
   return value.length >= 8 && value.length <= 72 && /\p{L}/u.test(value) && /\p{N}/u.test(value);
 }
@@ -44,7 +47,7 @@ function convertState(source) {
     return {
       ...emptyState(source.settings?.ownerName || source.titular || "Eu"),
       ...source,
-      settings: { ...emptyState().settings, ...source.settings },
+      settings: { ...emptyState().settings, ...source.settings, hiddenMonths: safeHiddenMonths(source.settings?.hiddenMonths) },
     };
   let result = emptyState(source.titular || "Eu");
   result.legacyOriginal = source;
@@ -62,7 +65,7 @@ function convertState(source) {
     ownerName: source.titular || "Eu",
     usd: source.fx?.rate || 0,
     usdDate: source.fx?.date,
-    hiddenMonths: source.hidden || [],
+    hiddenMonths: safeHiddenMonths(source.hidden),
     yellowAlert: (source.yellow || 0.7) * 100,
     redAlert: (source.red || 0.9) * 100,
   };
@@ -446,7 +449,6 @@ function startOfflineSession() {
     originalState = null;
     backendSyncEnabled = true;
     monthInput.value = nextVisibleMonth(isoMonth(new Date()));
-    if (deviceBiometricLockEnabled()) showDeviceBiometricLock();
     document.body.classList.remove("auth-locked");
     document.querySelector("#authScreen").hidden = true;
     document.querySelector('[data-page="admin"]').style.display = authUser.role === "admin" ? "flex" : "none";
@@ -513,7 +515,6 @@ async function startAuthenticatedApp() {
   await readCloudState();
   await loadFeatureAccess();
   monthInput.value = nextVisibleMonth(isoMonth(new Date()));
-  if (deviceBiometricLockEnabled()) showDeviceBiometricLock();
   document.body.classList.remove("auth-locked");
   document.querySelector("#authScreen").hidden = true;
   document.querySelector('[data-page="admin"]').style.display = authUser.role === "admin" ? "flex" : "none";
@@ -779,7 +780,7 @@ function sharedBillsPage() {
     received = groups.reduce((sum, [, group]) => sum + group.received, 0),
     all = stats.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
     paidBills = stats.bills.filter((b) => b.paid).reduce((sum, b) => sum + Number(b.amount || 0), 0);
-  return `${welcome("Faturas e valores a receber", null, "")}<div class="grid stats">${statsCard("Compras do mês", money(all), "Itens e parcelas ativos", "▣")}${statsCard("Faturas pagas", money(paidBills), "Pagamentos confirmados", "✓", "positive")}${statsCard("Recebido de terceiros", money(received), "Reembolsos registrados", "↗", "positive")}${statsCard("Ainda a receber", money(stats.open), "Saldo em aberto por pessoa", "◷", "negative")}</div><section class="card"><div class="section-head"><div><h2>Consolidado por pessoa</h2><p>${monthLabel(selected())} · previsto, recebido e pendente</p></div><button class="btn secondary" data-action="print">Exportar PDF</button></div>${groups.length ? `<div class="table-wrap"><table><thead><tr><th>Pessoa</th><th>Modelo de cobrança</th><th>Previsto</th><th>Recebido</th><th>Em aberto</th><th>Ações</th></tr></thead><tbody>${groups.map(([person, g]) => `<tr><td><strong>${esc(person)}</strong></td><td>${db.peopleInBill.includes(person) ? "Dentro da sua fatura" : "Paga por conta própria"}</td><td>${money(g.total)}</td><td>${money(g.received)}</td><td class="negative">${money(g.open)}</td><td><div class="row-actions">${g.open > 0 ? g.items.map((item) => `<button class="mini-btn" data-action="reimburse" data-id="${item.id}">Receber ${esc(item.name)}</button>`).join("") : ""}</div></td></tr>`).join("")}</tbody></table></div><div class="spacer"></div>${itemsTable(shareRows(selected()))}` : '<div class="empty">Nenhuma despesa atribuída a terceiros neste mês.</div>'}</section>`;
+  return `${welcome("Faturas e valores a receber", null, "")}<div class="grid stats">${statsCard("Compras do mês", money(all), "Itens e parcelas ativos", "▣")}${statsCard("Faturas pagas", money(paidBills), "Pagamentos confirmados", "✓", "positive")}${statsCard("Recebido de terceiros", money(received), "Reembolsos registrados", "↗", "positive")}${statsCard("Ainda a receber", money(stats.open), "Saldo em aberto por pessoa", "◷", "negative")}</div><section class="card"><div class="section-head"><div><h2>Consolidado por pessoa</h2><p>${monthLabel(selected())} · previsto, recebido e pendente</p></div><button class="btn secondary" data-action="print">Exportar PDF</button></div>${groups.length ? `<div class="table-wrap"><table><thead><tr><th>Pessoa</th><th>Modelo de cobrança</th><th>Previsto</th><th>Recebido</th><th>Em aberto</th><th>Ações</th></tr></thead><tbody>${groups.map(([person, g]) => `<tr><td><strong>${esc(person)}</strong></td><td>${db.peopleInBill.includes(person) ? "Dentro da sua fatura" : "Paga por conta própria"}</td><td>${money(g.total)}</td><td>${money(g.received)}</td><td class="negative">${money(g.open)}</td><td><div class="row-actions">${g.open > 0 ? g.items.map((item) => `<button class="mini-btn" data-action="reimburse" data-id="${esc(item.id)}">Receber ${esc(item.name)}</button>`).join("") : ""}</div></td></tr>`).join("")}</tbody></table></div><div class="spacer"></div>${itemsTable(shareRows(selected()))}` : '<div class="empty">Nenhuma despesa atribuída a terceiros neste mês.</div>'}</section>`;
 }
 
 function openReimburse(id) {
@@ -909,7 +910,7 @@ function settingsWithOwner() {
       `data-action="remove-person" data-index="${i}"`,
       `data-action="remove-person" data-index="${i}"`,
     );
-  html += `<div class="spacer"></div><section class="card"><div class="section-head"><h2>Ordem das pessoas</h2></div>${db.people.map((p, i) => `<div class="settings-row"><span>${esc(p)}</span><div><button class="mini-btn" aria-label="Subir ${esc(p)}" data-action="move-person" data-index="${i}" data-id="-1">↑</button><button class="mini-btn" aria-label="Descer ${esc(p)}" data-action="move-person" data-index="${i}" data-id="1">↓</button></div></div>`).join("")}</section><div class="spacer"></div><section class="card"><h2>Meses</h2><button class="btn danger" data-action="month-hide">Excluir mês quitado</button>${(db.settings.hiddenMonths || []).map((m) => `<div class="settings-row"><span>${monthLabel(m)}</span><button class="btn secondary" data-action="month-restore" data-id="${m}">Restaurar</button></div>`).join("")}</section>`;
+  html += `<div class="spacer"></div><section class="card"><div class="section-head"><h2>Ordem das pessoas</h2></div>${db.people.map((p, i) => `<div class="settings-row"><span>${esc(p)}</span><div><button class="mini-btn" aria-label="Subir ${esc(p)}" data-action="move-person" data-index="${i}" data-id="-1">↑</button><button class="mini-btn" aria-label="Descer ${esc(p)}" data-action="move-person" data-index="${i}" data-id="1">↓</button></div></div>`).join("")}</section><div class="spacer"></div><section class="card"><h2>Meses</h2><button class="btn danger" data-action="month-hide">Excluir mês quitado</button>${safeHiddenMonths(db.settings.hiddenMonths).map((m) => `<div class="settings-row"><span>${esc(monthLabel(m))}</span><button class="btn secondary" data-action="month-restore" data-id="${esc(m)}">Restaurar</button></div>`).join("")}</section>`;
   return html;
 }
 function exportRows(state) {
@@ -1297,7 +1298,7 @@ async function loadHistory() {
     const rows = await response.json();
     const canRestore = !authUser?.readOnly;
     target.innerHTML = rows.length
-      ? `<table><thead><tr><th>Estado salvo em (Fortaleza)</th>${canRestore ? "<th>Ação</th>" : ""}</tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(new Date(row.saved_at).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }))}</td>${canRestore ? `<td><button class="btn secondary" data-action="history-restore" data-id="${row.id}">↶ Restaurar</button></td>` : ""}</tr>`).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>Estado salvo em (Fortaleza)</th>${canRestore ? "<th>Ação</th>" : ""}</tr></thead><tbody>${rows.map((row) => `<tr><td>${esc(new Date(row.saved_at).toLocaleString("pt-BR", { timeZone: "America/Fortaleza" }))}</td>${canRestore ? `<td><button class="btn secondary" data-action="history-restore" data-id="${esc(row.id)}">↶ Restaurar</button></td>` : ""}</tr>`).join("")}</tbody></table>`
       : '<div class="empty">O histórico começa na próxima alteração salva online.</div>';
     if (!canRestore && rows.length) target.insertAdjacentHTML("beforeend", '<p class="notice">Restauração indisponível durante o acesso somente para consulta.</p>');
     target.querySelectorAll("[data-action]").forEach((button) => (button.onclick = () => restoreHistory(button.dataset.id)));

@@ -16,7 +16,7 @@ const ACCESS_UI_GROUPS=[
  {id:'privacy',label:'Privacidade',items:[['privacy.toggle','Ocultar valores']]}
 ];
 const ACCESS_UI_ALL=ACCESS_UI_GROUPS.flatMap(g=>g.items.map(x=>x[0]));
-const READ_ONLY_ALLOWED_ACTIONS=new Set(["export-data","export-csv","print","history-refresh","backup-refresh","privacy-toggle","person-ledger","expense-status","installment-status","goal-filter","allocation-select","business-report-reset-period","business-report-last-six-months","business-report-year-to-date","business-report-reset","compound-reset","device-biometric-disable","device-biometric-enable"]);
+const READ_ONLY_ALLOWED_ACTIONS=new Set(["export-data","export-csv","print","history-refresh","backup-refresh","privacy-toggle","person-ledger","expense-status","installment-status","goal-filter","allocation-select","business-report-reset-period","business-report-last-six-months","business-report-year-to-date","business-report-reset","compound-reset"]);
 function blocksReadOnlyAction(action){return Boolean(action)&&!READ_ONLY_ALLOWED_ACTIONS.has(action)}
 function applyReadOnlyControls(){
  const readOnly=Boolean(authUser?.readOnly);

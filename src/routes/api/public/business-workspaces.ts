@@ -39,11 +39,16 @@ export const Route = createFileRoute('/api/public/business-workspaces')({
           supabaseAdmin.from('business_workspace_invitations').select('id, workspace_id, invited_email, role, created_at, expires_at').eq('invited_email', String(auth.user.email || '').toLowerCase()).eq('status', 'pending').gt('expires_at', new Date().toISOString()),
         ]);
         if (memberError || inviteError) throw memberError || inviteError;
-        const ids = [...new Set([...(memberships || []).map(row => row.workspace_id), ...(incomingInvites || []).map(row => row.workspace_id)])];
-        const { data: workspaces, error: workspaceError } = ids.length
-          ? await supabaseAdmin.from('business_workspaces').select('id, owner_user_id, name, created_at, updated_at').in('id', ids)
+        const memberWorkspaceIds = [...new Set((memberships || []).map(row => row.workspace_id))];
+        const invitedWorkspaceIds = [...new Set((incomingInvites || []).map(row => row.workspace_id))];
+        const { data: workspaces, error: workspaceError } = memberWorkspaceIds.length
+          ? await supabaseAdmin.from('business_workspaces').select('id, owner_user_id, name, created_at, updated_at').in('id', memberWorkspaceIds)
           : { data: [], error: null };
         if (workspaceError) throw workspaceError;
+        const { data: invitedWorkspaces, error: invitedWorkspaceError } = invitedWorkspaceIds.length
+          ? await supabaseAdmin.from('business_workspaces').select('id, name').in('id', invitedWorkspaceIds)
+          : { data: [], error: null };
+        if (invitedWorkspaceError) throw invitedWorkspaceError;
         const canCreate = await businessPlanForOwner(auth.userId);
         const result = await Promise.all((workspaces || []).map(async workspace => {
           const membership = memberships?.find(row => row.workspace_id === workspace.id);
@@ -72,11 +77,10 @@ export const Route = createFileRoute('/api/public/business-workspaces')({
         }));
         return json({
           workspaces: result,
-          invitations: await Promise.all((incomingInvites || []).map(async row => {
-            const workspace = workspaces?.find(item => item.id === row.workspace_id);
-            const owner = workspace ? await supabaseAdmin.auth.admin.getUserById(workspace.owner_user_id) : { data: { user: null } };
-            return { id: row.id, workspaceId: row.workspace_id, workspaceName: workspace?.name || 'Empresa', role: row.role, invitedBy: owner.data.user?.user_metadata?.['name'] || owner.data.user?.email || 'Titular', createdAt: row.created_at, expiresAt: row.expires_at };
-          })),
+          invitations: (incomingInvites || []).map(row => {
+            const workspace = invitedWorkspaces?.find(item => item.id === row.workspace_id);
+            return { id: row.id, workspaceId: row.workspace_id, workspaceName: workspace?.name || 'Empresa', role: row.role, invitedBy: 'Administrador da empresa', createdAt: row.created_at, expiresAt: row.expires_at };
+          }),
           canCreate: canCreate.active,
           defaultMemberLimit: canCreate.memberLimit,
         });
