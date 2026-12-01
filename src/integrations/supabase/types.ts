@@ -68,6 +68,36 @@ export type Database = {
         }
         Relationships: []
       }
+      app_state_daily_backup: {
+        Row: {
+          account_id: string
+          backup_date: string
+          created_at: string
+          json: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          backup_date: string
+          created_at?: string
+          json: string
+        }
+        Update: {
+          account_id?: string
+          backup_date?: string
+          created_at?: string
+          json?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_state_daily_backup_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "app_state"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_state_history: {
         Row: {
           account_id: string
@@ -90,6 +120,28 @@ export type Database = {
           id?: never
           json?: string
           saved_at?: string
+        }
+        Relationships: []
+      }
+      auth_attempt_limits: {
+        Row: {
+          attempts: number
+          ip_hash: string
+          kind: string
+          window_started: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts: number
+          ip_hash: string
+          kind: string
+          window_started: string
+        }
+        Update: {
+          attempts?: number
+          ip_hash?: string
+          kind?: string
+          window_started?: string
         }
         Relationships: []
       }
@@ -283,6 +335,84 @@ export type Database = {
         }
         Relationships: []
       }
+      payment_orders: {
+        Row: {
+          access_level: number
+          amount_cents: number
+          applied_expires_at: string | null
+          auth_synced_at: string | null
+          capture_method: string | null
+          checkout_url: string | null
+          created_at: string
+          duration_days: number
+          id: string
+          invoice_slug: string | null
+          order_nsu: string
+          paid_amount_cents: number | null
+          paid_at: string | null
+          plan_id: string
+          plan_name: string
+          provider_checked_at: string | null
+          status: string
+          transaction_nsu: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_level: number
+          amount_cents: number
+          applied_expires_at?: string | null
+          auth_synced_at?: string | null
+          capture_method?: string | null
+          checkout_url?: string | null
+          created_at?: string
+          duration_days: number
+          id?: string
+          invoice_slug?: string | null
+          order_nsu: string
+          paid_amount_cents?: number | null
+          paid_at?: string | null
+          plan_id: string
+          plan_name: string
+          provider_checked_at?: string | null
+          status?: string
+          transaction_nsu?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_level?: number
+          amount_cents?: number
+          applied_expires_at?: string | null
+          auth_synced_at?: string | null
+          capture_method?: string | null
+          checkout_url?: string | null
+          created_at?: string
+          duration_days?: number
+          id?: string
+          invoice_slug?: string | null
+          order_nsu?: string
+          paid_amount_cents?: number | null
+          paid_at?: string | null
+          plan_id?: string
+          plan_name?: string
+          provider_checked_at?: string | null
+          status?: string
+          transaction_nsu?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_orders_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscription_plans: {
         Row: {
           access_level: number
@@ -420,6 +550,31 @@ export type Database = {
         Args: { p_owner: string }
         Returns: boolean
       }
+      can_export_financial_state: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
+      confirm_infinitepay_payment: {
+        Args: {
+          p_amount_cents: number
+          p_capture_method: string
+          p_invoice_slug: string
+          p_order_nsu: string
+          p_paid_amount_cents: number
+          p_transaction_nsu: string
+        }
+        Returns: {
+          access_level: number
+          already_paid: boolean
+          expires_at: string
+          plan_id: string
+          user_id: string
+        }[]
+      }
+      consume_auth_attempt: {
+        Args: { p_ip_hash: string; p_kind: string }
+        Returns: boolean
+      }
       create_business_workspace: {
         Args: {
           p_initial_state: string
@@ -432,6 +587,10 @@ export type Database = {
       create_daily_business_workspace_backup: {
         Args: { p_workspace_id: string }
         Returns: boolean
+      }
+      create_daily_financial_backup: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
       }
       has_role: {
         Args: {
@@ -449,7 +608,22 @@ export type Database = {
         }
         Returns: string
       }
+      list_daily_financial_backups: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          backup_date: string
+          created_at: string
+        }[]
+      }
       reserve_ai_use: { Args: { p_user_id: string }; Returns: Json }
+      reset_auth_attempt: {
+        Args: { p_ip_hash: string; p_kind: string }
+        Returns: undefined
+      }
+      restore_daily_financial_backup: {
+        Args: { p_backup_date: string }
+        Returns: boolean
+      }
       restore_financial_state: {
         Args: { p_history_id: number }
         Returns: boolean

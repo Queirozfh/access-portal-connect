@@ -1,0 +1,1 @@
+ALTER TABLE public.payment_orders ADD COLUMN auth_synced_at timestamptz;
