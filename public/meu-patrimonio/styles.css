@@ -2395,6 +2395,8 @@ html {
   background: var(--paper);
 }
 .order-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
   box-sizing: border-box;
   width: 3.4rem;
   height: 32px;
@@ -2410,6 +2412,11 @@ html {
   transition:
     border-color 0.15s,
     box-shadow 0.15s;
+}
+.order-input::-webkit-inner-spin-button,
+.order-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .order-input:hover {
   border-color: var(--purple);
