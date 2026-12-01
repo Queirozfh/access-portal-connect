@@ -548,8 +548,21 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             });
             const approval = approved?.[0];
             if (approveError || !approval) {
-              console.error("[subscriptions] Could not approve store payment", { code: approveError?.code || "unknown" });
-              return json({ error: "Não foi possível confirmar a compra. Confira se o pedido ainda está pendente." }, 503);
+              const code = approveError?.code || "EMPTY_RESULT";
+              const details = [approveError?.message, approveError?.details, approveError?.hint]
+                .filter((value): value is string => typeof value === "string" && value.length > 0)
+                .join(" | ")
+                .slice(0, 800);
+              console.error("[subscriptions] Could not approve store payment", { code, details });
+
+              const error = code === "PGRST202" || code === "42883"
+                ? "A função de ativação do plano não está sincronizada com o banco. Atualize o esquema do Supabase e tente novamente."
+                : code === "42501"
+                  ? "O servidor não tem permissão para ativar o plano. Confira as permissões da função no banco."
+                  : code === "P0002"
+                    ? "O pedido deixou de estar disponível para aprovação. Atualize a lista."
+                    : `Não foi possível ativar o plano no banco (código ${code}). A solicitação continua disponível para nova tentativa.`;
+              return json({ error }, 503);
             }
             const { data: account, error: accountError } = await supabaseAdmin.auth.admin.getUserById(approval.user_id);
             if (accountError || !account.user) return json({ error: "A compra foi aprovada, mas a sincronização do acesso precisa ser repetida pelo administrador." }, 503);
