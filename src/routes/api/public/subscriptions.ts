@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { portalAuth } from "@/lib/portal-auth.server";
 import { ACCESS_FEATURES, ACCESS_FEATURE_GROUPS, configuredAccessFeatures } from "@/lib/access-control";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
+import { FREE_TRIAL_DAYS, FREE_TRIAL_DESCRIPTION } from "@/lib/subscription-plans";
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -39,7 +40,7 @@ function planWriteErrorMessage(error: { code?: string } | null, action: "criar" 
   return `Não foi possível ${action} o plano (código ${code}). Tente novamente; se persistir, informe este código ao administrador.`;
 }
 
-async function withFeatures(plan: Pick<PlanRow, "access_level">) {
+async function withFeatures<T extends Pick<PlanRow, "access_level"> & Partial<Pick<PlanRow, "is_free" | "duration_days" | "description">>>(plan: T) {
   const enabled = new Set(await configuredAccessFeatures(plan.access_level));
   const category = new Map<string, string>();
   for (const group of ACCESS_FEATURE_GROUPS) {
@@ -47,6 +48,7 @@ async function withFeatures(plan: Pick<PlanRow, "access_level">) {
   }
   return {
     ...plan,
+    ...(plan.is_free ? { duration_days: FREE_TRIAL_DAYS, description: FREE_TRIAL_DESCRIPTION } : {}),
     features: ACCESS_FEATURES.filter((feature) => enabled.has(feature.id)).map((feature) => ({
       id: feature.id,
       label: feature.label,
@@ -237,11 +239,11 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             }
 
             const standardPlans = [
-              { name: "Free", accessLevel: 1, priceCents: 0, description: "", isFree: true, memberLimit: 1 },
-              { name: "Essencial", accessLevel: 2, priceCents: 1990, description: "Acesso aos recursos do nível 2 por 30 dias.", isFree: false, memberLimit: 1 },
-              { name: "Intermediário", accessLevel: 3, priceCents: 3290, description: "Acesso aos recursos do nível 3 por 30 dias.", isFree: false, memberLimit: 1 },
-              { name: "Avançado", accessLevel: 4, priceCents: 4290, description: "Acesso aos recursos do nível 4 por 30 dias.", isFree: false, memberLimit: 1 },
-              { name: "Completo e PJ", accessLevel: 5, priceCents: 4990, description: "Acesso aos recursos do nível 5, Conta PJ e espaço empresarial compartilhado por 30 dias.", isFree: false, memberLimit: 5 },
+              { name: "Free", accessLevel: 1, priceCents: 0, durationDays: FREE_TRIAL_DAYS, description: FREE_TRIAL_DESCRIPTION, isFree: true, memberLimit: 1 },
+              { name: "Essencial", accessLevel: 2, priceCents: 1990, durationDays: 30, description: "Acesso aos recursos do nível 2 por 30 dias.", isFree: false, memberLimit: 1 },
+              { name: "Intermediário", accessLevel: 3, priceCents: 3290, durationDays: 30, description: "Acesso aos recursos do nível 3 por 30 dias.", isFree: false, memberLimit: 1 },
+              { name: "Avançado", accessLevel: 4, priceCents: 4290, durationDays: 30, description: "Acesso aos recursos do nível 4 por 30 dias.", isFree: false, memberLimit: 1 },
+              { name: "Completo e PJ", accessLevel: 5, priceCents: 4990, durationDays: 30, description: "Acesso aos recursos do nível 5, Conta PJ e espaço empresarial compartilhado por 30 dias.", isFree: false, memberLimit: 5 },
             ];
             for (const plan of standardPlans) {
               const { data: rows, error: readError } = await supabaseAdmin
@@ -253,26 +255,25 @@ export const Route = createFileRoute("/api/public/subscriptions")({
                 return json({ error: "Não foi possível conferir a configuração dos planos. Tente novamente." }, 500);
               }
               for (const row of rows || []) {
-                const needsUpdate = plan.isFree
-                  ? row.access_level !== 1 || row.price_cents !== 0 || !row.is_free || !row.is_active || row.member_limit !== 1
-                  : row.access_level !== plan.accessLevel ||
-                    row.price_cents !== plan.priceCents ||
-                    row.duration_days !== 30 ||
-                    row.description !== plan.description ||
-                    row.is_free ||
-                    row.member_limit !== plan.memberLimit;
+                const needsUpdate =
+                  row.access_level !== plan.accessLevel ||
+                  row.price_cents !== plan.priceCents ||
+                  row.duration_days !== plan.durationDays ||
+                  row.description !== plan.description ||
+                  row.is_free !== plan.isFree ||
+                  (plan.isFree && !row.is_active) ||
+                  row.member_limit !== plan.memberLimit;
                 if (!needsUpdate) continue;
-                const planUpdate = plan.isFree
-                  ? { access_level: 1, price_cents: 0, is_free: true, is_active: true, member_limit: 1, updated_at: now }
-                  : {
-                      access_level: plan.accessLevel,
-                      price_cents: plan.priceCents,
-                      duration_days: 30,
-                      description: plan.description,
-                      is_free: false,
-                      member_limit: plan.memberLimit,
-                      updated_at: now,
-                    };
+                const planUpdate = {
+                  access_level: plan.accessLevel,
+                  price_cents: plan.priceCents,
+                  duration_days: plan.durationDays,
+                  description: plan.description,
+                  is_free: plan.isFree,
+                  is_active: plan.isFree ? true : row.is_active,
+                  member_limit: plan.memberLimit,
+                  updated_at: now,
+                };
                 const { error: updateError } = await supabaseAdmin
                   .from("subscription_plans")
                   .update(planUpdate)

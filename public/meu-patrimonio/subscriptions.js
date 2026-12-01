@@ -1,4 +1,5 @@
 /* Plan catalog, PF self-service screen, and administrator plan editor. */
+const FREE_TRIAL_DAYS = 30;
 let subscriptionCatalogCache = null;
 let adminPlanCache = [];
 let publicPlanCatalogCache = null;
@@ -342,7 +343,7 @@ function subscriptionPageMarkup(snapshot) {
     (annualBilling ? Number(plan.duration_days) >= 360 : Number(plan.duration_days) < 360)
   );
   const plans = [...freePlans, ...paidPlans];
-  const freeTrialExpired = status === "expired" && Boolean(currentPlan?.is_free || Number(currentPlan?.duration_days) === 7);
+  const freeTrialExpired = status === "expired" && Boolean(currentPlan?.is_free);
   const statusCopy = status === "trialing" && subscription.expiresAt
     ? `Seu teste gratuito termina em ${esc(subscriptionDate(subscription.expiresAt))}.`
     : status === "expired"
@@ -396,7 +397,7 @@ function subscriptionPageMarkup(snapshot) {
       <div class="subscription-plan-heading"><div><span class="plan-level-pill">Nível ${plan.access_level}</span><h3>${esc(displayName)}</h3></div>${isCurrent ? '<span class="plan-current-badge">Atual</span>' : ""}</div>
       <p class="subscription-plan-description">${esc(plan.description || "Acesso financeiro pessoal com recursos definidos por nível.")}</p>
       ${priceMarkup}
-      <p class="subscription-term">${plan.is_free ? `${plan.duration_days} dias de teste gratuito` : isAnnualPlan ? "Acesso por 1 ano (365 dias)" : "Acesso por 30 dias"}</p>
+      <p class="subscription-term">${plan.is_free ? `${FREE_TRIAL_DAYS} dias de teste gratuito` : isAnnualPlan ? "Acesso por 1 ano (365 dias)" : "Acesso por 30 dias"}</p>
       <div class="subscription-plan-includes"><span class="subscription-plan-includes-icon" aria-hidden="true">✓</span><span><strong>${esc(resourceSummary)}</strong><small>Confira a comparação completa abaixo</small></span></div>
       ${businessSeats}
       ${subscriptionPlanHighlightsMarkup(plan, plans)}
@@ -503,7 +504,7 @@ function renderAdminPlanList(plans) {
   }
   root.innerHTML = adminPlanCache.map((plan) => `<article class="admin-plan-row">
     <div class="admin-plan-row-head"><div><span class="plan-level-pill">Nível ${plan.access_level}</span>${plan.is_free ? '<span class="plan-free-pill">Teste inicial</span>' : ""}<h3>${esc(plan.name)}</h3></div><span class="admin-plan-state ${plan.is_active ? "enabled" : "disabled"}">${plan.is_active ? "Ativo" : "Oculto"}</span></div>
-    <p>${esc(plan.description || "Sem descrição")}</p><div class="admin-plan-facts"><strong>${plan.is_free ? "Gratuito" : esc(subscriptionMoney(plan.price_cents))}</strong><span>${plan.duration_days} dias</span><span>${plan.features?.length || 0} funções liberadas</span>${Number(plan.access_level) === 5 ? `<span>Até ${Number(plan.member_limit) || 1} usuários por empresa</span>` : ""}</div>
+    <p>${esc(plan.description || "Sem descrição")}</p><div class="admin-plan-facts"><strong>${plan.is_free ? "Gratuito" : esc(subscriptionMoney(plan.price_cents))}</strong><span>${plan.is_free ? FREE_TRIAL_DAYS : plan.duration_days} dias</span><span>${plan.features?.length || 0} funções liberadas</span>${Number(plan.access_level) === 5 ? `<span>Até ${Number(plan.member_limit) || 1} usuários por empresa</span>` : ""}</div>
     <details class="plan-features"><summary>Ver funções do nível ${plan.access_level}</summary>${planFeatureMarkup(plan.features)}</details>
     <div class="admin-plan-actions"><button type="button" class="btn secondary" data-plan-edit="${esc(plan.id)}">Editar</button><button type="button" class="btn secondary" data-plan-duplicate="${esc(plan.id)}" title="${plan.is_free ? "Cria uma cópia paga, oculta e com preço inicial de R$ 0,01." : "Cria uma cópia independente, oculta e salva automaticamente."}">Duplicar</button>${plan.is_free ? "" : `<button type="button" class="btn secondary" data-plan-archive="${esc(plan.id)}">${plan.is_active ? "Ocultar" : "Reexibir"}</button>`}</div>
   </article>`).join("");
@@ -856,7 +857,7 @@ function publicPlanCatalogMarkup(sourcePlans, billingPeriod = "monthly") {
       <div class="subscription-plan-heading"><div><span class="plan-level-pill">Nível ${Number(plan.access_level) || 1}</span><h3>${esc(displayName)}</h3></div></div>
       <p class="subscription-plan-description">${esc(plan.description || "Acesso financeiro com recursos definidos por nível.")}</p>
       ${priceMarkup}
-      <p class="subscription-term">${plan.is_free ? `${Number(plan.duration_days) || 7} dias de teste gratuito` : isAnnualPlan ? "Acesso por 1 ano (365 dias)" : "Acesso por 30 dias"}</p>
+      <p class="subscription-term">${plan.is_free ? `${FREE_TRIAL_DAYS} dias de teste gratuito` : isAnnualPlan ? "Acesso por 1 ano (365 dias)" : "Acesso por 30 dias"}</p>
       <div class="subscription-plan-includes"><span class="subscription-plan-includes-icon" aria-hidden="true">✓</span><span><strong>${esc(resourceSummary)}</strong><small>Confira a comparação completa abaixo</small></span></div>
       ${businessSeats}
       ${subscriptionPlanHighlightsMarkup(plan, plans)}
@@ -875,7 +876,7 @@ function publicPlanCatalogMarkup(sourcePlans, billingPeriod = "monthly") {
     ${annualNotice}
     ${noAnnualPlans}
     <div class="subscription-plan-grid">${cards}</div>
-    <p class="public-plan-payment-note">O plano Free oferece 7 dias de teste. Para solicitar um plano pago, entre na sua conta; a ativação depende de confirmação administrativa.</p>
+    <p class="public-plan-payment-note">O plano Free oferece 30 dias de teste. Para solicitar um plano pago, entre na sua conta; a ativação depende de confirmação administrativa.</p>
     ${subscriptionComparisonMarkup(plans)}
   </section>`;
 }

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { publicSession, refreshCookie, rejectCrossSiteRequest } from "@/lib/session-cookie.server";
+import { FREE_TRIAL_DAYS } from "@/lib/subscription-plans";
 
 const json = (body: unknown, status = 200, extraHeaders?: HeadersInit) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "Cache-Control": "no-store", ...Object.fromEntries(new Headers(extraHeaders)) } });
@@ -162,7 +163,7 @@ export const Route = createFileRoute("/api/public/register")({
           if (freePlanError || !freePlan) throw new Error("Plano Free indisponível.");
           const metadata = (fresh.user.app_metadata || {}) as Record<string, unknown>;
           const startedAt = new Date();
-          const expiresAt = new Date(startedAt.getTime() + freePlan.duration_days * 24 * 60 * 60 * 1000).toISOString();
+          const expiresAt = new Date(startedAt.getTime() + FREE_TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
           const [{ error: levelError }, { error: stateError }, { error: subscriptionError }] = await Promise.all([
             supabaseAdmin.auth.admin.updateUserById(user.id, {
               app_metadata: { ...metadata, access_level: freePlan.access_level, expires_at: expiresAt },
