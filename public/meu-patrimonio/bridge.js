@@ -12,6 +12,9 @@ let cloudSession = null,
 let pendingSyncBusy = false;
 let stateUpdatedAt = null;
 let stateConflict = false;
+let financialSyncTimer = null;
+let unsavedFormEdits = false;
+let financialSyncBusy = false;
 const LOGIN_LIMIT_KEY = "cdm-login-limit-v1";
 function safeHiddenMonths(values) {
   return [...new Set((Array.isArray(values) ? values : []).filter((value) => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)))];
@@ -270,6 +273,7 @@ function save() {
     return;
   }
   if (typeof normalizeItemOrder === "function") normalizeItemOrder();
+  unsavedFormEdits = false;
   financeProfileStates[activeFinanceProfile] = db;
   let row = accountRow,
     queueKey = "cdm-pending-state-" + row,
@@ -330,6 +334,66 @@ async function syncBackend() {
   await readCloudState();
   render();
 }
+function hasActiveFinancialEdit() {
+  const active = document.activeElement;
+  return Boolean(
+    unsavedFormEdits ||
+    document.querySelector("dialog[open]") ||
+    active?.matches?.("input, textarea, select, [contenteditable='true']"),
+  );
+}
+async function refreshFinancialStateFromOtherDevices() {
+  if (!authUser || !backendSyncEnabled || !navigator.onLine || document.hidden || stateConflict || financialSyncBusy) return;
+  financialSyncBusy = true;
+  try {
+    const response = await fetch("/api/public/financial-state?metadata=1", {
+      headers: { Authorization: "Bearer " + (await cloudToken()), ...stateScopeHeaders() },
+      cache: "no-store",
+    });
+    if (!response.ok) return;
+    const { updated_at: remoteUpdatedAt } = await response.json();
+    if (!remoteUpdatedAt || remoteUpdatedAt === stateUpdatedAt) return;
+    const queueKey = "cdm-pending-state-" + accountRow;
+    if (localStorage.getItem(queueKey)) return;
+    if (hasActiveFinancialEdit()) {
+      const status = document.querySelector("#saveStatus");
+      if (status) status.textContent = "Há dados mais recentes em outro dispositivo · conclua sua edição para atualizar";
+      return;
+    }
+    const previousUpdatedAt = stateUpdatedAt;
+    await readCloudState();
+    if (stateUpdatedAt !== previousUpdatedAt) {
+      render();
+      const status = document.querySelector("#saveStatus");
+      if (status) status.textContent = "Dados sincronizados de outro dispositivo";
+    }
+  } catch {
+    // A falha de uma checagem em segundo plano não interrompe o uso do aplicativo.
+  } finally {
+    financialSyncBusy = false;
+  }
+}
+function trackFinancialFormEdit(event) {
+  const target = event.target;
+  if (!target?.closest?.("#content, #modal") || target.matches?.("[data-select-item], [data-select-all]")) return;
+  const queueKey = "cdm-pending-state-" + accountRow;
+  const queuedBefore = localStorage.getItem(queueKey);
+  setTimeout(() => {
+    if (localStorage.getItem(queueKey) !== queuedBefore) unsavedFormEdits = false;
+    else unsavedFormEdits = true;
+  }, 0);
+}
+document.addEventListener("input", trackFinancialFormEdit);
+document.addEventListener("change", trackFinancialFormEdit);
+document.addEventListener("submit", (event) => {
+  if (event.target?.closest?.("#content, #modal")) unsavedFormEdits = false;
+});
+document.addEventListener("close", (event) => {
+  if (event.target?.matches?.("dialog")) unsavedFormEdits = false;
+}, true);
+document.querySelector("#nav")?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-page]")) unsavedFormEdits = false;
+});
 async function verifyAccount() {
   let previous = authUser,
     response = await cloudFetch("/auth/v1/user"),
@@ -498,7 +562,12 @@ window.addEventListener("online", () => {
   if (authUser && backendSyncEnabled) {
     flushPendingState();
     refreshAccess();
+    refreshFinancialStateFromOtherDevices();
   }
+});
+window.addEventListener("focus", refreshFinancialStateFromOtherDevices);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshFinancialStateFromOtherDevices();
 });
 
 function restoreBillingNavigation() {
@@ -524,6 +593,9 @@ async function startAuthenticatedApp() {
   await refreshAccess();
   clearInterval(authTimer);
   authTimer = setInterval(refreshAccess, 60000);
+  clearInterval(financialSyncTimer);
+  financialSyncTimer = setInterval(refreshFinancialStateFromOtherDevices, 60000);
+  refreshFinancialStateFromOtherDevices();
   document.querySelector("#passwordButton").onclick = openChangePassword;
   document.querySelector("#themeToggle").onclick = toggleTheme;
   setupProfileMenu();
