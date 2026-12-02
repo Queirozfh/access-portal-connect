@@ -636,7 +636,9 @@ async function adminCall(body) {
 }
 async function accessRequest(url, method = "GET", body = {}) {
   if (method === "GET") {
-    let result = await adminCall({ action: "list" });
+    const params = new URL(url, window.location.origin).searchParams;
+    let result = await adminCall({ action: "list", page: Number(params.get("page")) || 1, per_page: 50 });
+    window.adminUsersHasMore = Boolean(result.pagination?.hasMore);
     return {
       accesses: result.users
         .filter((u) => !u.admin)
@@ -647,6 +649,9 @@ async function accessRequest(url, method = "GET", body = {}) {
           createdAt: u.created_at,
           lastAccessAt: u.last_sign_in_at,
           accessLevel: u.access_level || 1,
+          accessOrigin: u.access_origin || "origem não informada",
+          planName: u.plan_name || "",
+          subscriptionStatus: u.subscription_status || "",
           aiEnabled: u.ai_enabled,
           aiUsed: u.ai_used,
           aiLimit: u.ai_limit ?? 4,
@@ -657,6 +662,7 @@ async function accessRequest(url, method = "GET", body = {}) {
           expiresAt: u.expires_at,
           suspended: u.suspended,
         })),
+      pagination: result.pagination || { page: Number(params.get("page")) || 1, perPage: 50, hasMore: false },
     };
   }
   let match = url.match(/\/api\/accesses\/([^/]+)(?:\/(.*))?$/),

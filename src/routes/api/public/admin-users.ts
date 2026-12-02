@@ -59,6 +59,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
           access_level?: number;
           policies?: Array<{ level: number; features: string[] }>;
           limit?: number;
+          page?: number;
+          per_page?: number;
         };
         try {
           body = await request.json();
@@ -229,23 +231,31 @@ export const Route = createFileRoute("/api/public/admin-users")({
             return json({ ok: true, canceledAt: now });
           }
           case "list": {
-            const { data, error } = await a.listUsers({ perPage: 1000 });
+            const page = Number.isSafeInteger(body.page) ? Math.max(1, Math.min(100000, Number(body.page))) : 1;
+            const perPage = Number.isSafeInteger(body.per_page) ? Math.max(10, Math.min(100, Number(body.per_page))) : 50;
+            const { data, error } = await a.listUsers({ perPage: perPage + 1, page });
             if (error) return json({ error: error.message }, 500);
-            const [permissions, usage] = await Promise.all([
+            const pageUsers = data.users.slice(0, perPage);
+            const hasMoreUsers = data.users.length > perPage;
+            const [permissions, usage, accountSubscriptions, availablePlans] = await Promise.all([
               supabaseAdmin.from("ai_account_access").select("user_id, enabled"),
               supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
+              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
+              supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
             ]);
-            if (permissions.error || usage.error)
-              return json({ error: "Não foi possível consultar o consumo de IA." }, 503);
+            if (permissions.error || usage.error || accountSubscriptions.error || availablePlans.error)
+              return json({ error: "Não foi possível consultar acessos, assinaturas e consumo de IA." }, 503);
             const aiPermissions = new Map((permissions.data || []).map((row) => [row.user_id, row.enabled]));
             const aiUsage = new Map((usage.data || []).map((row) => [row.user_id, row.used]));
-            const { data: rows } = await supabaseAdmin.from("app_state").select("id, json, updated_at");
-            const [{ data: subscriptions }, { data: plans }] = await Promise.all([
-              supabaseAdmin
-                .from("user_subscriptions")
-                .select("user_id, plan_id, status, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
-              supabaseAdmin.from("subscription_plans").select("id, access_level, name, duration_days, price_cents, is_free"),
-            ]);
+            const subscriptionByUser = new Map((accountSubscriptions.data || []).map((row) => [row.user_id, row]));
+            const accessPlanById = new Map((availablePlans.data || []).map((plan) => [plan.id, plan]));
+            const stateIds = pageUsers.map((user) => user.id);
+            if (pageUsers.some((user) => user.id === adminId)) stateIds.push("main");
+            if (!stateIds.length) stateIds.push(adminId);
+            const { data: rows, error: stateError } = await supabaseAdmin.from("app_state").select("id, json, updated_at").in("id", stateIds);
+            if (stateError) return json({ error: "Não foi possível carregar os dados resumidos dos acessos." }, 503);
+            const subscriptions = accountSubscriptions.data;
+            const plans = availablePlans.data;
             const planLevels = new Map((plans || []).map((plan) => [plan.id, plan.access_level]));
             const subscribedLevels = new Map<string, number>();
             for (const subscription of subscriptions || []) {
@@ -296,9 +306,17 @@ export const Route = createFileRoute("/api/public/admin-users")({
               }
             }
             const key = (id: string) => (id === adminId ? (stats[id] ? id : "main") : id);
-            const users = data.users.map((u) => {
+            const users = pageUsers.map((u) => {
                 const metadata = u.app_metadata as
                   { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
+                const subscription = subscriptionByUser.get(u.id);
+                const plan = subscription?.plan_id ? accessPlanById.get(subscription.plan_id) : null;
+                const subscriptionActive = Boolean(subscription && ["active", "trialing"].includes(subscription.status) && (!subscription.expires_at || Date.parse(subscription.expires_at) > Date.now()));
+                const effectiveLevel = u.id === adminId
+                  ? 5
+                  : subscriptionActive
+                    ? subscription?.access_level_override || plan?.access_level || Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at)
+                    : Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at);
                 return {
                   id: u.id,
                   name: names[u.id] || names[key(u.id)] || "",
@@ -312,10 +330,18 @@ export const Route = createFileRoute("/api/public/admin-users")({
                     new Date(String((u as { banned_until?: string }).banned_until)).getTime() > Date.now(),
                   ),
                   admin: u.id === adminId,
-                  access_level:
-                    u.id === adminId
-                      ? 5
-                      : subscribedLevels.get(u.id) || Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at),
+                  access_level: effectiveLevel,
+                  access_origin: u.id === adminId
+                    ? "Administrador"
+                    : subscriptionActive
+                      ? "Assinatura ativa"
+                      : subscription?.status
+                        ? `Assinatura ${subscription.status}`
+                        : Number(metadata?.access_level || 0) > defaultUserAccessLevel(u.created_at)
+                          ? "Concessão administrativa"
+                          : "Período de teste",
+                  plan_name: plan?.name || null,
+                  subscription_status: subscription?.status || null,
                   ai_enabled: aiPermissions.get(u.id) ?? true,
                   ai_used: aiUsage.get(u.id) ?? 0,
                   ai_limit:
@@ -329,7 +355,24 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   access_levels_ready: true,
                 };
               });
-            const userById = new Map(users.map((user) => [user.id, user]));
+            const requestUserById = new Map<string, { id: string; name: string; email: string }>(users.map((user) => [user.id, { id: user.id, name: user.name, email: user.email || "" }]));
+            const pendingPlanSubscriptions = (subscriptions || [])
+              .filter((subscription) => Boolean(subscription.pending_plan_id))
+              .sort((a, b) => String(b.pending_requested_at || "").localeCompare(String(a.pending_requested_at || "")))
+              .slice(0, 100);
+            const missingRequestUserIds = [...new Set(pendingPlanSubscriptions.map((subscription) => subscription.user_id))]
+              .filter((userId) => !requestUserById.has(userId));
+            const pendingUserResults: Array<Awaited<ReturnType<typeof a.getUserById>>> = [];
+            for (let index = 0; index < missingRequestUserIds.length; index += 10) {
+              pendingUserResults.push(...await Promise.all(missingRequestUserIds.slice(index, index + 10).map((userId) => a.getUserById(userId))));
+            }
+            for (const result of pendingUserResults) {
+              const user = result.data.user;
+              if (!user) continue;
+              const email = user.email || "";
+              const name = typeof user.user_metadata?.["name"] === "string" ? user.user_metadata["name"] : email || "Usuário";
+              requestUserById.set(user.id, { id: user.id, name, email });
+            }
             const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
             const { data: adminUser, error: adminUserError } = await a.getUserById(adminId);
             if (adminUserError || !adminUser.user)
@@ -340,10 +383,9 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 ? adminMetadata["dismissed_plan_request_keys"].filter((key): key is string => typeof key === "string")
                 : [],
             );
-            const planRequests = (subscriptions || [])
-              .filter((subscription) => Boolean(subscription.pending_plan_id))
+            const planRequests = pendingPlanSubscriptions
               .map((subscription) => {
-                const user = userById.get(subscription.user_id);
+                const user = requestUserById.get(subscription.user_id);
                 const plan = planById.get(subscription.pending_plan_id!);
                 if (!user || !plan || plan.is_free) return null;
                 return {
@@ -363,7 +405,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               .filter((request): request is NonNullable<typeof request> => Boolean(request))
               .filter((request) => !dismissedPlanRequestKeys.has(request.notificationKey))
               .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
-            return json({ users, planRequests });
+            return json({ users, planRequests, pagination: { page, perPage, hasMore: hasMoreUsers } });
           }
           case "access-policies": {
             const { data, error } = await a.getUserById(ACCESS_ADMIN_USER_ID);
