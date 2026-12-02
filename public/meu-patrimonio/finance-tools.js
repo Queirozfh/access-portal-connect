@@ -104,17 +104,79 @@ document.addEventListener('input', event => {
 
 function financeToolsSettingsCard() {
   const settings = financeSettings(), cats = financeCategories(), people = db.people || [];
+  const compensationMode = settings.compensationMode === 'hourly' ? 'hourly' : 'monthly';
+  const monthlyIncome = Math.max(0, financeNumber(settings.netMonthlyIncome));
+  const monthlyHours = Math.min(400, Math.max(1, financeNumber(settings.workHoursPerMonth) || 160));
+  const calculatedHourly = compensationMode === 'monthly' && monthlyIncome > 0 ? monthlyIncome / monthlyHours : 0;
+  const hourlyValue = compensationMode === 'hourly' ? Math.max(0, financeNumber(settings.netHourlyValue)) : calculatedHourly;
   const essential = new Set(essentialCategories()), fixed = new Set(fixedCategories()), liquid = new Set(liquidClasses()), percentages = financePercentages();
   const checkboxList = (values, selected, key) => values.map(value=>`<label class="finance-choice"><input type="checkbox" data-finance-list="${key}" value="${financeEsc(value)}" ${selected.has(value)?'checked':''}><span>${financeEsc(value)}</span></label>`).join('') || '<small>Cadastre categorias para selecionar.</small>';
-  return `<div class="spacer"></div><section class="card finance-tool-card"><div class="section-head"><div><h2>Planejamento e critérios financeiros</h2><p>Valores e regras usados nos novos indicadores.</p></div><span class="stat-icon">⚙</span></div><div class="form-grid"><div class="field"><label for="compensationMode">Base da conversão em horas</label><select id="compensationMode"><option value="monthly" ${settings.compensationMode!=='hourly'?'selected':''}>Renda líquida mensal</option><option value="hourly" ${settings.compensationMode==='hourly'?'selected':''}>Valor líquido por hora</option></select></div><div class="field"><label for="netMonthlyIncome">Renda líquida mensal (R$)</label><input id="netMonthlyIncome" type="number" min="0" step="0.01" value="${financeNumber(settings.netMonthlyIncome)||''}"></div><div class="field"><label for="netHourlyValue">Valor líquido por hora (R$)</label><input id="netHourlyValue" type="number" min="0" step="0.01" value="${financeNumber(settings.netHourlyValue)||''}"></div><div class="field"><label for="workHoursPerMonth">Horas trabalhadas por mês</label><input id="workHoursPerMonth" type="number" min="1" max="400" value="${financeNumber(settings.workHoursPerMonth)||160}"><small>Usado quando a base for renda mensal. Dia de trabalho estimado em 8 horas.</small></div><div class="field"><label for="emergencyTargetMonths">Meta de reserva</label><select id="emergencyTargetMonths"><option value="6" ${Number(settings.emergencyTargetMonths||6)===6?'selected':''}>6 meses</option><option value="12" ${Number(settings.emergencyTargetMonths)===12?'selected':''}>12 meses</option></select></div></div><div class="finance-settings-columns"><div><h3>Categorias essenciais</h3><p>Usadas para a média de custo de vida.</p><div class="finance-choice-list">${checkboxList(cats,essential,'essential')}</div></div><div><h3>Gastos fixos no DRE</h3><p>As demais categorias entram como variáveis.</p><div class="finance-choice-list">${checkboxList(cats,fixed,'fixed')}</div></div><div><h3>Ativos líquidos para a reserva</h3><p>Selecione as classes que podem cobrir emergências.</p><div class="finance-choice-list">${[['emergency','Reserva de emergência'],['checking','Contas correntes'],['fixedIncome','Renda fixa'],['international','Dólar / internacional'],['other','Outros ativos']].map(([key,label])=>`<label class="finance-choice"><input type="checkbox" data-finance-list="liquid" value="${key}" ${liquid.has(key)?'checked':''}><span>${label}</span></label>`).join('')}</div></div></div><div class="spacer"></div><h3>Percentuais padrão para rateio</h3><p>Cadastre a divisão habitual da casa. Os percentuais devem totalizar 100% para usar o modelo percentual.</p><div class="form-grid split-percent-settings">${people.map(person=>`<div class="field"><label>${financeEsc(person)} (%)</label><input type="number" min="0" max="100" step="0.01" data-split-percent="${financeEsc(person)}" value="${percentages[person]??''}"></div>`).join('')||'<p>Adicione pessoas antes de configurar o rateio.</p>'}</div><button class="btn secondary" data-action="save-finance-tool-settings">Salvar critérios</button></section>`;
+  return `<div class="spacer"></div><section class="card finance-tool-card"><div class="section-head"><div><h2>Planejamento e critérios financeiros</h2><p>Valores e regras usados nos novos indicadores.</p></div><span class="stat-icon">⚙</span></div><div class="form-grid"><div class="field"><label for="compensationMode">Base da conversão em horas</label><select id="compensationMode"><option value="monthly" ${settings.compensationMode!=='hourly'?'selected':''}>Renda líquida mensal</option><option value="hourly" ${settings.compensationMode==='hourly'?'selected':''}>Valor líquido por hora</option></select></div><div class="field"><label for="netMonthlyIncome">Renda líquida mensal (R$)</label><input id="netMonthlyIncome" type="number" min="0" step="0.01" value="${monthlyIncome||''}"></div><div class="field"><label for="netHourlyValue">Valor líquido por hora (R$)</label><input id="netHourlyValue" type="number" min="0" step="0.01" value="${hourlyValue ? hourlyValue.toFixed(2) : ''}" ${compensationMode === 'monthly' ? 'readonly aria-readonly="true"' : ''}><small id="netHourlyHelp">${compensationMode === 'monthly' ? 'Calculado automaticamente e salvo ao sair do campo de renda ou horas.' : 'Informe o valor líquido por hora; ele será salvo ao sair do campo.'}</small></div><div class="field"><label for="workHoursPerMonth">Horas trabalhadas por mês</label><input id="workHoursPerMonth" type="number" min="1" max="400" value="${monthlyHours}"><small>Usado quando a base for renda mensal. Dia de trabalho estimado em 8 horas.</small></div><div class="field"><label for="emergencyTargetMonths">Meta de reserva</label><select id="emergencyTargetMonths"><option value="6" ${Number(settings.emergencyTargetMonths||6)===6?'selected':''}>6 meses</option><option value="12" ${Number(settings.emergencyTargetMonths)===12?'selected':''}>12 meses</option></select></div></div><div class="finance-settings-columns"><div><h3>Categorias essenciais</h3><p>Usadas para a média de custo de vida.</p><div class="finance-choice-list">${checkboxList(cats,essential,'essential')}</div></div><div><h3>Gastos fixos no DRE</h3><p>As demais categorias entram como variáveis.</p><div class="finance-choice-list">${checkboxList(cats,fixed,'fixed')}</div></div><div><h3>Ativos líquidos para a reserva</h3><p>Selecione as classes que podem cobrir emergências.</p><div class="finance-choice-list">${[['emergency','Reserva de emergência'],['checking','Contas correntes'],['fixedIncome','Renda fixa'],['international','Dólar / internacional'],['other','Outros ativos']].map(([key,label])=>`<label class="finance-choice"><input type="checkbox" data-finance-list="liquid" value="${key}" ${liquid.has(key)?'checked':''}><span>${label}</span></label>`).join('')}</div></div></div><div class="spacer"></div><h3>Percentuais padrão para rateio</h3><p>Cadastre a divisão habitual da casa. Os percentuais devem totalizar 100% para usar o modelo percentual.</p><div class="form-grid split-percent-settings">${people.map(person=>`<div class="field"><label>${financeEsc(person)} (%)</label><input type="number" min="0" max="100" step="0.01" data-split-percent="${financeEsc(person)}" value="${percentages[person]??''}"></div>`).join('')||'<p>Adicione pessoas antes de configurar o rateio.</p>'}</div><button class="btn secondary" data-action="save-finance-tool-settings">Salvar critérios</button></section>`;
 }
 const baseSettingsWithFinanceTools = settingsWithOwner;
 settingsWithOwner = function() { return baseSettingsWithFinanceTools() + financeToolsSettingsCard(); };
 
+function refreshHourlyCompensationPreview() {
+  const mode = document.querySelector('#compensationMode')?.value || 'monthly';
+  const incomeInput = document.querySelector('#netMonthlyIncome');
+  const hoursInput = document.querySelector('#workHoursPerMonth');
+  const hourlyInput = document.querySelector('#netHourlyValue');
+  const help = document.querySelector('#netHourlyHelp');
+  if (!hourlyInput) return;
+  const monthlyMode = mode !== 'hourly';
+  hourlyInput.readOnly = monthlyMode;
+  hourlyInput.setAttribute('aria-readonly', String(monthlyMode));
+  if (help) help.textContent = monthlyMode
+    ? 'Calculado automaticamente e salvo ao sair do campo de renda ou horas.'
+    : 'Informe o valor líquido por hora; ele será salvo ao sair do campo.';
+  if (monthlyMode) {
+    const income = Math.max(0, Number(incomeInput?.value) || 0);
+    const hours = Math.max(1, Number(hoursInput?.value) || 160);
+    hourlyInput.value = income > 0 ? (income / hours).toFixed(2) : '';
+  }
+}
+function saveCompensationSettings() {
+  const settings = financeSettings();
+  const mode = document.querySelector('#compensationMode')?.value || 'monthly';
+  const incomeInput = document.querySelector('#netMonthlyIncome');
+  const hoursInput = document.querySelector('#workHoursPerMonth');
+  const hourlyInput = document.querySelector('#netHourlyValue');
+  if (!incomeInput || !hoursInput || !hourlyInput) return false;
+  const income = incomeInput.value.trim() === '' ? 0 : Number(incomeInput.value);
+  const hours = hoursInput.value.trim() === '' ? 160 : Number(hoursInput.value);
+  if (!Number.isFinite(income) || income < 0) { toast('Informe uma renda mensal válida.'); incomeInput.focus(); return false; }
+  if (!Number.isFinite(hours) || hours < 1 || hours > 400) { toast('Informe entre 1 e 400 horas por mês.'); hoursInput.focus(); return false; }
+  const hourly = mode === 'hourly'
+    ? (hourlyInput.value.trim() === '' ? 0 : Number(hourlyInput.value))
+    : income / hours;
+  if (!Number.isFinite(hourly) || hourly < 0) { toast('Informe um valor líquido por hora válido.'); hourlyInput.focus(); return false; }
+  settings.compensationMode = mode;
+  settings.netMonthlyIncome = income;
+  settings.netHourlyValue = hourly;
+  settings.workHoursPerMonth = hours;
+  hoursInput.value = String(hours);
+  hourlyInput.value = hourly > 0 ? hourly.toFixed(2) : '';
+  refreshHourlyCompensationPreview();
+  save();
+  return true;
+}
+document.addEventListener('input', event => {
+  if (['netMonthlyIncome', 'workHoursPerMonth'].includes(event.target?.id)
+      && (document.querySelector('#compensationMode')?.value || 'monthly') !== 'hourly') {
+    refreshHourlyCompensationPreview();
+  }
+});
+document.addEventListener('change', event => {
+  if (!['compensationMode', 'netMonthlyIncome', 'netHourlyValue', 'workHoursPerMonth'].includes(event.target?.id)) return;
+  refreshHourlyCompensationPreview();
+  saveCompensationSettings();
+});
+
 function saveFinanceToolSettings() {
   const settings = financeSettings(), mode = document.querySelector('#compensationMode')?.value || 'monthly';
   const income = Math.max(0, Number(document.querySelector('#netMonthlyIncome')?.value) || 0);
-  const hourly = Math.max(0, Number(document.querySelector('#netHourlyValue')?.value) || 0);
+  const hourlyInput = document.querySelector('#netHourlyValue');
+  const hourly = mode === 'hourly' ? Math.max(0, Number(hourlyInput?.value) || 0) : income / (Number(document.querySelector('#workHoursPerMonth')?.value) || 160);
   const hours = Number(document.querySelector('#workHoursPerMonth')?.value) || 160;
   if (hours < 1 || hours > 400) { toast('Informe entre 1 e 400 horas por mês.'); return; }
   const percentages = {};
