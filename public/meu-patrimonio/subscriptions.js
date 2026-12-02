@@ -2,6 +2,7 @@
 const FREE_TRIAL_DAYS = 30;
 let subscriptionCatalogCache = null;
 let adminPlanCache = [];
+let adminSubscriptionClients = [];
 let publicPlanCatalogCache = null;
 let publicPlanBillingPeriod = "monthly";
 
@@ -522,8 +523,15 @@ function adminCustomersMarkup() {
     <div id="adminCustomerList"><p class="empty">Carregando clientes…</p></div>`;
 }
 
+function adminSubscriptionsMarkup() {
+  return `<div class="admin-plan-toolbar"><div><h2>Assinaturas e renovações</h2><p>Acompanhe a vigência dos planos, cobranças pendentes e o histórico de pagamentos por cliente.</p></div><button type="button" class="btn secondary" data-admin-subscriptions-reload>↻ Atualizar</button></div>
+    <div class="admin-subscription-summary" id="adminSubscriptionSummary"><span>Carregando situação das assinaturas…</span></div>
+    <div class="admin-subscription-filters"><label class="field"><span>Buscar cliente ou plano</span><input id="adminSubscriptionSearch" type="search" autocomplete="off" placeholder="Nome, e-mail ou plano"></label><label class="field"><span>Situação</span><select id="adminSubscriptionStatus"><option value="all">Todas</option><option value="active">Ativas</option><option value="pending">Renovação pendente</option><option value="expiring">Vencendo em 30 dias</option><option value="expired">Encerradas</option><option value="none">Sem assinatura</option></select></label></div>
+    <div id="adminSubscriptionsList"><p class="empty">Carregando assinaturas…</p></div>`;
+}
+
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes e assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button></div>`;
+  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="subscriptions">Assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button></div>`;
 }
 
 function mountAdminTabs() {
@@ -549,9 +557,14 @@ function mountAdminTabs() {
   customersPane.dataset.adminPane = "customers";
   customersPane.hidden = true;
   customersPane.innerHTML = `<section class="card admin-plans-card">${adminCustomersMarkup()}</section>`;
+  const subscriptionsPane = document.createElement("div");
+  subscriptionsPane.className = "admin-tab-pane";
+  subscriptionsPane.dataset.adminPane = "subscriptions";
+  subscriptionsPane.hidden = true;
+  subscriptionsPane.innerHTML = `<section class="card admin-plans-card">${adminSubscriptionsMarkup()}</section>`;
   content.replaceChildren();
   content.insertAdjacentHTML("beforeend", adminTabsMarkup());
-  content.append(accessPane, customersPane, plansPane, paymentsPane);
+  content.append(accessPane, subscriptionsPane, customersPane, plansPane, paymentsPane);
   const planForm = plansPane.querySelector("#adminPlanForm");
   if (planForm) planForm.onsubmit = saveAdminPlanForm;
 }
@@ -609,6 +622,85 @@ function renderAdminCustomers(clients) {
   }).join("")}</div>`;
 }
 
+function adminSubscriptionDaysLeft(expiresAt) {
+  if (!expiresAt) return null;
+  const timestamp = Date.parse(expiresAt);
+  return Number.isFinite(timestamp) ? Math.ceil((timestamp - Date.now()) / 86400000) : null;
+}
+
+function adminSafeCheckoutLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && ["checkout.infinitepay.io", "loja.infinitepay.io"].includes(url.hostname)
+      ? url.toString()
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function renderAdminSubscriptions(clients = adminSubscriptionClients) {
+  const summary = document.querySelector("#adminSubscriptionSummary");
+  const root = document.querySelector("#adminSubscriptionsList");
+  if (!summary || !root) return;
+  const facts = clients.map((client) => {
+    const history = client.payment_history || [];
+    const pendingPayment = history.find((entry) => entry.status === "pending");
+    const daysLeft = adminSubscriptionDaysLeft(client.expires_at);
+    const renewalPending = Boolean(client.pending_plan || pendingPayment || client.status === "pending");
+    return { client, history, pendingPayment, daysLeft, renewalPending };
+  });
+  const activeCount = facts.filter(({ client }) => client.active).length;
+  const pendingCount = facts.filter(({ renewalPending }) => renewalPending).length;
+  const expiringCount = facts.filter(({ client, daysLeft }) => client.active && daysLeft !== null && daysLeft >= 0 && daysLeft <= 30).length;
+  const endedCount = facts.filter(({ client, daysLeft }) => !client.active && Boolean(client.plan) && (client.status === "expired" || client.status === "canceled" || (daysLeft !== null && daysLeft < 0))).length;
+  summary.innerHTML = `<article><small>Ativas</small><strong>${activeCount}</strong></article><article class="is-warning"><small>Renovações pendentes</small><strong>${pendingCount}</strong></article><article><small>Vencem em até 30 dias</small><strong>${expiringCount}</strong></article><article><small>Encerradas</small><strong>${endedCount}</strong></article>`;
+
+  const search = (document.querySelector("#adminSubscriptionSearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
+  const selectedStatus = document.querySelector("#adminSubscriptionStatus")?.value || "all";
+  const filtered = facts.filter(({ client, pendingPayment, daysLeft, renewalPending }) => {
+    const haystack = [client.name, client.email, client.plan?.name, client.pending_plan?.name].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR");
+    if (search && !haystack.includes(search)) return false;
+    if (selectedStatus === "active" && !client.active) return false;
+    if (selectedStatus === "pending" && !renewalPending) return false;
+    if (selectedStatus === "expiring" && !(client.active && daysLeft !== null && daysLeft >= 0 && daysLeft <= 30)) return false;
+    if (selectedStatus === "expired" && !(!client.active && Boolean(client.plan) && (client.status === "expired" || client.status === "canceled" || (daysLeft !== null && daysLeft < 0)))) return false;
+    if (selectedStatus === "none" && (client.plan || pendingPayment || client.pending_plan)) return false;
+    return true;
+  });
+  if (!filtered.length) {
+    root.innerHTML = '<div class="empty">Nenhuma assinatura corresponde aos filtros.</div>';
+    return;
+  }
+  const statusLabels = { active: "Ativa", trialing: "Em teste", pending: "Pendente", expired: "Encerrada", canceled: "Cancelada", none: "Sem assinatura", banned: "Acesso suspenso" };
+  const orderLabels = { paid: "Quitada", pending: "Pendente", canceled: "Cancelada", refunded: "Estornada", payment_failed: "Falha no pagamento", checkout_failed: "Falha no checkout" };
+  root.innerHTML = `<div class="admin-subscription-list">${filtered.map(({ client, history, pendingPayment, daysLeft, renewalPending }) => {
+    const latestCharge = history[0] || null;
+    const link = pendingPayment ? adminSafeCheckoutLink(pendingPayment.checkout_url) : "";
+    const effectiveStatus = client.banned ? "banned" : renewalPending ? "pending" : client.active ? client.status : client.plan ? (client.status === "canceled" ? "canceled" : "expired") : "none";
+    const planMarkup = client.plan
+      ? `${esc(client.plan.name)} · nível ${Number(client.plan.access_level)} · ${esc(subscriptionMoney(client.plan.price_cents))}`
+      : "Nenhum plano vigente";
+    const nextRenewal = client.pending_plan
+      ? `Solicitada: ${esc(client.pending_plan.name)} · ${esc(subscriptionDate(client.pending_requested_at))}`
+      : pendingPayment
+        ? `Cobrança pendente desde ${esc(subscriptionDate(pendingPayment.created_at))}`
+        : client.active && client.expires_at
+          ? daysLeft === null ? "Vencimento não informado" : daysLeft < 0 ? `Vencida em ${esc(subscriptionDate(client.expires_at))}` : daysLeft === 0 ? "Vence hoje" : `Vence em ${daysLeft} dia(s) · ${esc(subscriptionDate(client.expires_at))}`
+          : client.active ? "Sem vencimento definido" : "Nenhuma renovação agendada";
+    const billingMarkup = latestCharge
+      ? `${esc(orderLabels[latestCharge.status] || latestCharge.status)} · ${esc(subscriptionMoney(latestCharge.amount_cents))} · ${esc(subscriptionDate(latestCharge.paid_at || latestCharge.created_at))}`
+      : "Sem cobranças registradas";
+    const historyMarkup = history.length
+      ? `<ol class="admin-customer-history">${history.map((entry) => {
+          const receiptLink = entry.status === "pending" ? adminSafeCheckoutLink(entry.checkout_url) : "";
+          return `<li><span><strong>${esc(entry.plan_name)}</strong><small>${esc(subscriptionMoney(entry.amount_cents))} · pedido ${esc(subscriptionDate(entry.created_at))}</small>${receiptLink ? `<a href="${esc(receiptLink)}" target="_blank" rel="noopener noreferrer">Abrir checkout</a>` : ""}</span><span><b class="admin-customer-order-status ${entry.status === "paid" ? "is-paid" : ""}">${esc(orderLabels[entry.status] || entry.status)}</b><small>${entry.paid_at ? `Quitada em ${esc(subscriptionDate(entry.paid_at))}` : "Sem data de quitação"}</small></span></li>`;
+        }).join("")}</ol>`
+      : '<p class="admin-customer-history-empty">Sem cobranças registradas.</p>';
+    return `<article class="admin-subscription-row"><header class="admin-subscription-head"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${effectiveStatus === "active" || effectiveStatus === "trialing" ? "enabled" : effectiveStatus === "banned" || effectiveStatus === "expired" || effectiveStatus === "canceled" ? "disabled" : "pending"}">${esc(client.banned ? statusLabels.banned : statusLabels[effectiveStatus] || "Sem assinatura")}</span></header><div class="admin-subscription-facts"><div><small>Plano</small><strong>${planMarkup}</strong></div><div><small>Renovação / validade</small><strong>${nextRenewal}</strong></div><div><small>Última cobrança</small><strong>${billingMarkup}</strong></div><div><small>Histórico</small><strong>${Number(client.paid_subscription_count) || 0} quitada(s) · ${Number(client.total_payment_orders) || 0} pedido(s)</strong></div></div>${link ? `<a class="btn secondary admin-subscription-checkout" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir checkout pendente</a>` : ""}<details><summary>Histórico de cobranças (${Number(client.total_payment_orders) || 0})</summary>${historyMarkup}</details></article>`;
+  }).join("")}</div>`;
+}
+
 async function loadAdminCustomers() {
   const root = document.querySelector("#adminCustomerList");
   if (!root) return;
@@ -618,6 +710,19 @@ async function loadAdminCustomers() {
     renderAdminCustomers(result.clients || []);
   } catch (error) {
     root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar clientes.")}</div>`;
+  }
+}
+
+async function loadAdminSubscriptions() {
+  const root = document.querySelector("#adminSubscriptionsList");
+  if (!root) return;
+  root.innerHTML = '<p class="empty">Carregando assinaturas…</p>';
+  try {
+    const result = await adminCall({ action: "customer-management-list" });
+    adminSubscriptionClients = result.clients || [];
+    renderAdminSubscriptions();
+  } catch (error) {
+    root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar as assinaturas.")}</div>`;
   }
 }
 
@@ -748,6 +853,7 @@ function activateAdminTab(name) {
     pane.hidden = pane.dataset.adminPane !== name;
   });
   if (name === "plans" && !adminPlanCache.length) loadAdminPlans();
+  if (name === "subscriptions") loadAdminSubscriptions();
   if (name === "customers") loadAdminCustomers();
   if (name === "payments") loadAdminStorePayments();
 }
@@ -805,6 +911,10 @@ document.addEventListener("click", async (event) => {
   }
   if (event.target.closest("[data-admin-customers-reload]")) {
     await loadAdminCustomers();
+    return;
+  }
+  if (event.target.closest("[data-admin-subscriptions-reload]")) {
+    await loadAdminSubscriptions();
     return;
   }
   const verifyPayment = event.target.closest("[data-payment-verify]");
@@ -988,6 +1098,10 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("input", (event) => {
+  if (event.target?.id === "adminSubscriptionSearch") {
+    renderAdminSubscriptions();
+    return;
+  }
   const daysInput = event.target?.closest?.("[data-annual-days]");
   if (!daysInput) return;
   subscriptionAnnualMigrationState.days = Number(daysInput.value);
@@ -995,6 +1109,10 @@ document.addEventListener("input", (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target?.id === "adminSubscriptionStatus") {
+    renderAdminSubscriptions();
+    return;
+  }
   const annualTarget = event.target?.closest?.("[data-annual-target]");
   if (annualTarget) {
     const current = subscriptionCatalogCache?.subscription?.currentPlan;

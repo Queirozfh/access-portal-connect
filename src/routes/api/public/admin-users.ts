@@ -102,7 +102,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               a.listUsers({ perPage: 1000 }),
               supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, pending_plan_id, pending_requested_at"),
               supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
-              supabaseAdmin.from("payment_orders").select("user_id, plan_name, amount_cents, duration_days, status, paid_at, created_at, order_nsu, transaction_nsu")
+              supabaseAdmin.from("payment_orders").select("user_id, plan_name, amount_cents, duration_days, status, paid_at, created_at, order_nsu, transaction_nsu, checkout_url")
                 .order("created_at", { ascending: false }).limit(10000),
             ]);
             if (userError || subscriptionError || planError || orderError)
@@ -126,6 +126,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 paid_at: order.paid_at,
                 created_at: order.created_at,
                 transaction_nsu: order.transaction_nsu,
+                checkout_url: order.checkout_url,
               }));
               const paidCount = history.filter((entry) => entry.status === "paid").length;
               const expiry = sub?.expires_at || null;
@@ -139,6 +140,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 status: sub?.status || "sem_assinatura",
                 active: isActive,
                 plan: plan ? { id: plan.id, name: plan.name, access_level: plan.access_level, duration_days: plan.duration_days, price_cents: plan.price_cents } : null,
+                pending_plan: sub?.pending_plan_id ? planById.get(sub.pending_plan_id) || null : null,
+                pending_requested_at: sub?.pending_requested_at || null,
                 expires_at: expiry,
                 started_at: sub?.started_at || null,
                 paid_subscription_count: paidCount,
