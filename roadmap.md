@@ -22,3 +22,5 @@
 - [ ] Integrar checkout InfinitePay com Pix/cartão, retorno autenticado e webhook verificado.
 - [ ] Liberar ou renovar acesso de forma idempotente após pagamento confirmado.
 - [ ] Testar regras de pagamento, isolamento, interface e build antes da publicação.
+
+- [x] Verificar somente os dois alertas selecionados: consulta de papéis isolada confirmada em sessão real; pedido não pago permanece no nível básico; 11 testes passam.

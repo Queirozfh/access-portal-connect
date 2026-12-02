@@ -338,9 +338,7 @@ async function verifyAccount() {
     if (user.error_code === "user_banned" || /banned/i.test(user.msg || "")) throw Error("suspenso");
     throw Error("Sua sessão expirou.");
   }
-  let expiresAt = user.app_metadata?.expires_at,
-    provisionalExpiresAt = user.app_metadata?.provisional_access_expires_at,
-    provisionalActive = Boolean(provisionalExpiresAt && new Date(provisionalExpiresAt).getTime() > Date.now());
+  let expiresAt = user.app_metadata?.expires_at;
   let roles = await cloudFetch("/rest/v1/rpc/has_role", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -352,9 +350,8 @@ async function verifyAccount() {
     name: user.user_metadata?.name || "Eu",
     role: roles.ok && (await roles.json()) === true ? "admin" : "access",
     expiresAt,
-    expired: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now() && !provisionalActive),
-    readOnly: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now() && !provisionalActive),
-    provisionalAccessExpiresAt: provisionalActive ? provisionalExpiresAt : null,
+    expired: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now()),
+    readOnly: Boolean(expiresAt && new Date(expiresAt).getTime() <= Date.now()),
     accessLevel: previous?.accessLevel,
     features: previous?.features,
   };

@@ -23,3 +23,6 @@
 - Store card definitions and item card IDs in each account's current financial state; compute global commitments from unpaid dated items without adding bills a second time or projecting infinite subscriptions.
 
 - Keep per-person WhatsApp numbers in the account settings map keyed by person name and migrate those associations on renaming; direct wa.me links require a validated Brazilian DDI/DDD number, while financial state exports retain the contacts.
+
+- Pending payment requests never grant entitlement; ignore historical provisional metadata in server authorization and session expiry so checkout cannot elevate access before verified payment or explicit administrator approval.
+- Keep role checks SECURITY INVOKER with caller-scoped RLS and deny anonymous execution so clients cannot probe other accounts while privileged internal checks still work.

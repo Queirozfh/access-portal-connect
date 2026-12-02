@@ -15,11 +15,7 @@ export async function portalAuth(request: Request, options: { allowExpired?: boo
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return null;
   const expiry = data.user.app_metadata?.['expires_at'];
-  const temporaryExpiry = data.user.app_metadata?.['provisional_access_expires_at'];
-  const provisionalActive =
-    typeof temporaryExpiry === 'string' && new Date(temporaryExpiry).getTime() > Date.now();
-  const expired =
-    typeof expiry === 'string' && new Date(expiry).getTime() <= Date.now() && !provisionalActive;
+  const expired = typeof expiry === 'string' && new Date(expiry).getTime() <= Date.now();
   if (expired && !options.allowExpired) return null;
   return {
     client,
@@ -27,6 +23,5 @@ export async function portalAuth(request: Request, options: { allowExpired?: boo
     user: data.user,
     expired,
     readOnly: expired,
-    provisionalAccess: provisionalActive,
   };
 }
