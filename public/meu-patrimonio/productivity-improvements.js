@@ -39,8 +39,24 @@ function productivityActionableMarkup() {
   const uncategorized = (db.items || []).filter(item => item.kind === "expense" && inMonth(item) && !String(item.category || "").trim());
   const openShares = typeof monthStats === "function" ? Object.entries(monthStats(selected()).groups || {}).filter(([person, group]) => person !== ownerName() && Number(group.open) > 0) : [];
   const rows = [];
+  const invitations = businessWorkspaceCatalog?.invitations || [];
+  if (invitations.length) rows.push(`<div class="home-action-row"><span><strong>${invitations.length} convite(s) empresarial(is) aguardando resposta</strong><small>Confira a empresa e a função antes de aceitar.</small></span><button type="button" class="mini-btn" data-page="empresas">Ver convites</button></div>`);
+  if (selected() === isoMonth(new Date()) && typeof cardInvoicePaymentSummary === "function") {
+    const today = new Date(), dueSoon = (db.cards || []).flatMap(card => {
+      const dueDay = Number(card.dueDay), due = new Date(today.getFullYear(), today.getMonth(), dueDay);
+      const days = Math.ceil((new Date(due.getFullYear(), due.getMonth(), due.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+      if (!Number.isInteger(dueDay) || days < 0 || days > 7) return [];
+      try {
+        const summary = cardInvoicePaymentSummary(card, selected());
+        return summary.remainingCents > 0 ? [{ card, due, days, amount: summary.remainingCents / 100 }] : [];
+      } catch { return []; }
+    });
+    for (const invoice of dueSoon) rows.push(`<div class="home-action-row"><span><strong>Fatura de ${esc(invoice.card.name)} vence ${invoice.days === 0 ? "hoje" : `em ${invoice.days} dia(s)`}</strong><small>Saldo aberto estimado: ${money(invoice.amount)} · confira o valor no aplicativo do cartão.</small></span><button type="button" class="mini-btn" data-page="faturas">Ver faturas</button></div>`);
+  }
   if (uncategorized.length) rows.push(`<div class="home-action-row"><span><strong>${uncategorized.length} despesa(s) sem categoria</strong><small>Classifique para melhorar seus relatórios e orçamento.</small></span><button type="button" class="mini-btn" data-page="despesas">Revisar</button></div>`);
   if (openShares.length) rows.push(`<div class="home-action-row"><span><strong>${openShares.length} pessoa(s) com valor a receber</strong><small>Confira os acertos pendentes de ${esc(monthLabel(selected()))}.</small></span><button type="button" class="mini-btn" data-page="cobrancas">Ver cobranças</button></div>`);
+  const queueKey = typeof accountRow === "string" ? `cdm-pending-state-${accountRow}` : "";
+  if (queueKey && localStorage.getItem(queueKey)) rows.push(`<div class="home-action-row sync-action-row"><span><strong>Há alterações aguardando sincronização</strong><small>O envio à nuvem ainda não foi confirmado para este perfil.</small></span><button type="button" class="mini-btn" data-sync-now>Sincronizar</button></div>`);
   return rows.length ? rows.join("") : '<div class="empty home-action-empty">Nenhuma pendência acionável identificada neste mês.</div>';
 }
 const productivitySafeSpendBase = enhancementSafeSpendCard;
@@ -97,6 +113,17 @@ document.addEventListener("click", event => {
     db = window.productivityCsvUndo.previous;
     window.productivityCsvUndo = null;
     save(); render(); toast("Importação desfeita; estado anterior restaurado.");
+  }
+  const sync = event.target.closest("[data-sync-now]");
+  if (sync) {
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (typeof flushPendingState !== "function") { toast("Não foi possível localizar a fila de sincronização."); return; }
+    sync.disabled = true;
+    flushPendingState().then(() => {
+      const queueKey = `cdm-pending-state-${accountRow}`;
+      if (localStorage.getItem(queueKey)) toast("A sincronização ainda está pendente. Verifique a conexão e tente novamente.");
+      else { toast("Alterações sincronizadas."); render(); }
+    }).catch(() => toast("Não foi possível sincronizar. Tente novamente quando a conexão estiver estável.")).finally(() => { if (sync.isConnected) sync.disabled = false; });
   }
 }, true);
 document.addEventListener("change", event => {
