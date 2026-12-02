@@ -192,7 +192,7 @@ function businessWorkspacePage() {
     const manager = ['owner', 'admin'].includes(active.role);
     const memberRows = (active.members || []).map(member => businessWorkspaceMemberMarkup(active, member)).join('') || '<div class="empty">Nenhum membro foi encontrado.</div>';
     const inviteRows = (active.invitations || []).map(invite => `<div class="workspace-pending-invite"><span><strong>${esc(invite.invited_email)}</strong><small>Convite para ${esc(workspaceRoleLabels[invite.role] || invite.role)} · expira ${esc(new Date(invite.expires_at).toLocaleDateString('pt-BR'))}</small></span><span class="workspace-role-pill">Pendente</span></div>`).join('');
-    detail = `<section class="card workspace-detail"><div class="section-head"><div><span class="workspace-kicker">ESPAÇO ATIVO · ${esc(workspaceRoleLabels[active.role] || active.role)}</span><h2>${esc(active.name)}</h2><p>Este espaço mostra somente os dados PJ da empresa. Os dados PF do titular ficam fora do compartilhamento.</p></div><button type="button" class="btn secondary" id="leaveBusinessWorkspace">Abrir meu perfil pessoal</button></div>${manager ? `<form id="businessWorkspaceRenameForm" class="workspace-rename-form"><div class="field"><label for="businessWorkspaceRename">Nome do espaço</label><input id="businessWorkspaceRename" name="name" maxlength="120" value="${esc(active.name)}" required></div><button type="submit" class="btn secondary">Salvar nome</button></form><form id="businessWorkspaceInviteForm" class="workspace-invite-form"><div class="field"><label for="businessInviteEmail">Convidar por e-mail</label><input id="businessInviteEmail" name="email" type="email" maxlength="255" placeholder="nome@empresa.com" required></div><div class="field"><label for="businessInviteRole">Função</label><select id="businessInviteRole" name="role"><option value="finance">Financeiro</option><option value="collaborator">Colaborador</option><option value="accountant">Contador · somente leitura</option><option value="admin">Administrador</option></select></div><button type="submit" class="btn primary">Enviar convite</button><small>O convite fica vinculado ao e-mail informado e aparece quando a pessoa entrar no aplicativo. Ele concede acesso somente a este espaço PJ; a conta PF do titular nunca é compartilhada.</small></form>` : ''}<div class="workspace-members-heading"><div><h3>Equipe</h3><p>${active.memberCount} de ${active.memberLimit} acessos ocupados</p></div><span class="workspace-role-pill">${manager ? 'Gerência de equipe disponível' : 'Acesso conforme função'}</span></div><div class="workspace-members">${memberRows}</div>${inviteRows ? `<div class="workspace-pending-list"><h3>Convites pendentes</h3>${inviteRows}</div>` : ''}</section>`;
+    detail = `<section class="card workspace-detail"><div class="section-head"><div><span class="workspace-kicker">ESPAÇO ATIVO · ${esc(workspaceRoleLabels[active.role] || active.role)}</span><h2>${esc(active.name)}</h2><p>Este espaço mostra somente os dados PJ da empresa. Os dados PF do titular ficam fora do compartilhamento.</p></div><button type="button" class="btn secondary" id="leaveBusinessWorkspace">Abrir meu perfil pessoal</button></div>${manager ? `<form id="businessWorkspaceRenameForm" class="workspace-rename-form"><div class="field"><label for="businessWorkspaceRename">Nome do espaço</label><input id="businessWorkspaceRename" name="name" maxlength="120" value="${esc(active.name)}" required></div><button type="submit" class="btn secondary">Salvar nome</button></form><form id="businessWorkspaceInviteForm" class="workspace-invite-form"><div class="field"><label for="businessInviteEmail">Convidar por e-mail</label><input id="businessInviteEmail" name="email" type="email" maxlength="255" placeholder="nome@empresa.com" required></div><div class="field"><label for="businessInviteRole">Função</label><select id="businessInviteRole" name="role"><option value="finance">Financeiro</option><option value="collaborator">Colaborador</option><option value="accountant">Contador · somente leitura</option><option value="admin">Administrador</option></select></div><button type="submit" class="btn primary">Enviar convite</button><small>O convite fica vinculado ao e-mail informado e aparece quando a pessoa entrar no aplicativo. Ele concede acesso somente a este espaço PJ; a conta PF do titular nunca é compartilhada.</small></form>` : ''}<div class="workspace-members-heading"><div><h3>Equipe</h3><p>${active.memberCount} de ${active.memberLimit} acessos ocupados</p></div><span class="workspace-role-pill">${manager ? 'Gerência de equipe disponível' : 'Acesso conforme função'}</span></div><div class="workspace-members">${memberRows}</div>${inviteRows ? `<div class="workspace-pending-list"><h3>Convites pendentes</h3>${inviteRows}</div>` : ''}</section><section class="card workspace-change-history"><div class="section-head"><div><h2>Histórico de alterações</h2><p>Registro das mudanças feitas por você e pela equipe neste espaço.</p></div><button type="button" class="btn secondary" id="refreshWorkspaceHistory">Atualizar</button></div><div id="workspaceChangeLog" aria-live="polite"><p>Carregando histórico…</p></div></section>`;
   }
   const warning = !catalog.workspaces.length && !catalog.invitations.length && !catalog.canCreate && !businessWorkspaceLoadError
     ? `<div class="workspace-empty-state"><span>▤</span><strong>Recurso disponível no nível 5</strong><p>É necessário ter acesso ativo ao nível 5 para criar um espaço empresarial compartilhado. Convites recebidos por e-mail também aparecerão aqui.</p></div>`
@@ -206,6 +206,30 @@ function businessWorkspacePage() {
 async function refreshBusinessWorkspaceView() {
   await loadBusinessWorkspaceCatalog();
   if (page === 'empresas') render();
+}
+
+async function loadBusinessWorkspaceChangeLog() {
+  const target = document.querySelector('#workspaceChangeLog');
+  const workspaceId = activeBusinessWorkspaceId;
+  if (!target || !workspaceId) return;
+  try {
+    const response = await fetch(`/api/public/business-workspaces?changes_for=${encodeURIComponent(workspaceId)}`, {
+      headers: { Authorization: 'Bearer ' + await cloudToken() }, cache: 'no-store',
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(result.error || 'Histórico indisponível.');
+    if (!target.isConnected || workspaceId !== activeBusinessWorkspaceId) return;
+    const rows = result.changes || [];
+    target.innerHTML = rows.length ? rows.map(entry => {
+      const summary = Array.isArray(entry.change_summary) ? entry.change_summary : [];
+      const descriptions = summary.slice(0, 4).map(change => `${esc(change.collection || 'Registro')} ${esc(change.action || 'alterado')}: ${esc(change.record || '')}`).join(' · ');
+      const extra = summary.length > 4 ? ` · +${summary.length - 4} alterações` : '';
+      const date = new Date(entry.changed_at);
+      return `<article class="workspace-change-entry"><div><strong>${esc(entry.actor_email || 'Usuário da equipe')}</strong><p>${descriptions || 'Dados salvos'}${extra}</p></div><time datetime="${esc(entry.changed_at)}">${esc(date.toLocaleString('pt-BR'))}</time></article>`;
+    }).join('') : '<p>Nenhuma alteração registrada ainda.</p>';
+  } catch (error) {
+    if (target.isConnected) target.innerHTML = `<p>${esc(error.message || 'Não foi possível carregar o histórico.')}</p>`;
+  }
 }
 
 const personalSetPage = setPage;
@@ -240,6 +264,8 @@ refreshAccess = async function() {
 };
 
 function bindBusinessWorkspaceEvents() {
+  loadBusinessWorkspaceChangeLog();
+  document.querySelector('#refreshWorkspaceHistory')?.addEventListener('click', loadBusinessWorkspaceChangeLog);
   document.querySelectorAll('[data-workspace-select]').forEach(button => button.onclick = () => selectBusinessWorkspace(button.dataset.workspaceSelect));
   document.querySelector('#leaveBusinessWorkspace')?.addEventListener('click', () => leaveBusinessWorkspace('PF'));
   document.querySelector('#businessWorkspaceCreateForm')?.addEventListener('submit', async event => {

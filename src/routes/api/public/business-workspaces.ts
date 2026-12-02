@@ -34,6 +34,17 @@ export const Route = createFileRoute('/api/public/business-workspaces')({
       if (!auth) return json({ error: 'Entre novamente para consultar os espaços.' }, 403);
       try {
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        const changesFor = new URL(request.url).searchParams.get('changes_for');
+        if (changesFor) {
+          if (!UUID.test(changesFor)) return json({ error: 'Espaço empresarial inválido.' }, 400);
+          const context = await businessWorkspaceContext(changesFor, auth.userId);
+          if (!context) return json({ error: 'Você não tem acesso a este espaço empresarial.' }, 403);
+          const { data, error } = await (supabaseAdmin.from as any)('business_workspace_change_log')
+            .select('id, actor_email, change_summary, changed_at')
+            .eq('workspace_id', changesFor).order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(100);
+          if (error) throw error;
+          return json({ changes: data || [] });
+        }
         const [{ data: memberships, error: memberError }, { data: incomingInvites, error: inviteError }] = await Promise.all([
           supabaseAdmin.from('business_workspace_members').select('workspace_id, role, created_at').eq('user_id', auth.userId),
           supabaseAdmin.from('business_workspace_invitations').select('id, workspace_id, invited_email, role, created_at, expires_at').eq('invited_email', String(auth.user.email || '').toLowerCase()).eq('status', 'pending').gt('expires_at', new Date().toISOString()),
