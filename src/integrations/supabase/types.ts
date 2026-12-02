@@ -420,6 +420,7 @@ export type Database = {
           payment_order_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           granted_at?: string
           id?: string
@@ -432,7 +433,15 @@ export type Database = {
           payment_order_id?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "provisional_access_grants_payment_order_id_fkey"
+            columns: ["payment_order_id"]
+            isOneToOne: true
+            referencedRelation: "payment_orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       subscription_plans: {
         Row: {
@@ -592,10 +601,6 @@ export type Database = {
           user_id: string
         }[]
       }
-      try_grant_provisional_access: {
-        Args: { p_payment_order_id: string; p_user_id: string }
-        Returns: { granted: boolean; granted_at: string | null; next_eligible_at: string | null }[]
-      }
       consume_auth_attempt: {
         Args: { p_ip_hash: string; p_kind: string }
         Returns: boolean
@@ -652,6 +657,14 @@ export type Database = {
       restore_financial_state: {
         Args: { p_history_id: number }
         Returns: boolean
+      }
+      try_grant_provisional_access: {
+        Args: { p_payment_order_id: string; p_user_id: string }
+        Returns: {
+          granted: boolean
+          granted_at: string
+          next_eligible_at: string
+        }[]
       }
     }
     Enums: {
