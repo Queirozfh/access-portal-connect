@@ -61,6 +61,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
           limit?: number;
           page?: number;
           per_page?: number;
+          reason?: string;
+          recovery_id?: string;
         };
         try {
           body = await request.json();
@@ -69,6 +71,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
         }
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const a = supabaseAdmin.auth.admin;
+        const adminData = supabaseAdmin as any;
         const email = String(body.email || "")
           .trim()
           .toLowerCase();
@@ -98,7 +101,86 @@ export const Route = createFileRoute("/api/public/admin-users")({
         };
         const writeState = (uid: string, j: string) =>
           supabaseAdmin.from("app_state").upsert({ id: uid, json: j, updated_at: new Date().toISOString() });
+        const recordAdminEvent = async (
+          action: string,
+          targetUserId: string | null,
+          beforeData: unknown,
+          afterData: unknown,
+          targetEmail = "",
+        ) => {
+          const { data: actor } = await a.getUserById(adminId);
+          const target = targetUserId ? (await a.getUserById(targetUserId)).data.user : null;
+          const { error } = await adminData.from("admin_audit_log").insert({
+            actor_user_id: adminId,
+            actor_email: actor.user?.email || "",
+            target_user_id: targetUserId,
+            target_email: targetEmail || target?.email || "",
+            action,
+            reason: String(body.reason || "Ação administrativa pelo painel").trim().slice(0, 500),
+            before_data: beforeData ?? null,
+            after_data: afterData ?? null,
+          });
+          return !error;
+        };
         switch (body.action) {
+          case "admin-recovery-list": {
+            const { data: snapshots, error } = await adminData.from("admin_recovery_snapshots")
+              .select("id, target_user_id, target_email, created_by, action, reason, created_at, expires_at, restored_at")
+              .is("restored_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(200);
+            if (error) return json({ error: "Não foi possível carregar as cópias recuperáveis. Confira se a migração foi aplicada." }, 503);
+            return json({ snapshots: snapshots || [] });
+          }
+          case "restore-recovery-to-recreated-account": {
+            const recoveryId = String(body.recovery_id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(recoveryId)) return json({ error: "Cópia de recuperação inválida." }, 400);
+            const { data: snapshot, error: snapshotError } = await adminData.from("admin_recovery_snapshots")
+              .select("id, target_user_id, target_email, state_snapshot, expires_at, restored_at")
+              .eq("id", recoveryId).is("restored_at", null).gt("expires_at", new Date().toISOString()).maybeSingle();
+            if (snapshotError || !snapshot) return json({ error: "Esta cópia já foi restaurada ou expirou." }, 404);
+            const wantedEmail = String(snapshot.target_email || "").trim().toLowerCase();
+            if (!wantedEmail) return json({ error: "A cópia não contém um e-mail de destino validável." }, 409);
+            let matchingUser: { id: string; email?: string } | null = null;
+            for (let page = 1; page <= 100; page++) {
+              const { data: users, error } = await a.listUsers({ page, perPage: 1000 });
+              if (error) return json({ error: "Não foi possível procurar a conta que foi recadastrada." }, 503);
+              matchingUser = users.users.find((user) => user.email?.trim().toLowerCase() === wantedEmail) || null;
+              if (matchingUser || users.users.length < 1000) break;
+            }
+            if (!matchingUser) return json({ error: "Não foi encontrada uma conta ativa com o mesmo e-mail. Peça à pessoa para recadastrar primeiro." }, 404);
+            const { error: restoreError } = await writeState(matchingUser.id, JSON.stringify(snapshot.state_snapshot));
+            if (restoreError) return json({ error: "Não foi possível restaurar os dados na conta recadastrada." }, 503);
+            const { error: markError } = await adminData.from("admin_recovery_snapshots")
+              .update({ target_user_id: matchingUser.id, restored_at: new Date().toISOString() }).eq("id", recoveryId).is("restored_at", null);
+            if (markError) return json({ error: "Os dados foram restaurados; não foi possível finalizar o registro da recuperação." }, 503);
+            await recordAdminEvent("customer.data_recovered_after_delete", matchingUser.id, { source_account_id: snapshot.target_user_id }, { snapshot_id: recoveryId }, matchingUser.email || wantedEmail);
+            return json({ ok: true, email: matchingUser.email || wantedEmail });
+          }
+          case "admin-audit-list": {
+            const { data: events, error } = await adminData.from("admin_audit_log")
+              .select("id, actor_user_id, actor_email, target_user_id, target_email, action, reason, before_data, after_data, created_at")
+              .order("created_at", { ascending: false }).limit(200);
+            if (error) return json({ error: "Não foi possível carregar o histórico administrativo. Confira se a migração de auditoria foi aplicada." }, 503);
+            return json({ events: events || [] });
+          }
+          case "restore-wipe": {
+            if (!/^[0-9a-f-]{36}$/i.test(id) || id === adminId)
+              return json({ error: "Conta inválida para restauração." }, 400);
+            let snapshotQuery = adminData.from("admin_recovery_snapshots")
+              .select("id, state_snapshot, expires_at")
+              .eq("target_user_id", id).eq("action", "wipe").is("restored_at", null)
+              .gt("expires_at", new Date().toISOString());
+            if (body.recovery_id && /^[0-9a-f-]{36}$/i.test(body.recovery_id)) snapshotQuery = snapshotQuery.eq("id", body.recovery_id);
+            const { data: snapshot, error: snapshotError } = await snapshotQuery.order("created_at", { ascending: false }).limit(1).maybeSingle();
+            if (snapshotError || !snapshot) return json({ error: "Não há cópia recuperável nos últimos 30 dias." }, 404);
+            const current = await readState(id);
+            const { error: stateError } = await writeState(id, JSON.stringify(snapshot.state_snapshot));
+            if (stateError) return json({ error: "Não foi possível restaurar os dados." }, 503);
+            const { error: markError } = await adminData.from("admin_recovery_snapshots")
+              .update({ restored_at: new Date().toISOString() }).eq("id", snapshot.id).is("restored_at", null);
+            if (markError) return json({ error: "Os dados foram restaurados, mas o registro da recuperação precisa ser sincronizado." }, 503);
+            await recordAdminEvent("user.data_restored", id, { restored: false }, { restored: true, expires_at: snapshot.expires_at });
+            return json({ ok: true, previous_state_restored: Boolean(current) });
+          }
           case "dismiss-plan-notification": {
             const notificationKey = String(body.notification_key || "").trim();
             if (!notificationKey || notificationKey.length > 400 || /[\u0000-\u001f]/.test(notificationKey))
@@ -119,22 +201,42 @@ export const Route = createFileRoute("/api/public/admin-users")({
           }
           case "customer-management-list": {
             const [{ data: userPage, error: userError }, { data: subscriptions, error: subscriptionError },
-              { data: plans, error: planError }, { data: orders, error: orderError }] = await Promise.all([
+              { data: plans, error: planError }, { data: orders, error: orderError }, { data: aiUsageRows, error: aiUsageError }] = await Promise.all([
               a.listUsers({ perPage: 1000 }),
               supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, pending_plan_id, pending_requested_at"),
               supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
               supabaseAdmin.from("payment_orders").select("user_id, plan_name, amount_cents, duration_days, status, paid_at, created_at, order_nsu, transaction_nsu, checkout_url")
                 .order("created_at", { ascending: false }).limit(10000),
+              supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
             ]);
-            if (userError || subscriptionError || planError || orderError)
+            if (userError || subscriptionError || planError || orderError || aiUsageError)
               return json({ error: "Não foi possível carregar clientes e assinaturas." }, 503);
             const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
             const subscriptionByUser = new Map((subscriptions || []).map((sub) => [sub.user_id, sub]));
+            const aiUsageByUser = new Map((aiUsageRows || []).map((row) => [row.user_id, row.used]));
             const historyByUser = new Map<string, typeof orders>();
             for (const order of orders || []) {
               const current = historyByUser.get(order.user_id) || [];
               current.push(order);
               historyByUser.set(order.user_id, current);
+            }
+            const userIds = userPage.users.map((user) => user.id);
+            const [{ data: adminEvents, error: adminEventsError }, { data: customerStates, error: customerStatesError }] = userIds.length
+              ? await Promise.all([
+                  adminData.from("admin_audit_log").select("target_user_id, action, reason, before_data, after_data, created_at")
+                    .in("target_user_id", userIds).order("created_at", { ascending: false }).limit(5000),
+                  supabaseAdmin.from("app_state").select("id, json").in("id", userIds),
+                ])
+              : [{ data: [], error: null }, { data: [], error: null }];
+            if (adminEventsError) return json({ error: "Não foi possível carregar o histórico administrativo dos clientes. Confira a migração de auditoria." }, 503);
+            if (customerStatesError) return json({ error: "Não foi possível consultar o perfil dos clientes." }, 503);
+            const customerStateById = new Map((customerStates || []).map((row) => [row.id, row.json]));
+            const adminHistoryByUser = new Map<string, typeof adminEvents>();
+            for (const event of adminEvents || []) {
+              if (!event.target_user_id) continue;
+              const list = adminHistoryByUser.get(event.target_user_id) || [];
+              list.push(event);
+              adminHistoryByUser.set(event.target_user_id, list);
             }
             const clients = userPage.users.filter((user) => user.id !== adminId).map((user) => {
               const sub = subscriptionByUser.get(user.id);
@@ -152,6 +254,16 @@ export const Route = createFileRoute("/api/public/admin-users")({
               const paidCount = history.filter((entry) => entry.status === "paid").length;
               const expiry = sub?.expires_at || null;
               const isActive = Boolean(sub && ["active", "trialing"].includes(sub.status) && (!expiry || Date.parse(expiry) > Date.now()));
+              const metadataLevel = Number(user.app_metadata?.["access_level"] || 0);
+              const manualGrant = metadataLevel > defaultUserAccessLevel(user.created_at);
+              const effectiveExpiry = isActive ? expiry || user.app_metadata?.["expires_at"] || null : manualGrant ? user.app_metadata?.["expires_at"] || null : expiry;
+              let profileType = "PF";
+              try {
+                const savedJson = customerStateById.get(user.id);
+                const saved = savedJson ? JSON.parse(savedJson) : {};
+                const pj = saved.financeProfiles?.PJ;
+                if ((pj?.items || []).length || (pj?.assets || []).length || pj?.company?.legalName || pj?.settings?.company?.legalName) profileType = "PF / PJ";
+              } catch { /* if old or malformed state, present the safe default */ }
               return {
                 id: user.id,
                 email: user.email || "",
@@ -160,14 +272,19 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 banned: Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now()),
                 status: sub?.status || "sem_assinatura",
                 active: isActive,
+                profile_type: profileType,
                 plan: plan ? { id: plan.id, name: plan.name, access_level: plan.access_level, duration_days: plan.duration_days, price_cents: plan.price_cents } : null,
                 pending_plan: sub?.pending_plan_id ? planById.get(sub.pending_plan_id) || null : null,
                 pending_requested_at: sub?.pending_requested_at || null,
-                expires_at: expiry,
+                expires_at: effectiveExpiry,
                 started_at: sub?.started_at || null,
                 paid_subscription_count: paidCount,
                 total_payment_orders: history.length,
                 payment_history: history.slice(0, 30),
+                admin_history: adminHistoryByUser.get(user.id) || [],
+                ai_used: aiUsageByUser.get(user.id) || 0,
+                ai_limit: Number.isInteger(user.app_metadata?.["ai_monthly_limit"]) ? Number(user.app_metadata["ai_monthly_limit"]) : MONTHLY_AI_LIMIT,
+                access_origin: manualGrant && !isActive ? "Concessão administrativa (assinatura expirada)" : isActive ? "Assinatura ativa" : manualGrant ? "Concessão administrativa" : "Teste / nível básico",
               };
             });
             return json({ clients, plans: plans || [] });
@@ -201,6 +318,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               await supabaseAdmin.from("app_state").delete().eq("id", data.user.id);
               return json({ error: "O convite foi iniciado, mas não foi possível preparar o perfil. Tente novamente." }, 503);
             }
+            if (!(await recordAdminEvent("customer.invited", data.user.id, null, { email, name, access_level: 1 }, email)))
+              console.error("[admin] Failed to write customer invitation audit event");
             return json({ ok: true, email, name });
           }
           case "cancel-subscription": {
@@ -228,6 +347,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               const { error: metaError } = await a.updateUserById(id, { app_metadata: metadata });
               if (metaError) return json({ error: "Assinatura cancelada, mas a sincronização do acesso precisa ser repetida." }, 503);
             }
+            if (!(await recordAdminEvent("subscription.canceled", id, sub, { status: "canceled", expires_at: now })))
+              console.error("[admin] Failed to write subscription cancellation audit event");
             return json({ ok: true, canceledAt: now });
           }
           case "list": {
@@ -254,6 +375,18 @@ export const Route = createFileRoute("/api/public/admin-users")({
             if (!stateIds.length) stateIds.push(adminId);
             const { data: rows, error: stateError } = await supabaseAdmin.from("app_state").select("id, json, updated_at").in("id", stateIds);
             if (stateError) return json({ error: "Não foi possível carregar os dados resumidos dos acessos." }, 503);
+            const recoveryQuery = stateIds.filter((stateId) => stateId !== "main");
+            const { data: recoveryRows } = recoveryQuery.length
+              ? await adminData.from("admin_recovery_snapshots")
+                  .select("id, target_user_id, expires_at, created_at")
+                  .in("target_user_id", recoveryQuery).eq("action", "wipe").is("restored_at", null)
+                  .gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false })
+              : { data: [] };
+            const recoveryByUser = new Map<string, { id: string; expires_at: string }>();
+            for (const snapshot of recoveryRows || []) {
+              if (snapshot.target_user_id && !recoveryByUser.has(snapshot.target_user_id))
+                recoveryByUser.set(snapshot.target_user_id, { id: snapshot.id, expires_at: snapshot.expires_at });
+            }
             const subscriptions = accountSubscriptions.data;
             const plans = availablePlans.data;
             const planLevels = new Map((plans || []).map((plan) => [plan.id, plan.access_level]));
@@ -311,8 +444,25 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
                 const subscription = subscriptionByUser.get(u.id);
                 const plan = subscription?.plan_id ? accessPlanById.get(subscription.plan_id) : null;
+                const userStateRow = rows?.find((row) => row.id === u.id);
+                let profileType = "PF";
+                try {
+                  const stored = userStateRow?.json ? JSON.parse(userStateRow.json) : {};
+                  const pj = stored.financeProfiles?.PJ;
+                  const hasPjData = Boolean(
+                    (pj?.items || []).length || (pj?.assets || []).length ||
+                    pj?.company?.legalName || pj?.settings?.company?.legalName ||
+                    stored.company?.legalName || stored.settings?.company?.legalName,
+                  );
+                  profileType = hasPjData ? "PF / PJ" : "PF";
+                } catch { /* malformed legacy state falls back to PF */ }
                 const subscriptionActive = Boolean(subscription && ["active", "trialing"].includes(subscription.status) && (!subscription.expires_at || Date.parse(subscription.expires_at) > Date.now()));
-                const effectiveLevel = u.id === adminId
+              const metadataLevel = Number(metadata?.access_level || 0);
+              const manualGrant = metadataLevel > defaultUserAccessLevel(u.created_at);
+              const effectiveExpiry = subscriptionActive
+                ? subscription?.expires_at || metadata?.expires_at || null
+                : manualGrant ? metadata?.expires_at || null : subscription?.expires_at || metadata?.expires_at || null;
+              const effectiveLevel = u.id === adminId
                   ? 5
                   : subscriptionActive
                     ? subscription?.access_level_override || plan?.access_level || Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at)
@@ -321,7 +471,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   id: u.id,
                   name: names[u.id] || names[key(u.id)] || "",
                   stats: stats[u.id] || stats[key(u.id)] || null,
-                  expires_at: metadata?.expires_at || null,
+                  expires_at: effectiveExpiry,
                   email: u.email,
                   created_at: u.created_at,
                   last_sign_in_at: u.last_sign_in_at,
@@ -333,6 +483,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   access_level: effectiveLevel,
                   access_origin: u.id === adminId
                     ? "Administrador"
+                    : manualGrant && !subscriptionActive
+                      ? "Concessão administrativa (prevalece sobre assinatura expirada)"
                     : subscriptionActive
                       ? "Assinatura ativa"
                       : subscription?.status
@@ -342,6 +494,10 @@ export const Route = createFileRoute("/api/public/admin-users")({
                           : "Período de teste",
                   plan_name: plan?.name || null,
                   subscription_status: subscription?.status || null,
+                  profile_type: profileType,
+                  next_expiry_at: effectiveExpiry,
+                  recovery_id: recoveryByUser.get(u.id)?.id || null,
+                  recovery_expires_at: recoveryByUser.get(u.id)?.expires_at || null,
                   ai_enabled: aiPermissions.get(u.id) ?? true,
                   ai_used: aiUsage.get(u.id) ?? 0,
                   ai_limit:
@@ -475,6 +631,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...appMetadata, access_policies: rows, access_policy_version: ACCESS_POLICY_VERSION },
             });
             if (error) return json({ error: "Não foi possível salvar a matriz de permissões." }, 500);
+            if (!(await recordAdminEvent("permissions.matrix_changed", null, appMetadata.access_policies || null, rows, "Matriz global de permissões")))
+              console.error("[admin] Failed to write permissions matrix audit event");
             return json({ ok: true });
           }
           case "access-level": {
@@ -486,7 +644,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const metadata = (target.user.app_metadata || {}) as Record<string, unknown>;
             const { data: subscription } = await supabaseAdmin
               .from("user_subscriptions")
-              .select("user_id")
+              .select("user_id, status, expires_at")
               .eq("user_id", id)
               .maybeSingle();
             if (subscription) {
@@ -496,8 +654,15 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 .eq("user_id", id);
               if (subscriptionError) return json({ error: "Não foi possível atualizar o nível da assinatura." }, 500);
             }
-            const { error } = await a.updateUserById(id, { app_metadata: { ...metadata, access_level: level } });
+            const nextMetadata = { ...metadata, access_level: level };
+            if (subscription && !["active", "trialing"].includes(subscription.status) &&
+              typeof nextMetadata.expires_at === "string" && Date.parse(nextMetadata.expires_at) <= Date.now()) {
+              delete nextMetadata.expires_at;
+            }
+            const { error } = await a.updateUserById(id, { app_metadata: nextMetadata });
             if (error) return json({ error: "Não foi possível atribuir o nível." }, 500);
+            if (!(await recordAdminEvent("access.level_changed", id, { access_level: metadata.access_level ?? null, expires_at: metadata.expires_at ?? null }, { access_level: level, expires_at: nextMetadata.expires_at ?? null })))
+              console.error("[admin] Failed to write access level audit event");
             return json({ ok: true, level });
           }
           case "ai-permission": {
@@ -509,6 +674,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               .from("ai_account_access")
               .upsert({ user_id: id, enabled: body.enabled });
             if (error) return json({ error: "Não foi possível alterar a permissão." }, 500);
+            if (!(await recordAdminEvent("access.ai_permission_changed", id, null, { enabled: body.enabled })))
+              console.error("[admin] Failed to write AI permission audit event");
             return json({ ok: true });
           }
           case "ai-limit": {
@@ -528,6 +695,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...metadata, ai_monthly_limit: limit },
             });
             if (error) return json({ error: "Não foi possível salvar o limite de IA." }, 500);
+            if (!(await recordAdminEvent("access.ai_limit_changed", id, { limit: metadata.ai_monthly_limit ?? MONTHLY_AI_LIMIT }, { limit })))
+              console.error("[admin] Failed to write AI quota audit event");
             return json({ ok: true, limit });
           }
           case "create": {
@@ -564,6 +733,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   500,
                 );
               }
+              if (!(await recordAdminEvent("customer.created", data.user.id, null, { email, name, access_level: level }, email)))
+                console.error("[admin] Failed to write customer creation audit event");
             }
             return json({ id: data.user?.id });
           }
@@ -572,33 +743,51 @@ export const Route = createFileRoute("/api/public/admin-users")({
               return json({ error: "A senha precisa ter de 6 a 72 caracteres." }, 400);
             const { error } = await a.updateUserById(id, { password });
             if (error) return json({ error: error.message }, 400);
+            if (!(await recordAdminEvent("access.password_reset", id, null, { password_changed: true })))
+              console.error("[admin] Failed to write password reset audit event");
             return json({ ok: true });
           }
           case "rename": {
             if (!id || id === adminId || !name) return json({ error: "Informe um nome." }, 400);
             const st = (await readState(id)) || JSON.parse(blank(name));
-            st.titular = name;
             const current = st.patrimonioApp || st;
+            const previousName = current.settings?.ownerName || st.titular || "";
+            st.titular = name;
             if (current.settings) {
-              const previous = current.settings.ownerName;
               current.settings.ownerName = name;
-              current.people = (current.people || []).map((person: string) => (person === previous ? name : person));
+              current.people = (current.people || []).map((person: string) => (person === previousName ? name : person));
               current.peopleInBill = (current.peopleInBill || []).map((person: string) =>
-                person === previous ? name : person,
+                person === previousName ? name : person,
               );
-              for (const item of current.items || []) if (item.person === previous) item.person = name;
+              for (const item of current.items || []) if (item.person === previousName) item.person = name;
             }
             const { error } = await writeState(id, JSON.stringify(st));
             if (error) return json({ error: error.message }, 400);
+            if (!(await recordAdminEvent("customer.renamed", id, { name: previousName }, { name })))
+              console.error("[admin] Failed to write customer rename audit event");
             return json({ ok: true });
           }
           case "wipe": {
             if (!id || id === adminId)
               return json({ error: "Não é possível apagar os dados do administrador por aqui." }, 400);
             const st = await readState(id);
+            const { data: target } = await a.getUserById(id);
+            const snapshotState = st || JSON.parse(blank(target.user?.user_metadata?.["name"] || "Eu"));
+            const { error: recoveryError } = await adminData.from("admin_recovery_snapshots").insert({
+              target_user_id: id,
+              target_email: target.user?.email || "",
+              created_by: adminId,
+              action: "wipe",
+              reason: String(body.reason || "Cópia de segurança anterior à limpeza de dados").trim().slice(0, 500),
+              state_snapshot: snapshotState,
+              expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+            });
+            if (recoveryError) return json({ error: "Os dados não foram apagados porque não foi possível criar a cópia recuperável de 30 dias. Confira se a migração de recuperação foi aplicada." }, 503);
+            if (!(await recordAdminEvent("customer.data_wiped", id, { saved_copy: true }, { cleared: true, recovery_days: 30 })))
+              console.error("[admin] Failed to write data wipe audit event");
             const { error } = await writeState(id, blank(st?.titular || "Eu"));
             if (error) return json({ error: error.message }, 400);
-            return json({ ok: true });
+            return json({ ok: true, recoveryDays: 30 });
           }
           case "suspend":
           case "unsuspend": {
@@ -607,6 +796,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               ban_duration: body.action === "suspend" ? "876000h" : "none",
             });
             if (error) return json({ error: error.message }, 400);
+            if (!(await recordAdminEvent(body.action === "suspend" ? "access.suspended" : "access.reactivated", id, null, { suspended: body.action === "suspend" })))
+              console.error("[admin] Failed to write suspension audit event");
             return json({ ok: true });
           }
           case "expiry": {
@@ -629,13 +820,31 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...(cu?.user?.app_metadata || {}), expires_at: exp },
             });
             if (error) return json({ error: error.message }, 400);
+            if (!(await recordAdminEvent("access.expiry_changed", id, { expires_at: cu?.user?.app_metadata?.["expires_at"] || null }, { expires_at: exp })))
+              console.error("[admin] Failed to write expiry audit event");
             return json({ ok: true, expires_at: exp });
           }
           case "delete": {
             if (!id || id === adminId) return json({ error: "Não é possível remover a conta do administrador." }, 400);
+            const { data: deletedUser } = await a.getUserById(id);
+            const deletedState = await readState(id);
+            if (deletedState) {
+              const { error: recoveryError } = await adminData.from("admin_recovery_snapshots").insert({
+                target_user_id: id,
+                target_email: deletedUser.user?.email || "",
+                created_by: adminId,
+                action: "delete",
+                reason: String(body.reason || "Cópia de segurança anterior à remoção do acesso").trim().slice(0, 500),
+                state_snapshot: deletedState,
+                expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+              });
+              if (recoveryError) return json({ error: "A conta não foi removida porque não foi possível criar a cópia recuperável de 30 dias." }, 503);
+            }
             const { error } = await a.deleteUser(id, false);
             if (error) return json({ error: error.message }, 400);
             await supabaseAdmin.from("app_state").delete().eq("id", id);
+            if (!(await recordAdminEvent("customer.access_deleted", id, { email: deletedUser.user?.email || "", data_backup: Boolean(deletedState) }, { deleted: true, recovery_days: deletedState ? 30 : 0 }, deletedUser.user?.email || "")))
+              console.error("[admin] Failed to write account deletion audit event");
             return json({ ok: true });
           }
         }

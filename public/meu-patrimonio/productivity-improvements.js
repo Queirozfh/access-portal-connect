@@ -229,7 +229,8 @@ loadAccesses = async function () {
     if (!user || row.querySelector(".effective-access-summary")) return;
     const detail = document.createElement("small");
     detail.className = "effective-access-summary";
-    detail.textContent = `Acesso efetivo: nível ${user.accessLevel || 1}${user.planName ? ` · ${user.planName}` : ""} · ${user.accessOrigin || "origem não informada"}${user.subscriptionStatus ? ` · assinatura ${user.subscriptionStatus}` : ""}`;
+    const nextExpiry = user.nextExpiryAt ? new Date(user.nextExpiryAt).toLocaleString("pt-BR") : "sem vencimento";
+    detail.textContent = `Acesso efetivo: nível ${user.accessLevel || 1}${user.planName ? ` · ${user.planName}` : ""} · ${user.accessOrigin || "origem não informada"}${user.subscriptionStatus ? ` · assinatura ${user.subscriptionStatus}` : ""} · ${user.profileType || "PF"} · vence ${nextExpiry}`;
     row.querySelector(".access-info")?.append(detail);
   });
   productivityApplyAdminPage();
