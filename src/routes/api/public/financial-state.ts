@@ -23,6 +23,7 @@ export const Route = createFileRoute('/api/public/financial-state')({
     GET: async ({ request }) => {
       const auth = await portalAuth(request, { allowExpired: true });
       if (!auth) return json({ error: 'Acesso suspenso ou sessão expirada. Entre novamente.' }, 403);
+      const metadataOnly = new URL(request.url).searchParams.get('metadata') === '1';
       try {
         const workspaceId = request.headers.get('x-business-workspace-id');
         if (workspaceId) {
@@ -31,9 +32,15 @@ export const Route = createFileRoute('/api/public/financial-state')({
           if (!context) return json({ error: 'Você não tem acesso a este espaço empresarial.' }, 403);
           if (context.unavailable) return json({ error: 'O plano do titular não está ativo para este espaço.' }, 403);
           const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-          if (!auth.readOnly) {
+          if (!auth.readOnly && !metadataOnly) {
             const { error: backupError } = await supabaseAdmin.rpc('create_daily_business_workspace_backup', { p_workspace_id: workspaceId });
             if (backupError) console.error('[Business workspace backup] Snapshot could not be created.', { code: backupError.code });
+          }
+          if (metadataOnly) {
+            const { data, error } = await supabaseAdmin.from('business_workspace_state').select('updated_at').eq('workspace_id', workspaceId).maybeSingle();
+            if (error) return json({ error: 'Não foi possível consultar a versão dos dados da empresa.' }, 503);
+            if (!data) return json({ error: 'Os dados financeiros da empresa ainda não foram inicializados.' }, 404);
+            return json({ updated_at: data.updated_at });
           }
           const { data, error } = await supabaseAdmin.from('business_workspace_state').select('json, updated_at').eq('workspace_id', workspaceId).maybeSingle();
           if (error) return json({ error: 'Não foi possível carregar os dados da empresa.' }, 503);
@@ -52,9 +59,14 @@ export const Route = createFileRoute('/api/public/financial-state')({
         const features = new Set(isAdmin ? ['admin.all', 'profile.pj'] : (await accessPolicyForUser(auth.userId)).features);
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
         const id = personalStateIdForUser(auth.userId);
-        if (!auth.readOnly) {
+        if (!auth.readOnly && !metadataOnly) {
           const { error: backupError } = await (supabaseAdmin.rpc as unknown as BackupRpc)('create_daily_financial_backup_for_account', { p_account_id: id });
           if (backupError) console.error('[Daily backup] Could not create the account snapshot.', backupError);
+        }
+        if (metadataOnly) {
+          const { data, error } = await supabaseAdmin.from('app_state').select('updated_at').eq('id', id).maybeSingle();
+          if (error) return json({ error: 'Não foi possível consultar a versão dos dados.' }, 503);
+          return json({ updated_at: data?.updated_at ?? null });
         }
         const { data, error } = await supabaseAdmin.from('app_state').select('json, updated_at').eq('id', id).maybeSingle();
         if (error) return json({ error: 'Não foi possível carregar os dados online.' }, 503);
