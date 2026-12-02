@@ -53,6 +53,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
           email?: string;
           password?: string;
           id?: string;
+          notification_key?: string;
           name?: string;
           enabled?: boolean;
           access_level?: number;
@@ -96,6 +97,24 @@ export const Route = createFileRoute("/api/public/admin-users")({
         const writeState = (uid: string, j: string) =>
           supabaseAdmin.from("app_state").upsert({ id: uid, json: j, updated_at: new Date().toISOString() });
         switch (body.action) {
+          case "dismiss-plan-notification": {
+            const notificationKey = String(body.notification_key || "").trim();
+            if (!notificationKey || notificationKey.length > 400 || /[\u0000-\u001f]/.test(notificationKey))
+              return json({ error: "Notificação inválida." }, 400);
+            const { data: adminUser, error: adminUserError } = await a.getUserById(adminId);
+            if (adminUserError || !adminUser.user)
+              return json({ error: "Não foi possível atualizar as notificações." }, 503);
+            const metadata = { ...((adminUser.user.app_metadata || {}) as Record<string, unknown>) };
+            const dismissed = Array.isArray(metadata["dismissed_plan_request_keys"])
+              ? (metadata["dismissed_plan_request_keys"] as unknown[]).filter((key): key is string => typeof key === "string")
+              : [];
+            const updated = [...new Set([...dismissed, notificationKey])].slice(-500);
+            const { error } = await a.updateUserById(adminId, {
+              app_metadata: { ...metadata, dismissed_plan_request_keys: updated },
+            });
+            if (error) return json({ error: "Não foi possível dispensar esta notificação." }, 503);
+            return json({ ok: true });
+          }
           case "customer-management-list": {
             const [{ data: userPage, error: userError }, { data: subscriptions, error: subscriptionError },
               { data: plans, error: planError }, { data: orders, error: orderError }] = await Promise.all([
@@ -312,6 +331,15 @@ export const Route = createFileRoute("/api/public/admin-users")({
               });
             const userById = new Map(users.map((user) => [user.id, user]));
             const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
+            const { data: adminUser, error: adminUserError } = await a.getUserById(adminId);
+            if (adminUserError || !adminUser.user)
+              return json({ error: "Não foi possível carregar as notificações administrativas." }, 503);
+            const adminMetadata = (adminUser.user.app_metadata || {}) as Record<string, unknown>;
+            const dismissedPlanRequestKeys = new Set(
+              Array.isArray(adminMetadata["dismissed_plan_request_keys"])
+                ? adminMetadata["dismissed_plan_request_keys"].filter((key): key is string => typeof key === "string")
+                : [],
+            );
             const planRequests = (subscriptions || [])
               .filter((subscription) => Boolean(subscription.pending_plan_id))
               .map((subscription) => {
@@ -329,9 +357,11 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   durationDays: plan.duration_days,
                   priceCents: plan.price_cents,
                   requestedAt: subscription.pending_requested_at,
+                  notificationKey: `${user.id}:${plan.id}:${subscription.pending_requested_at || ""}`,
                 };
               })
               .filter((request): request is NonNullable<typeof request> => Boolean(request))
+              .filter((request) => !dismissedPlanRequestKeys.has(request.notificationKey))
               .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
             return json({ users, planRequests });
           }

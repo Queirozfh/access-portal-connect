@@ -557,7 +557,7 @@ function renderAccessNotifications(users, planRequests = []) {
   count.hidden = total === 0;
   count.textContent = total > 99 ? '99+' : String(total);
   button.setAttribute('aria-label', total ? `${total} notificação(ões), incluindo ${requests.length} solicitação(ões) de plano` : 'Notificações; nenhuma solicitação ou acesso próximo do vencimento');
-  const requestRows = requests.map(request => `<article class="access-notification-item plan-request-notification"><strong>${esc(request.name || request.email || 'Usuário')}</strong><span>${esc(request.planName)} · Nível ${Number(request.accessLevel) || 1} · ${esc(request.period)}</span><small>${esc(request.email)} · ${Number(request.durationDays) || 30} dias · ${money(Number(request.priceCents || 0) / 100)}${request.requestedAt ? ` · solicitado em ${esc(new Date(request.requestedAt).toLocaleString('pt-BR'))}` : ''}</small></article>`).join('');
+  const requestRows = requests.map(request => `<article class="access-notification-item plan-request-notification"><strong>${esc(request.name || request.email || 'Usuário')}</strong><span>${esc(request.planName)} · Nível ${Number(request.accessLevel) || 1} · ${esc(request.period)}</span><small>${esc(request.email)} · ${Number(request.durationDays) || 30} dias · ${money(Number(request.priceCents || 0) / 100)}${request.requestedAt ? ` · solicitado em ${esc(new Date(request.requestedAt).toLocaleString('pt-BR'))}` : ''}</small><button type="button" class="access-notification-dismiss" data-dismiss-plan-notification="${esc(request.notificationKey || '')}">Dispensar notificação</button></article>`).join('');
   const expiryRows = warnings.map(user => {
     const remaining = new Date(user.expires_at).getTime() - now, days = Math.floor(remaining / 86400000), hours = Math.floor((remaining % 86400000) / 3600000);
     const until = days > 0 ? `vence em ${days} dia(s) e ${hours} h` : remaining < 3600000 ? 'vence em menos de 1 hora' : `vence em ${hours} hora(s)`;
@@ -567,6 +567,22 @@ function renderAccessNotifications(users, planRequests = []) {
   panel.querySelector('[data-open-admin-users]').onclick = () => { closeAccessNotifications(); setPage('admin'); };
   button.onclick = () => { panel.hidden = !panel.hidden; button.setAttribute('aria-expanded', String(!panel.hidden)); };
 }
+document.addEventListener('click', async (event) => {
+  const dismissButton = event.target instanceof Element ? event.target.closest('[data-dismiss-plan-notification]') : null;
+  if (!dismissButton) return;
+  const notificationKey = dismissButton.dataset.dismissPlanNotification || '';
+  if (!notificationKey) return;
+  dismissButton.disabled = true;
+  try {
+    await adminCall({ action: 'dismiss-plan-notification', notification_key: notificationKey });
+    const result = await adminCall({ action: 'list' });
+    renderAccessNotifications(result.users, result.planRequests);
+    toast('Notificação dispensada. O pedido continua disponível em Pagamentos e conciliação.');
+  } catch (error) {
+    toast(error.message || 'Não foi possível dispensar a notificação.');
+    dismissButton.disabled = false;
+  }
+});
 document.addEventListener('click',event=>{const wrap=document.querySelector('#accessNotifications');if(wrap&&!wrap.contains(event.target))closeAccessNotifications()});async function refreshAccess() {
   if (!authUser || accessBusy) return;
   accessBusy = true;
