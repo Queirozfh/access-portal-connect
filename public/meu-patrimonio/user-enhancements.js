@@ -57,7 +57,10 @@ const originalUserEnhancementsHome = enhancedHome;
 enhancedHome = function () {
   const html = originalUserEnhancementsHome();
   if (typeof isBusinessProfile === "function" && isBusinessProfile()) return html;
-  return html.replace('<div class="premium-home">', `<div class="premium-home">${enhancementSafeSpendCard()}${typeof bestBuyCardPanel === "function" ? bestBuyCardPanel() : ""}${enhancementInstallmentRadar()}`);
+  const insights = `${enhancementSafeSpendCard()}${typeof bestBuyCardPanel === "function" ? bestBuyCardPanel() : ""}${enhancementInstallmentRadar()}`;
+  const closingTag = html.lastIndexOf("</div>");
+  if (closingTag < 0) return html;
+  return `${html.slice(0, closingTag)}${insights}${html.slice(closingTag)}`;
 };
 
 const originalUserEnhancementsExpensesPage = expensesPage;
