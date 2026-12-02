@@ -530,8 +530,12 @@ function adminSubscriptionsMarkup() {
     <div id="adminSubscriptionsList"><p class="empty">Carregando assinaturas…</p></div>`;
 }
 
+function adminHistoryMarkup() {
+  return `<div class="admin-plan-toolbar"><div><h2>Auditoria e recuperação</h2><p>Veja alterações administrativas e restaure dados apagados nos últimos 30 dias.</p></div><button type="button" class="btn secondary" data-admin-history-reload>↻ Atualizar</button></div><div id="adminHistoryList"><p class="empty">Carregando histórico…</p></div>`;
+}
+
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="subscriptions">Assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button></div>`;
+  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="subscriptions">Assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button><button type="button" role="tab" aria-selected="false" data-admin-tab="history">Auditoria e recuperação</button></div>`;
 }
 
 function mountAdminTabs() {
@@ -562,9 +566,14 @@ function mountAdminTabs() {
   subscriptionsPane.dataset.adminPane = "subscriptions";
   subscriptionsPane.hidden = true;
   subscriptionsPane.innerHTML = `<section class="card admin-plans-card">${adminSubscriptionsMarkup()}</section>`;
+  const historyPane = document.createElement("div");
+  historyPane.className = "admin-tab-pane";
+  historyPane.dataset.adminPane = "history";
+  historyPane.hidden = true;
+  historyPane.innerHTML = `<section class="card admin-plans-card">${adminHistoryMarkup()}</section>`;
   content.replaceChildren();
   content.insertAdjacentHTML("beforeend", adminTabsMarkup());
-  content.append(accessPane, subscriptionsPane, customersPane, plansPane, paymentsPane);
+  content.append(accessPane, subscriptionsPane, customersPane, plansPane, paymentsPane, historyPane);
   const planForm = plansPane.querySelector("#adminPlanForm");
   if (planForm) planForm.onsubmit = saveAdminPlanForm;
 }
@@ -580,7 +589,9 @@ async function loadAdminStorePayments() {
       root.innerHTML = '<div class="empty">Nenhum pedido de pagamento foi registrado.</div>';
       return;
     }
-    root.innerHTML = `<div class="admin-store-payment-list">${requests.map((request) => {
+    const needMatch = requests.filter((request) => request.reconciliation_status === "manual_match_required").length;
+    const needSync = requests.filter((request) => request.reconciliation_status === "access_sync_pending").length;
+    root.innerHTML = `<div class="admin-payment-queue-summary"><span><small>Aguardando conciliação</small><strong>${needMatch}</strong></span><span><small>Pagamento confirmado · acesso a sincronizar</small><strong>${needSync}</strong></span></div><div class="admin-store-payment-list">${requests.map((request) => {
       const isStore = request.checkout_url?.startsWith("https://loja.infinitepay.io/");
       const statusLabel = ({ pending: "Pendente", paid: "Quitado", canceled: "Cancelado", refunded: "Estornado", payment_failed: "Falha no pagamento", checkout_failed: "Falha ao criar checkout" })[request.status] || request.status;
       const statusClass = request.status === "paid" ? "enabled" : request.status === "pending" ? "pending" : "disabled";
@@ -594,12 +605,35 @@ async function loadAdminStorePayments() {
         : manualSyncPending ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Sincronizar acesso aprovado</button>` : "";
       return `<article class="admin-store-payment-row">
         <div class="admin-store-payment-main"><div><span class="plan-level-pill">Nível ${Number(request.access_level)}</span><h3>${esc(request.plan_name)}</h3></div><span class="admin-plan-state ${statusClass}">${syncPending ? "Quitado · acesso pendente" : esc(statusLabel)}</span></div>
-        <div class="admin-store-payment-details"><div><small>Cliente</small><strong>${esc(request.email || "E-mail indisponível")}</strong><span>${esc(request.order_nsu)}</span></div><div><small>Plano e valor</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual" : `${request.duration_days} dias`}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Quitação / conferência</small><strong>${esc(subscriptionDate(request.paid_at) || (request.provider_checked_at ? `Consultado ${subscriptionDate(request.provider_checked_at)}` : "Ainda sem quitação"))}</strong><span>${request.capture_method === "manual_admin" ? "Conferido pelo administrador" : esc(request.capture_method || "Aguardando InfinitePay")}</span></div></div>
+        <div class="admin-store-payment-details"><div><small>Cliente · pedido</small><strong>${esc(request.email || "E-mail indisponível")}</strong><span>${esc(request.order_nsu)}</span></div><div><small>Plano e valor</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual" : `${request.duration_days} dias`}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Status do pedido</small><strong>${esc(statusLabel)}</strong><span>${esc(subscriptionDate(request.paid_at) || (request.provider_checked_at ? `Consultado ${subscriptionDate(request.provider_checked_at)}` : "Sem data de quitação"))}</span></div><div><small>Status do acesso</small><strong>${esc(request.access_status || "Não verificado")}</strong><span>${esc(request.access_plan || "Sem plano ativo")}${request.access_level ? ` · nível ${Number(request.access_level)}` : ""}${request.access_expires_at ? ` · até ${esc(subscriptionDate(request.access_expires_at))}` : ""}</span></div><div><small>Conciliação</small><strong>${request.reconciliation_status === "manual_match_required" ? "Precisa de conferência" : request.reconciliation_status === "access_sync_pending" ? "Sincronizar liberação" : "Correspondência localizada"}</strong><span>${request.capture_method === "manual_admin" ? "Conferido pelo administrador" : esc(request.capture_method || "Aguardando InfinitePay")}</span></div></div>
         ${verification}<div class="admin-store-payment-actions">${storeActions}</div>
       </article>`;
     }).join("")}</div>`;
   } catch (error) {
     root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar as solicitações.")}</div>`;
+  }
+}
+
+async function loadAdminHistory() {
+  const root = document.querySelector("#adminHistoryList");
+  if (!root) return;
+  root.innerHTML = '<p class="empty">Carregando auditoria e cópias…</p>';
+  try {
+    const [auditResult, recoveryResult] = await Promise.all([
+      adminCall({ action: "admin-audit-list" }),
+      adminCall({ action: "admin-recovery-list" }),
+    ]);
+    const events = auditResult.events || [];
+    const snapshots = recoveryResult.snapshots || [];
+    const recoveryMarkup = snapshots.length
+      ? `<div class="admin-recovery-list"><h3>Cópias recuperáveis</h3>${snapshots.map((snapshot) => `<article class="admin-recovery-row"><div><strong>${esc(snapshot.target_email || "Conta removida")}</strong><small>${snapshot.action === "delete" ? "Conta removida" : "Dados apagados"} em ${esc(subscriptionDate(snapshot.created_at))} · disponível até ${esc(subscriptionDate(snapshot.expires_at))}</small><small>${esc(snapshot.reason || "Sem motivo informado")}</small></div><button type="button" class="btn secondary" data-recovery-restore="${esc(snapshot.id)}" data-recovery-target="${esc(snapshot.target_user_id)}" data-recovery-action="${esc(snapshot.action)}">${snapshot.action === "delete" ? "Restaurar em conta recadastrada" : "Restaurar cópia"}</button></article>`).join("")}</div>`
+      : '<div class="empty">Nenhuma cópia recuperável nos últimos 30 dias.</div>';
+    const auditMarkup = events.length
+      ? `<div class="admin-audit-list"><h3>Alterações administrativas</h3>${events.map((event) => `<article class="admin-audit-row"><header><strong>${esc(event.target_email || "Evento do sistema")}</strong><time>${esc(subscriptionDate(event.created_at))}</time></header><p><b>${esc(event.action)}</b> · por ${esc(event.actor_email || "Admin")}</p>${event.reason ? `<small>${esc(event.reason)}</small>` : ""}<details><summary>Ver valores anteriores e novos</summary><pre>${esc(JSON.stringify({ antes: event.before_data, depois: event.after_data }, null, 2))}</pre></details></article>`).join("")}</div>`
+      : '<div class="empty">Nenhuma alteração administrativa registrada.</div>';
+    root.innerHTML = `${recoveryMarkup}${auditMarkup}`;
+  } catch (error) {
+    root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar o histórico.")}</div>`;
   }
 }
 
@@ -618,7 +652,16 @@ function renderAdminCustomers(clients) {
     const plan = client.plan
       ? `${esc(client.plan.name)} · nível ${Number(client.plan.access_level)}${client.expires_at ? ` · até ${esc(subscriptionDate(client.expires_at))}` : ""}`
       : "Nenhum plano associado";
-    return `<article class="admin-customer-row"><div class="admin-customer-main"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${client.active ? "enabled" : client.banned ? "disabled" : "pending"}">${client.banned ? "Banido" : subscriptionLabel}</span></div><div class="admin-customer-facts"><span><small>Plano atual</small><strong>${plan}</strong></span><span><small>Assinaturas quitadas</small><strong>${Number(client.paid_subscription_count) || 0}</strong></span><span><small>Pedidos registrados</small><strong>${Number(client.total_payment_orders) || 0}</strong></span><span><small>Cliente desde</small><strong>${esc(subscriptionDate(client.created_at))}</strong></span></div><details><summary>Histórico de pagamentos (${Number(client.total_payment_orders) || 0})</summary>${history}</details><div class="admin-customer-actions">${client.active ? `<button type="button" class="btn secondary" data-customer-cancel="${esc(client.id)}">Cancelar assinatura</button>` : ""}<button type="button" class="btn ${client.banned ? "secondary" : "danger secondary"}" data-customer-ban="${esc(client.id)}" data-banned="${String(Boolean(client.banned))}">${client.banned ? "Reativar acesso" : "Banir cliente"}</button></div></article>`;
+    const timelineEntries = [
+      ...(client.admin_history || []).map((entry) => ({ date: entry.created_at, label: entry.action, detail: entry.reason || "Ação administrativa" })),
+      ...(client.payment_history || []).map((entry) => ({ date: entry.paid_at || entry.created_at, label: `Pedido ${entry.status}`, detail: `${entry.plan_name} · ${subscriptionMoney(entry.amount_cents)}` })),
+      ...(client.pending_plan ? [{ date: client.pending_requested_at, label: "Plano solicitado", detail: client.pending_plan.name }] : []),
+      ...(client.started_at ? [{ date: client.started_at, label: "Assinatura iniciada", detail: client.plan?.name || "Plano associado" }] : []),
+    ].filter((entry) => entry.date).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 30);
+    const timeline = timelineEntries.length
+      ? `<ol class="admin-customer-timeline">${timelineEntries.map((entry) => `<li><time>${esc(subscriptionDate(entry.date))}</time><span><strong>${esc(entry.label)}</strong><small>${esc(entry.detail)}</small></span></li>`).join("")}</ol>`
+      : '<p class="admin-customer-history-empty">Ainda não há eventos registrados.</p>';
+    return `<article class="admin-customer-row"><div class="admin-customer-main"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${client.active ? "enabled" : client.banned ? "disabled" : "pending"}">${client.banned ? "Banido" : subscriptionLabel}</span></div><div class="admin-customer-facts"><span><small>Plano atual</small><strong>${plan}</strong></span><span><small>Assinaturas quitadas</small><strong>${Number(client.paid_subscription_count) || 0}</strong></span><span><small>Pedidos registrados</small><strong>${Number(client.total_payment_orders) || 0}</strong></span><span><small>Cliente desde</small><strong>${esc(subscriptionDate(client.created_at))}</strong></span></div><details><summary>Linha do tempo do cliente (${timelineEntries.length})</summary>${timeline}</details><details><summary>Histórico de pagamentos (${Number(client.total_payment_orders) || 0})</summary>${history}</details><div class="admin-customer-actions">${client.active ? `<button type="button" class="btn secondary" data-customer-cancel="${esc(client.id)}">Cancelar assinatura</button>` : ""}<button type="button" class="btn ${client.banned ? "secondary" : "danger secondary"}" data-customer-ban="${esc(client.id)}" data-banned="${String(Boolean(client.banned))}">${client.banned ? "Reativar acesso" : "Banir cliente"}</button></div></article>`;
   }).join("")}</div>`;
 }
 
@@ -654,7 +697,10 @@ function renderAdminSubscriptions(clients = adminSubscriptionClients) {
   const pendingCount = facts.filter(({ renewalPending }) => renewalPending).length;
   const expiringCount = facts.filter(({ client, daysLeft }) => client.active && daysLeft !== null && daysLeft >= 0 && daysLeft <= 30).length;
   const endedCount = facts.filter(({ client, daysLeft }) => !client.active && Boolean(client.plan) && (client.status === "expired" || client.status === "canceled" || (daysLeft !== null && daysLeft < 0))).length;
-  summary.innerHTML = `<article><small>Ativas</small><strong>${activeCount}</strong></article><article class="is-warning"><small>Renovações pendentes</small><strong>${pendingCount}</strong></article><article><small>Vencem em até 30 dias</small><strong>${expiringCount}</strong></article><article><small>Encerradas</small><strong>${endedCount}</strong></article>`;
+  const trialExpiringCount = facts.filter(({ client, daysLeft }) => client.status === "trialing" && daysLeft !== null && daysLeft >= 0 && daysLeft <= 7).length;
+  const failedPaymentCount = facts.reduce((sum, { history }) => sum + history.filter((entry) => ["payment_failed", "checkout_failed"].includes(entry.status)).length, 0);
+  const aiNearLimitCount = clients.filter((client) => Number(client.ai_limit) > 0 && Number(client.ai_used) >= Number(client.ai_limit) * 0.8).length;
+  summary.innerHTML = `<article><small>Ativas</small><strong>${activeCount}</strong></article><article class="is-warning"><small>Renovações pendentes</small><strong>${pendingCount}</strong></article><article><small>Vencem em até 30 dias</small><strong>${expiringCount}</strong></article><article><small>Testes vencem em 7 dias</small><strong>${trialExpiringCount}</strong></article><article class="is-warning"><small>Falhas de pagamento</small><strong>${failedPaymentCount}</strong></article><article><small>IA ≥ 80% do limite</small><strong>${aiNearLimitCount}</strong></article><article><small>Encerradas</small><strong>${endedCount}</strong></article>`;
 
   const search = (document.querySelector("#adminSubscriptionSearch")?.value || "").trim().toLocaleLowerCase("pt-BR");
   const selectedStatus = document.querySelector("#adminSubscriptionStatus")?.value || "all";
@@ -697,7 +743,8 @@ function renderAdminSubscriptions(clients = adminSubscriptionClients) {
           return `<li><span><strong>${esc(entry.plan_name)}</strong><small>${esc(subscriptionMoney(entry.amount_cents))} · pedido ${esc(subscriptionDate(entry.created_at))}</small>${receiptLink ? `<a href="${esc(receiptLink)}" target="_blank" rel="noopener noreferrer">Abrir checkout</a>` : ""}</span><span><b class="admin-customer-order-status ${entry.status === "paid" ? "is-paid" : ""}">${esc(orderLabels[entry.status] || entry.status)}</b><small>${entry.paid_at ? `Quitada em ${esc(subscriptionDate(entry.paid_at))}` : "Sem data de quitação"}</small></span></li>`;
         }).join("")}</ol>`
       : '<p class="admin-customer-history-empty">Sem cobranças registradas.</p>';
-    return `<article class="admin-subscription-row"><header class="admin-subscription-head"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${effectiveStatus === "active" || effectiveStatus === "trialing" ? "enabled" : effectiveStatus === "banned" || effectiveStatus === "expired" || effectiveStatus === "canceled" ? "disabled" : "pending"}">${esc(client.banned ? statusLabels.banned : statusLabels[effectiveStatus] || "Sem assinatura")}</span></header><div class="admin-subscription-facts"><div><small>Plano</small><strong>${planMarkup}</strong></div><div><small>Renovação / validade</small><strong>${nextRenewal}</strong></div><div><small>Última cobrança</small><strong>${billingMarkup}</strong></div><div><small>Histórico</small><strong>${Number(client.paid_subscription_count) || 0} quitada(s) · ${Number(client.total_payment_orders) || 0} pedido(s)</strong></div></div>${link ? `<a class="btn secondary admin-subscription-checkout" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir checkout pendente</a>` : ""}<details><summary>Histórico de cobranças (${Number(client.total_payment_orders) || 0})</summary>${historyMarkup}</details></article>`;
+    const accessSummary = `${client.access_origin || "Origem não informada"} · ${client.profile_type || "PF"}${client.expires_at ? ` · até ${esc(subscriptionDate(client.expires_at))}` : " · sem vencimento"}`;
+    return `<article class="admin-subscription-row"><header class="admin-subscription-head"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${effectiveStatus === "active" || effectiveStatus === "trialing" ? "enabled" : effectiveStatus === "banned" || effectiveStatus === "expired" || effectiveStatus === "canceled" ? "disabled" : "pending"}">${esc(client.banned ? statusLabels.banned : statusLabels[effectiveStatus] || "Sem assinatura")}</span></header><div class="admin-subscription-facts"><div><small>Plano</small><strong>${planMarkup}</strong></div><div><small>Status do acesso</small><strong>${esc(accessSummary)}</strong></div><div><small>Renovação / validade</small><strong>${nextRenewal}</strong></div><div><small>Última cobrança</small><strong>${billingMarkup}</strong></div><div><small>Histórico</small><strong>${Number(client.paid_subscription_count) || 0} quitada(s) · ${Number(client.total_payment_orders) || 0} pedido(s)</strong></div></div>${link ? `<a class="btn secondary admin-subscription-checkout" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir checkout pendente</a>` : ""}<details><summary>Histórico de cobranças (${Number(client.total_payment_orders) || 0})</summary>${historyMarkup}</details></article>`;
   }).join("")}</div>`;
 }
 
@@ -738,8 +785,24 @@ function renderAdminPlanList(plans) {
     <div class="admin-plan-row-head"><div><span class="plan-level-pill">Nível ${plan.access_level}</span>${plan.is_free ? '<span class="plan-free-pill">Teste inicial</span>' : ""}<h3>${esc(plan.name)}</h3></div><span class="admin-plan-state ${plan.is_active ? "enabled" : "disabled"}">${plan.is_active ? "Ativo" : "Oculto"}</span></div>
     <p>${esc(plan.description || "Sem descrição")}</p><div class="admin-plan-facts"><strong>${plan.is_free ? "Gratuito" : esc(subscriptionMoney(plan.price_cents))}</strong><span>${plan.is_free ? FREE_TRIAL_DAYS : plan.duration_days} dias</span><span>${plan.features?.length || 0} funções liberadas</span>${Number(plan.access_level) === 5 ? `<span>Até ${Number(plan.member_limit) || 1} usuários por empresa</span>` : ""}</div>
     <details class="plan-features"><summary>Ver funções do nível ${plan.access_level}</summary>${planFeatureMarkup(plan.features)}</details>
-    <div class="admin-plan-actions"><button type="button" class="btn secondary" data-plan-edit="${esc(plan.id)}">Editar</button><button type="button" class="btn secondary" data-plan-duplicate="${esc(plan.id)}" title="${plan.is_free ? "Cria uma cópia paga, oculta e com preço inicial de R$ 0,01." : "Cria uma cópia independente, oculta e salva automaticamente."}">Duplicar</button>${plan.is_free ? "" : `<button type="button" class="btn secondary" data-plan-archive="${esc(plan.id)}">${plan.is_active ? "Ocultar" : "Reexibir"}</button>`}</div>
+    <div class="admin-plan-actions"><button type="button" class="btn secondary" data-plan-edit="${esc(plan.id)}">Editar</button><button type="button" class="btn secondary" data-plan-history="${esc(plan.id)}">Versões</button><button type="button" class="btn secondary" data-plan-duplicate="${esc(plan.id)}" title="${plan.is_free ? "Cria uma cópia paga, oculta e com preço inicial de R$ 0,01." : "Cria uma cópia independente, oculta e salva automaticamente."}">Duplicar</button>${plan.is_free ? "" : `<button type="button" class="btn secondary" data-plan-archive="${esc(plan.id)}">${plan.is_active ? "Ocultar" : "Reexibir"}</button>`}</div>
   </article>`).join("");
+}
+
+async function showAdminPlanVersions(planId) {
+  try {
+    const result = await subscriptionsCall("POST", { action: "admin-plan-versions", id: planId });
+    const versions = result.versions || [];
+    const content = versions.length
+      ? `<div class="admin-plan-version-list">${versions.map((version) => {
+          const snapshot = version.snapshot || {};
+          return `<article><header><strong>Versão ${Number(version.version_number)} · ${version.change_type === "created" ? "criação" : "alteração"}</strong><time>${esc(subscriptionDate(version.created_at))}</time></header><p>${esc(snapshot.name || "Plano")} · ${esc(subscriptionMoney(snapshot.price_cents || 0))} · ${Number(snapshot.duration_days) || 0} dias · nível ${Number(snapshot.access_level) || 1}</p><small>${esc(snapshot.description || "Sem descrição")}</small></article>`;
+        }).join("")}</div>`
+      : '<div class="empty">Ainda não há versões registradas. O histórico começa após a migração e a próxima alteração do plano.</div>';
+    showModal("Histórico de versões do plano", content, () => true);
+  } catch (error) {
+    toast(error.message || "Não foi possível carregar as versões do plano.");
+  }
 }
 
 async function loadAdminPlans() {
@@ -856,6 +919,7 @@ function activateAdminTab(name) {
   if (name === "subscriptions") loadAdminSubscriptions();
   if (name === "customers") loadAdminCustomers();
   if (name === "payments") loadAdminStorePayments();
+  if (name === "history") loadAdminHistory();
 }
 
 const previousSubscriptionRender = render;
@@ -909,12 +973,44 @@ document.addEventListener("click", async (event) => {
     await loadAdminStorePayments();
     return;
   }
+  if (event.target.closest("[data-admin-history-reload]")) {
+    await loadAdminHistory();
+    return;
+  }
   if (event.target.closest("[data-admin-customers-reload]")) {
     await loadAdminCustomers();
     return;
   }
   if (event.target.closest("[data-admin-subscriptions-reload]")) {
     await loadAdminSubscriptions();
+    return;
+  }
+  const restoreRecovery = event.target.closest("[data-recovery-restore]");
+  if (restoreRecovery) {
+    const deletedAccount = restoreRecovery.dataset.recoveryAction === "delete";
+    const prompt = deletedAccount
+      ? "Restaurar esta cópia na conta recadastrada com o mesmo e-mail? Os dados atuais dessa conta serão substituídos."
+      : "Restaurar esta cópia? O estado financeiro atual da conta será substituído pelo backup selecionado.";
+    if (!window.confirm(prompt)) return;
+    restoreRecovery.disabled = true;
+    try {
+      if (deletedAccount) {
+        await adminCall({ action: "restore-recovery-to-recreated-account", recovery_id: restoreRecovery.dataset.recoveryRestore });
+      } else {
+        await adminCall({ action: "restore-wipe", id: restoreRecovery.dataset.recoveryTarget, recovery_id: restoreRecovery.dataset.recoveryRestore });
+      }
+      toast("Cópia restaurada.");
+      await loadAdminHistory();
+      if (!deletedAccount) await loadAdminCustomers();
+    } catch (error) {
+      toast(error.message || "Não foi possível restaurar a cópia.");
+      restoreRecovery.disabled = false;
+    }
+    return;
+  }
+  const planHistory = event.target.closest("[data-plan-history]");
+  if (planHistory) {
+    await showAdminPlanVersions(planHistory.dataset.planHistory);
     return;
   }
   const verifyPayment = event.target.closest("[data-payment-verify]");
@@ -1176,6 +1272,8 @@ async function saveAdminPlanForm(event) {
     status.classList.add("is-error");
     return;
   }
+  const priceLabel = isFree ? "Gratuito" : subscriptionMoney(priceCents);
+  if (!window.confirm(`Prévia do plano\n\n${name}\nNível ${accessLevel} · ${priceLabel} por ${durationDays} dias\n${form.elements.is_active.checked ? "Visível para novos usuários" : "Oculto do catálogo"}\n\n${values.id ? "Confirmar alteração?" : "Confirmar criação?"}`)) return;
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = true;
   status.textContent = "Salvando…";

@@ -479,6 +479,33 @@ export const Route = createFileRoute("/api/public/subscriptions")({
           }
 
           if (!isAdmin) return json({ error: "Acesso negado." }, 403);
+          const adminData = supabaseAdmin as any;
+          const recordPlanAdminEvent = async (action: string, beforeData: unknown, afterData: unknown, targetUserId: string | null = null) => {
+            const { data: actor } = await supabaseAdmin.auth.admin.getUserById(auth.userId);
+            const { data: target } = targetUserId
+              ? await supabaseAdmin.auth.admin.getUserById(targetUserId)
+              : { data: { user: null } };
+            const { error } = await adminData.from("admin_audit_log").insert({
+              actor_user_id: auth.userId,
+              actor_email: actor.user?.email || "",
+              target_user_id: targetUserId,
+              target_email: target.user?.email || "",
+              action,
+              reason: String(body["reason"] || "Alteração no catálogo de planos pelo Admin").trim().slice(0, 500),
+              before_data: beforeData ?? null,
+              after_data: afterData ?? null,
+            });
+            if (error) console.error("[admin] Could not write plan audit event", { code: error.code || "unknown" });
+          };
+          if (body.action === "admin-plan-versions") {
+            const planId = String(body.id || "");
+            if (!/^[0-9a-f-]{36}$/i.test(planId)) return json({ error: "Plano inválido." }, 400);
+            const { data: versions, error } = await adminData.from("subscription_plan_versions")
+              .select("id, plan_id, version_number, change_type, changed_by, snapshot, created_at")
+              .eq("plan_id", planId).order("version_number", { ascending: false }).limit(100);
+            if (error) return json({ error: "Não foi possível carregar as versões do plano. Confira se a migração de histórico foi aplicada." }, 503);
+            return json({ versions: versions || [] });
+          }
           if (body.action === "admin-list-payment-orders") {
             const { data: orders, error } = await supabaseAdmin
               .from("payment_orders")
@@ -486,13 +513,27 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               .order("created_at", { ascending: false })
               .limit(500);
             if (error) return json({ error: "Não foi possível consultar os pedidos de pagamento." }, 503);
+            if (!orders?.length) return json({ orders: [] });
             const userIds = [...new Set((orders || []).map((order) => order.user_id))];
-            const users = await Promise.all(userIds.map(async (userId) => {
+            const [users, { data: accessRows, error: accessError }] = await Promise.all([Promise.all(userIds.map(async (userId) => {
               const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
               return [userId, data.user?.email || "E-mail indisponível"] as const;
-            }));
+            })), supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, expires_at, access_level_override").in("user_id", userIds)]);
+            if (accessError) return json({ error: "Não foi possível consultar o estado de acesso dos clientes." }, 503);
             const emailByUser = new Map(users);
-            return json({ orders: (orders || []).map((order) => ({ ...order, email: emailByUser.get(order.user_id) || "E-mail indisponível" })) });
+            const accessByUser = new Map((accessRows || []).map((row) => [row.user_id, row]));
+            const { data: plans } = await supabaseAdmin.from("subscription_plans").select("id, name, access_level");
+            const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
+            return json({ orders: (orders || []).map((order) => {
+              const access = accessByUser.get(order.user_id);
+              const active = Boolean(access && ["active", "trialing"].includes(access.status) && (!access.expires_at || Date.parse(access.expires_at) > Date.now()));
+              const plan = access?.plan_id ? planById.get(access.plan_id) : null;
+              const staticCheckout = order.checkout_url?.startsWith("https://loja.infinitepay.io/");
+              const reconciliationStatus = order.status === "paid" && !order.auth_synced_at ? "access_sync_pending" : order.status === "pending" && (staticCheckout || !order.transaction_nsu) ? "manual_match_required" : "matched";
+              return { ...order, email: emailByUser.get(order.user_id) || "E-mail indisponível", reconciliation_status: reconciliationStatus,
+                access_status: active ? "Ativo" : access?.status === "canceled" ? "Cancelado" : access?.status === "expired" ? "Expirado" : "Sem acesso ativo",
+                access_plan: plan?.name || null, access_level: access?.access_level_override || plan?.access_level || null, access_expires_at: access?.expires_at || null };
+            }) });
           }
           if (body.action === "admin-check-payment-order") {
             const orderId = String(body.id || "");
@@ -502,7 +543,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             if (!transactionNsu || transactionNsu.length > 200 || !slug || slug.length > 200)
               return json({ error: "Informe o transaction_nsu e o slug do comprovante ou retorno da InfinitePay." }, 400);
             const { data: order, error } = await supabaseAdmin.from("payment_orders")
-              .select("id, order_nsu, checkout_url, status")
+              .select("id, order_nsu, user_id, checkout_url, status")
               .eq("id", orderId)
               .maybeSingle();
             if (error || !order) return json({ error: "Pedido não encontrado." }, 404);
@@ -514,6 +555,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
                 transactionNsu,
                 invoiceSlug: slug,
               });
+              if (result.paid) await recordPlanAdminEvent("payment.reconciled", { status: order.status }, { status: "paid", transaction_nsu: transactionNsu, invoice_slug: slug }, order.user_id);
               return json({ ...result, orderNsu: order.order_nsu }, result.paid ? 200 : 202);
             } catch (error) {
               return json({ error: error instanceof Error ? error.message : "Não foi possível verificar o pagamento." }, 503);
@@ -592,6 +634,8 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               .update({ auth_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() })
               .eq("id", orderId);
             if (syncError) return json({ error: "O acesso foi liberado; a conferência será concluída na próxima atualização." }, 503);
+            if (!(await recordPlanAdminEvent("payment.manually_approved", { status: requestedOrder.status }, { status: "paid", access_level: approval.access_level, expires_at: approval.expires_at, order_nsu: requestedOrder.order_nsu }, approval.user_id)))
+              console.error("[admin] Could not write payment approval audit event");
             return json({ ok: true, expiresAt: approval.expires_at, accessLevel: approval.access_level, alreadyApproved: approval.already_paid });
           }
           if (body.action === "reject-store-payment") {
@@ -630,6 +674,8 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               .eq("id", orderId)
               .eq("status", "pending");
             if (rejectError) return json({ error: "A decisão não foi concluída. A solicitação continua visível para nova tentativa." }, 503);
+            if (!(await recordPlanAdminEvent("payment.request_rejected", { status: order.status }, { status: "canceled", reason: "Rejeitado pelo administrador" }, order.user_id)))
+              console.error("[admin] Could not write payment rejection audit event");
             return json({ ok: true });
           }
           if (body.action === "sync-commercial-plans") {
@@ -809,7 +855,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Plano inválido." }, 400);
               const { data: existing, error: existingError } = await supabaseAdmin
                 .from("subscription_plans")
-                .select("id, slug, is_free")
+                .select("id, slug, name, description, price_cents, duration_days, access_level, member_limit, is_free, is_active")
                 .eq("id", id)
                 .maybeSingle();
               if (existingError || !existing) return json({ error: "Plano não encontrado." }, 404);
@@ -827,6 +873,16 @@ export const Route = createFileRoute("/api/public/subscriptions")({
                 })
                 .eq("id", id);
               if (error) return json({ error: planWriteErrorMessage(error, "atualizar") }, 500);
+              await recordPlanAdminEvent("plan.updated", existing, {
+                ...existing,
+                name,
+                description,
+                price_cents: existing.is_free ? 0 : priceCents,
+                duration_days: durationDays,
+                access_level: accessLevel,
+                member_limit: existing.is_free ? 1 : memberLimit,
+                is_active: existing.is_free ? true : isActive,
+              });
               return json({ ok: true });
             }
             const { data: created, error } = await supabaseAdmin.from("subscription_plans").insert({
@@ -840,6 +896,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               is_active: isActive,
             }).select("id").single();
             if (error) return json({ error: planWriteErrorMessage(error, "criar") }, 500);
+            await recordPlanAdminEvent("plan.created", null, { id: created.id, name, description, price_cents: priceCents, duration_days: durationDays, access_level: accessLevel, member_limit: memberLimit, is_active: isActive });
             return json({ ok: true, id: created.id });
           }
           if (body.action === "archive-plan") {
@@ -857,6 +914,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               .update({ is_active: !plan.is_active, updated_at: new Date().toISOString() })
               .eq("id", id);
             if (error) return json({ error: "Não foi possível atualizar a disponibilidade do plano." }, 500);
+            await recordPlanAdminEvent("plan.visibility_changed", plan, { ...plan, is_active: !plan.is_active });
             return json({ ok: true });
           }
           return json({ error: "Ação desconhecida." }, 400);

@@ -115,7 +115,10 @@ const originalUserEnhancementsAct = act;
 act = function (action, id, index) {
   if (action === "duplicate-item") {
     const item = db.items.find(entry => String(entry.id) === String(id));
-    if (item) openItem(item.kind, null, item);
+    if (!item || authUser?.readOnly) return;
+    // Open a new-entry form prefilled from the chosen record. The user confirms
+    // the copy through the normal save flow, so no transaction is silently added.
+    openItem(item.kind, null, item);
     return;
   }
   originalUserEnhancementsAct(action, id, index);

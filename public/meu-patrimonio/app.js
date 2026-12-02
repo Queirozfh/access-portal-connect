@@ -2245,7 +2245,7 @@ async function loadAccesses() {
           .map((a) => {
             let expired = a.expiresAt && new Date(a.expiresAt).getTime() <= Date.now(),
               expiry = a.expiresAt ? new Date(a.expiresAt).toLocaleString("pt-BR") : "Sem prazo";
-            return `<div class="access-row"><div class="access-info"><strong>${esc(a.name)} — ${esc(a.email)}</strong>${expired ? '<span class="access-expired">Prazo encerrado</span>' : a.suspended ? '<span class="access-expired">Suspenso</span>' : `<span class="access-valid">${a.expiresAt ? "Ativo" : "Permanente"}</span>`}<small>Criado em ${new Date(a.createdAt).toLocaleDateString("pt-BR")} · ${a.lastAccessAt ? `último acesso ${new Date(a.lastAccessAt).toLocaleString("pt-BR")}` : "ainda não entrou"}<br>${a.monthCount} lançamento(s) neste mês · ${a.totalCount} no total · última alteração ${new Date(a.lastChangedAt || a.createdAt).toLocaleString("pt-BR")}<br>IA: ${a.aiUsed} de ${a.aiLimit ?? 4} usos em ${monthLabel(a.aiMonth)} · renova dia 1º (Fortaleza)<br>${a.expiresAt ? `Válido até ${expiry}` : "Sem prazo de expiração"}</small></div><div class="access-actions"><label class="bill-toggle">Permitir IA: <select data-ai-user="${a.id}" aria-label="Permitir IA para ${esc(a.email)}"><option value="true" ${a.aiEnabled ? "selected" : ""}>Sim</option><option value="false" ${!a.aiEnabled ? "selected" : ""}>Não</option></select></label><label class="bill-toggle">Limite IA: <input class="ai-limit-input" type="number" min="0" max="10000" step="1" data-ai-limit="${a.id}" value="${Number(a.aiLimit ?? 4)}" aria-label="Limite mensal de IA para ${esc(a.email)}"></label><button class="mini-btn" data-action="access-name" data-id="${a.id}">Editar nome</button><button class="mini-btn" data-action="access-clear" data-id="${a.id}">Apagar dados</button><button class="mini-btn" data-action="access-toggle" data-id="${a.id}">${expired ? "Prazo" : a.suspended ? "Reativar" : "Suspender"}</button><button class="mini-btn" data-action="access-term" data-id="${a.id}">Prazo</button><button class="mini-btn" data-action="access-password" data-id="${a.id}">Nova senha</button><button class="mini-btn" data-action="access-delete" data-id="${a.id}" aria-label="Excluir acesso">🗑</button></div></div>`;
+            return `<div class="access-row"><div class="access-info"><strong>${esc(a.name)} — ${esc(a.email)}</strong>${expired ? '<span class="access-expired">Prazo encerrado</span>' : a.suspended ? '<span class="access-expired">Suspenso</span>' : `<span class="access-valid">${a.expiresAt ? "Ativo" : "Permanente"}</span>`}<small>Criado em ${new Date(a.createdAt).toLocaleDateString("pt-BR")} · ${a.lastAccessAt ? `último acesso ${new Date(a.lastAccessAt).toLocaleString("pt-BR")}` : "ainda não entrou"}<br>${a.monthCount} lançamento(s) neste mês · ${a.totalCount} no total · última alteração ${new Date(a.lastChangedAt || a.createdAt).toLocaleString("pt-BR")}<br>IA: ${a.aiUsed} de ${a.aiLimit ?? 4} usos em ${monthLabel(a.aiMonth)} · renova dia 1º (Fortaleza)<br>${a.expiresAt ? `Válido até ${expiry}` : "Sem prazo de expiração"}</small></div><div class="access-actions"><label class="bill-toggle">Permitir IA: <select data-ai-user="${a.id}" aria-label="Permitir IA para ${esc(a.email)}"><option value="true" ${a.aiEnabled ? "selected" : ""}>Sim</option><option value="false" ${!a.aiEnabled ? "selected" : ""}>Não</option></select></label><label class="bill-toggle">Limite IA: <input class="ai-limit-input" type="number" min="0" max="10000" step="1" data-ai-limit="${a.id}" value="${Number(a.aiLimit ?? 4)}" aria-label="Limite mensal de IA para ${esc(a.email)}"></label><button class="mini-btn" data-action="access-name" data-id="${a.id}">Editar nome</button><button class="mini-btn" data-action="access-clear" data-id="${a.id}">Apagar dados</button>${a.recoveryId ? `<button class="mini-btn" data-action="access-restore" data-id="${a.id}" title="Disponível até ${esc(new Date(a.recoveryExpiresAt).toLocaleString("pt-BR"))}">Restaurar cópia</button>` : ""}<button class="mini-btn" data-action="access-toggle" data-id="${a.id}">${expired ? "Prazo" : a.suspended ? "Reativar" : "Suspender"}</button><button class="mini-btn" data-action="access-term" data-id="${a.id}">Prazo</button><button class="mini-btn" data-action="access-password" data-id="${a.id}">Nova senha</button><button class="mini-btn" data-action="access-delete" data-id="${a.id}" aria-label="Excluir acesso">🗑</button></div></div>`;
           })
           .join("")
       : '<div class="empty">Nenhum acesso concedido ainda.</div>';
@@ -2327,12 +2327,21 @@ function manageAccess(action, id) {
     return;
   }
   if (action === "access-clear") {
-    if (!confirm(`Apagar todos os dados de ${a.name}? Esta ação não pode ser desfeita.`)) return;
-    accessRequest(`/api/accesses/${id}/data`, "PATCH", {})
+    if (!confirm(`Apagar todos os dados de ${a.name}? Uma cópia poderá ser restaurada pelo Admin durante 30 dias.`)) return;
+    const reason = prompt("Motivo da limpeza (opcional):", "Solicitação administrativa");
+    if (reason === null) return;
+    accessRequest(`/api/accesses/${id}/data`, "PATCH", { reason })
       .then(() => {
         render();
-        toast("Dados apagados");
+        toast("Dados apagados. Cópia recuperável criada por 30 dias.");
       })
+      .catch((error) => toast(error.message));
+    return;
+  }
+  if (action === "access-restore") {
+    if (!confirm(`Restaurar a cópia de segurança de ${a.name}? Os dados atuais desta conta serão substituídos.`)) return;
+    adminCall({ action: "restore-wipe", id })
+      .then(() => { render(); toast("Cópia restaurada"); })
       .catch((error) => toast(error.message));
     return;
   }
@@ -2349,9 +2358,9 @@ function manageAccess(action, id) {
   }
   if (
     action === "access-delete" &&
-    confirm(`Revogar o acesso de ${a.name}? Os dados deste perfil também serão apagados.`)
+    confirm(`Revogar o acesso de ${a.name}? Uma cópia dos dados poderá ser restaurada para uma conta recadastrada com o mesmo e-mail durante 30 dias.`)
   )
-    accessRequest(`/api/accesses/${id}`, "DELETE")
+    accessRequest(`/api/accesses/${id}`, "DELETE", { reason: "Revogação pelo Admin" })
       .then(() => {
         render();
         toast("Acesso removido");
