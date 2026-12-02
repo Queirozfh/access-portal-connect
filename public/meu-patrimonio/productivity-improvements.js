@@ -31,9 +31,7 @@ enhancedHome = function () {
   let html = productivityHomeBase();
   if (typeof isBusinessProfile === "function" && isBusinessProfile()) return html;
   const insertion = `${productivityOnboardingCard()}<section class="card home-actionable"><div class="section-head"><div><span class="eyebrow">PENDÊNCIAS ACIONÁVEIS</span><h3>O que merece sua atenção</h3></div></div>${productivityActionableMarkup()}</section>${productivityDashboardPreferences()}`;
-  const anchor = html.indexOf('<section class="premium-hero">');
-  if (anchor >= 0) html = html.slice(0, anchor) + insertion + html.slice(anchor);
-  return html;
+  return `${html}${insertion}`;
 };
 function productivityActionableMarkup() {
   const uncategorized = (db.items || []).filter(item => item.kind === "expense" && inMonth(item) && !String(item.category || "").trim());
