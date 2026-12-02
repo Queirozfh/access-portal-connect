@@ -213,7 +213,8 @@ function flushPendingState() {
           });
         if (response.status === 409) {
           stateConflict = true;
-          showSyncConflict();
+          const conflict = await response.json().catch(() => ({}));
+          showSyncConflict(conflict.error || "Há uma alteração simultânea que precisa ser conferida.");
           break;
         }
         if (response.status === 403) {
@@ -230,21 +231,16 @@ function flushPendingState() {
         if (!response.ok) throw Error("Não foi possível sincronizar as alterações pendentes.");
         const saved = await response.json();
         stateUpdatedAt = saved.updated_at || stateUpdatedAt;
-        if (localStorage.getItem(queueKey) === queued) localStorage.removeItem(queueKey);
-        else {
-          // A newer local edit may have replaced this queue entry while the
-          // request was in flight. Rebase it only when it shares this request's
-          // original server version; unrelated edits still get a 409.
-          const latest = localStorage.getItem(queueKey);
-          if (latest) {
-            try {
-              const next = JSON.parse(latest);
-              if (next.expected_updated_at === marker.expected_updated_at) {
-                next.expected_updated_at = stateUpdatedAt;
-                localStorage.setItem(queueKey, JSON.stringify(next));
-              }
-            } catch {}
-          }
+        const sameQueue = localStorage.getItem(queueKey) === queued;
+        if (sameQueue) localStorage.removeItem(queueKey);
+        // Keep a newer local queue on its original base version. Rebasing its
+        // full JSON onto the new timestamp would make remote-only fields look
+        // like local deletions on its next save.
+        if (saved.merged && sameQueue && !hasActiveFinancialEdit()) {
+          await readCloudState();
+          render();
+          const status = document.querySelector("#saveStatus");
+          if (status) status.textContent = "Alterações combinadas e sincronizadas";
         }
       }
       if (stateConflict) return;
@@ -289,10 +285,10 @@ function save() {
   document.querySelector("#saveStatus").textContent = navigator.onLine ? "Salvando…" : "Offline · alterações em fila";
   if (navigator.onLine) flushPendingState();
 }
-function showSyncConflict() {
+function showSyncConflict(details = "Suas alterações foram preservadas neste aparelho.") {
   const status = document.querySelector("#saveStatus");
   if (!status) return;
-  status.innerHTML = 'Conflito de sincronização · suas alterações estão preservadas neste aparelho. <button type="button" class="mini-btn" id="export-local-state">Baixar cópia local</button> <button type="button" class="mini-btn" id="discard-local-state">Descartar cópia e recarregar</button>';
+  status.innerHTML = `${esc(details)} <button type="button" class="mini-btn" id="export-local-state">Baixar cópia local</button> <button type="button" class="mini-btn" id="discard-local-state">Descartar cópia e recarregar</button>`;
   status.setAttribute("role", "alert");
   status.querySelector("#export-local-state")?.addEventListener("click", () => {
     const queued = localStorage.getItem("cdm-pending-state-" + accountRow);
@@ -366,6 +362,7 @@ async function refreshFinancialStateFromOtherDevices() {
       render();
       const status = document.querySelector("#saveStatus");
       if (status) status.textContent = "Dados sincronizados de outro dispositivo";
+      toast("Atualização recebida de outro dispositivo.");
     }
   } catch {
     // A falha de uma checagem em segundo plano não interrompe o uso do aplicativo.
@@ -594,7 +591,7 @@ async function startAuthenticatedApp() {
   clearInterval(authTimer);
   authTimer = setInterval(refreshAccess, 60000);
   clearInterval(financialSyncTimer);
-  financialSyncTimer = setInterval(refreshFinancialStateFromOtherDevices, 60000);
+  financialSyncTimer = setInterval(refreshFinancialStateFromOtherDevices, 15000);
   refreshFinancialStateFromOtherDevices();
   document.querySelector("#passwordButton").onclick = openChangePassword;
   document.querySelector("#themeToggle").onclick = toggleTheme;

@@ -127,6 +127,13 @@
       "when": 1796256000001,
       "tag": "0017_admin_governance_audit_recovery_and_plan_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796256000002,
+      "tag": "0018_business_workspace_change_log",
+      "breakpoints": true
     }
   ]
 }
