@@ -43,6 +43,21 @@ function productivityActionableMarkup() {
   if (openShares.length) rows.push(`<div class="home-action-row"><span><strong>${openShares.length} pessoa(s) com valor a receber</strong><small>Confira os acertos pendentes de ${esc(monthLabel(selected()))}.</small></span><button type="button" class="mini-btn" data-page="cobrancas">Ver cobranças</button></div>`);
   return rows.length ? rows.join("") : '<div class="empty home-action-empty">Nenhuma pendência acionável identificada neste mês.</div>';
 }
+const productivitySafeSpendBase = enhancementSafeSpendCard;
+enhancementSafeSpendCard = function () {
+  const today = new Date(), month = selected();
+  if (month !== isoMonth(today)) return "";
+  const budgets = db.settings.monthlyBudgets?.[month] || {};
+  const limits = Object.entries(budgets).map(([category, value]) => [category, Math.max(0, Number(value) || 0)]).filter(([, value]) => value > 0);
+  const totalLimit = limits.reduce((sum, [, value]) => sum + value, 0);
+  if (!totalLimit) return productivitySafeSpendBase();
+  const categories = new Set(limits.map(([category]) => category));
+  const budgetedItems = typeItems("expense", month).filter(item => categories.has(item.category || "Sem categoria"));
+  const spent = budgetedItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const daysLeft = Math.max(1, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1);
+  const available = totalLimit - spent, exceeded = available < 0;
+  return `<section class="card daily-safe-spend"><div><span class="eyebrow">GASTO SEGURO DIÁRIO</span><h3 class="${exceeded ? "negative" : ""}">${money(Math.max(0, available) / daysLeft)} <small>por dia</small></h3><p>${exceeded ? `As categorias orçadas ultrapassaram os limites em ${money(-available)}.` : `${money(available)} restantes nos limites configurados`} · ${daysLeft} dia(s), incluindo hoje. Considera somente categorias com limite e lançamentos comprometidos deste mês (${budgetedItems.length} item(ns)).</p></div><button class="btn secondary" data-page="orcamento">Ver orçamento</button></section>`;
+};
 function productivityApplyWidgetVisibility() {
   const visible = db.settings.homeWidgets || {};
   const selectors = { safeSpend: ".daily-safe-spend", bestCard: ".best-card-panel", installments: ".installment-radar", comparison: ".month-category-comparison" };

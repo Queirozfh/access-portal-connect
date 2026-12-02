@@ -234,8 +234,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const [permissions, usage, accountSubscriptions, availablePlans] = await Promise.all([
               supabaseAdmin.from("ai_account_access").select("user_id, enabled"),
               supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
-              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, expires_at, access_level_override"),
-              supabaseAdmin.from("subscription_plans").select("id, name, access_level"),
+              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
+              supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
             ]);
             if (permissions.error || usage.error || accountSubscriptions.error || availablePlans.error)
               return json({ error: "Não foi possível consultar acessos, assinaturas e consumo de IA." }, 503);
@@ -244,12 +244,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const subscriptionByUser = new Map((accountSubscriptions.data || []).map((row) => [row.user_id, row]));
             const planById = new Map((availablePlans.data || []).map((plan) => [plan.id, plan]));
             const { data: rows } = await supabaseAdmin.from("app_state").select("id, json, updated_at");
-            const [{ data: subscriptions }, { data: plans }] = await Promise.all([
-              supabaseAdmin
-                .from("user_subscriptions")
-                .select("user_id, plan_id, status, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
-              supabaseAdmin.from("subscription_plans").select("id, access_level, name, duration_days, price_cents, is_free"),
-            ]);
+            const subscriptions = accountSubscriptions.data;
+            const plans = availablePlans.data;
             const planLevels = new Map((plans || []).map((plan) => [plan.id, plan.access_level]));
             const subscribedLevels = new Map<string, number>();
             for (const subscription of subscriptions || []) {
