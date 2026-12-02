@@ -2238,7 +2238,7 @@ async function loadAccesses() {
   let target = document.querySelector("#accessRows");
   if (!target) return;
   try {
-    let result = await accessRequest(`/api/accesses?month=${encodeURIComponent(selected())}`);
+    let result = await accessRequest(`/api/accesses?month=${encodeURIComponent(selected())}&page=${Number(window.adminUsersPage) || 1}`);
     accessCache = result.accesses || [];
     target.innerHTML = accessCache.length
       ? accessCache
