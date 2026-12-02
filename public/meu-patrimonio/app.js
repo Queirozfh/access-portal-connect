@@ -1293,7 +1293,7 @@ function updateBulkSelectionUi() {
     button = document.querySelector("[data-action=delete-selected]"),
     label = document.querySelector("#bulkSelectionLabel"),
     totalLabel = document.querySelector("#bulkSelectionTotal"),
-    all = document.querySelector("[data-select-all]");
+    all = [...document.querySelectorAll("[data-select-all]")];
   if (button) {
     button.onclick = deleteSelectedItems;
     button.disabled = !count;
@@ -1304,10 +1304,10 @@ function updateBulkSelectionUi() {
     totalLabel.hidden = !count;
     totalLabel.textContent = count ? `Soma dos valores: ${money(selectedTotal)}` : "";
   }
-  if (all) {
-    all.checked = boxes.length > 0 && count === boxes.length;
-    all.indeterminate = count > 0 && count < boxes.length;
-  }
+  all.forEach((checkbox) => {
+    checkbox.checked = boxes.length > 0 && count === boxes.length;
+    checkbox.indeterminate = count > 0 && count < boxes.length;
+  });
   let assignButton = document.querySelector("[data-action=assign-card-selected]"),
     cardSelect = document.querySelector("[data-bulk-card]");
   if (assignButton) {

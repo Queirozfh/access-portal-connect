@@ -177,6 +177,10 @@ function businessWorkspaceMemberMarkup(workspace, member) {
   return `<div class="workspace-member"><span class="workspace-avatar" aria-hidden="true">${esc((member.name || member.email || '?').trim().slice(0,1).toUpperCase())}</span><span class="workspace-member-copy"><strong>${esc(member.name || 'Usuário')}</strong><small>${esc(member.email)}</small></span>${controls}</div>`;
 }
 
+function businessWorkspaceRoleGuide() {
+  return `<details class="card workspace-role-guide"><summary>O que cada função pode fazer</summary><div class="workspace-role-guide-grid"><article><strong>Titular</strong><p>Acesso completo, controle do espaço e responsabilidade pelo plano.</p></article><article><strong>Administrador</strong><p>Acesso completo aos dados PJ e gerenciamento da equipe, sem acesso aos dados PF do titular.</p></article><article><strong>Financeiro</strong><p>Consulta e operação dos lançamentos e relatórios financeiros; não administra segurança nem exporta a cópia completa.</p></article><article><strong>Colaborador</strong><p>Consulta e inclusão de lançamentos, sem acesso à administração de equipe, segurança ou exclusão de registros.</p></article><article><strong>Contador · somente leitura</strong><p>Consulta dados e relatórios e pode exportar relatórios; não altera lançamentos.</p></article></div></details>`;
+}
+
 function businessWorkspacePage() {
   const catalog = businessWorkspaceCatalog;
   const active = catalog.workspaces.find(workspace => workspace.id === activeBusinessWorkspaceId);
@@ -196,7 +200,7 @@ function businessWorkspacePage() {
   const setupError = businessWorkspaceLoadError && /migra|tabela|workspace|espaço/i.test(businessWorkspaceLoadError)
     ? `<div class="auth-error workspace-error">${esc(businessWorkspaceLoadError)}</div>` : '';
   const privacyNotice = `<aside class="workspace-privacy-notice" role="note"><span aria-hidden="true">◆</span><div><strong>Dados empresariais isolados</strong><p>Convidados acessam apenas o espaço PJ indicado. Os dados PF do titular não são incluídos no convite nem ficam disponíveis aos membros.</p></div></aside>`;
-  return `${welcome('Empresas compartilhadas', null, '')}<div class="welcome workspace-intro"><p>Trabalhe com sua equipe nos mesmos registros financeiros, com permissões por função e dados separados do perfil pessoal.</p></div>${privacyNotice}${setupError}${invitations ? `<section class="card workspace-invitations"><div class="section-head"><div><h2>Convites recebidos</h2><p>Os convites são pessoais e válidos apenas para o seu e-mail.</p></div></div><div class="workspace-invitation-list">${invitations}</div></section>` : ''}${create}${plans ? `<section class="card workspace-list-section"><div class="section-head"><div><h2>Seus espaços</h2><p>Selecione a empresa em que deseja trabalhar.</p></div></div><div class="workspace-list">${plans}</div></section>` : ''}${detail}${warning}`;
+  return `${welcome('Empresas compartilhadas', null, '')}<div class="welcome workspace-intro"><p>Trabalhe com sua equipe nos mesmos registros financeiros, com permissões por função e dados separados do perfil pessoal.</p></div>${privacyNotice}${businessWorkspaceRoleGuide()}${setupError}${invitations ? `<section class="card workspace-invitations"><div class="section-head"><div><h2>Convites recebidos</h2><p>Os convites são pessoais e válidos apenas para o seu e-mail.</p></div></div><div class="workspace-invitation-list">${invitations}</div></section>` : ''}${create}${plans ? `<section class="card workspace-list-section"><div class="section-head"><div><h2>Seus espaços</h2><p>Selecione a empresa em que deseja trabalhar.</p></div></div><div class="workspace-list">${plans}</div></section>` : ''}${detail}${warning}`;
 }
 
 async function refreshBusinessWorkspaceView() {
