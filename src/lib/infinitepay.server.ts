@@ -40,6 +40,7 @@ export async function verifyAndActivateInfinitePayOrder(input: InfinitePayPaymen
     .maybeSingle();
   if (orderError || !order) throw new Error("Pedido de pagamento não encontrado.");
   if (order.status === "refunded") throw new Error("Este pagamento foi estornado.");
+  if (order.status === "canceled") throw new Error("Este pedido foi cancelado e não pode liberar acesso.");
   if (
     order.status === "paid" &&
     (order.transaction_nsu !== input.transactionNsu || order.invoice_slug !== input.invoiceSlug)

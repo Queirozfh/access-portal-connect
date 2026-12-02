@@ -96,6 +96,116 @@ export const Route = createFileRoute("/api/public/admin-users")({
         const writeState = (uid: string, j: string) =>
           supabaseAdmin.from("app_state").upsert({ id: uid, json: j, updated_at: new Date().toISOString() });
         switch (body.action) {
+          case "customer-management-list": {
+            const [{ data: userPage, error: userError }, { data: subscriptions, error: subscriptionError },
+              { data: plans, error: planError }, { data: orders, error: orderError }] = await Promise.all([
+              a.listUsers({ perPage: 1000 }),
+              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, pending_plan_id, pending_requested_at"),
+              supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
+              supabaseAdmin.from("payment_orders").select("user_id, plan_name, amount_cents, duration_days, status, paid_at, created_at, order_nsu, transaction_nsu")
+                .order("created_at", { ascending: false }).limit(10000),
+            ]);
+            if (userError || subscriptionError || planError || orderError)
+              return json({ error: "Não foi possível carregar clientes e assinaturas." }, 503);
+            const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
+            const subscriptionByUser = new Map((subscriptions || []).map((sub) => [sub.user_id, sub]));
+            const historyByUser = new Map<string, typeof orders>();
+            for (const order of orders || []) {
+              const current = historyByUser.get(order.user_id) || [];
+              current.push(order);
+              historyByUser.set(order.user_id, current);
+            }
+            const clients = userPage.users.filter((user) => user.id !== adminId).map((user) => {
+              const sub = subscriptionByUser.get(user.id);
+              const plan = sub?.plan_id ? planById.get(sub.plan_id) : null;
+              const history = (historyByUser.get(user.id) || []).map((order) => ({
+                order_nsu: order.order_nsu,
+                plan_name: order.plan_name,
+                amount_cents: order.amount_cents,
+                status: order.status,
+                paid_at: order.paid_at,
+                created_at: order.created_at,
+                transaction_nsu: order.transaction_nsu,
+              }));
+              const paidCount = history.filter((entry) => entry.status === "paid").length;
+              const expiry = sub?.expires_at || null;
+              const isActive = Boolean(sub && ["active", "trialing"].includes(sub.status) && (!expiry || Date.parse(expiry) > Date.now()));
+              return {
+                id: user.id,
+                email: user.email || "",
+                name: typeof user.user_metadata?.["name"] === "string" ? user.user_metadata["name"] : "",
+                created_at: user.created_at,
+                banned: Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now()),
+                status: sub?.status || "sem_assinatura",
+                active: isActive,
+                plan: plan ? { id: plan.id, name: plan.name, access_level: plan.access_level, duration_days: plan.duration_days, price_cents: plan.price_cents } : null,
+                expires_at: expiry,
+                started_at: sub?.started_at || null,
+                paid_subscription_count: paidCount,
+                total_payment_orders: history.length,
+                payment_history: history.slice(0, 30),
+              };
+            });
+            return json({ clients, plans: plans || [] });
+          }
+          case "invite-customer": {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255)
+              return json({ error: "Informe um e-mail válido." }, 400);
+            if (!name) return json({ error: "Informe o nome do cliente." }, 400);
+            const appUrl = process.env["PUBLIC_APP_URL"]?.trim();
+            let redirectTo: string | undefined;
+            if (appUrl) {
+              try {
+                const url = new URL(appUrl);
+                if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+                  return json({ error: "A URL pública do aplicativo não está configurada corretamente." }, 503);
+                redirectTo = `${url.toString().replace(/\/$/, "")}/meu-patrimonio/index.html`;
+              } catch { return json({ error: "A URL pública do aplicativo não está configurada corretamente." }, 503); }
+            }
+            const { data, error } = await a.inviteUserByEmail(email, {
+              data: { name },
+              ...(redirectTo ? { redirectTo } : {}),
+            });
+            if (error || !data.user) return json({ error: /already|registered/i.test(error?.message || "") ? "Este e-mail já possui cadastro." : "Não foi possível enviar o convite. Confira a configuração de e-mail do Supabase." }, 400);
+            const currentMetadata = (data.user.app_metadata || {}) as Record<string, unknown>;
+            const [{ error: stateError }, { error: metadataError }] = await Promise.all([
+              writeState(data.user.id, blank(name)),
+              a.updateUserById(data.user.id, { app_metadata: { ...currentMetadata, access_level: 1 } }),
+            ]);
+            if (stateError || metadataError) {
+              await a.deleteUser(data.user.id);
+              await supabaseAdmin.from("app_state").delete().eq("id", data.user.id);
+              return json({ error: "O convite foi iniciado, mas não foi possível preparar o perfil. Tente novamente." }, 503);
+            }
+            return json({ ok: true, email, name });
+          }
+          case "cancel-subscription": {
+            if (!/^[0-9a-f-]{36}$/i.test(id) || id === adminId)
+              return json({ error: "Cliente inválido." }, 400);
+            const now = new Date().toISOString();
+            const { data: sub, error: subError } = await supabaseAdmin.from("user_subscriptions")
+              .select("user_id").eq("user_id", id).maybeSingle();
+            if (subError) return json({ error: "Não foi possível consultar a assinatura." }, 503);
+            if (!sub) return json({ error: "Este cliente não possui assinatura para cancelar." }, 404);
+            const { error: orderError } = await supabaseAdmin.from("payment_orders")
+              .update({ status: "canceled", capture_method: "admin_canceled", updated_at: now })
+              .eq("user_id", id).eq("status", "pending");
+            if (orderError) return json({ error: "Não foi possível encerrar os pedidos de pagamento pendentes." }, 503);
+            const { error: cancelError } = await supabaseAdmin.from("user_subscriptions").update({
+              status: "canceled", expires_at: now, pending_plan_id: null, pending_requested_at: null, updated_at: now,
+            }).eq("user_id", id);
+            if (cancelError) return json({ error: "Não foi possível cancelar a assinatura." }, 503);
+            const { data: target } = await a.getUserById(id);
+            if (target.user) {
+              const metadata: Record<string, unknown> = { ...((target.user.app_metadata || {}) as Record<string, unknown>), expires_at: now };
+              delete metadata["provisional_access_level"];
+              delete metadata["provisional_access_expires_at"];
+              delete metadata["provisional_payment_order_id"];
+              const { error: metaError } = await a.updateUserById(id, { app_metadata: metadata });
+              if (metaError) return json({ error: "Assinatura cancelada, mas a sincronização do acesso precisa ser repetida." }, 503);
+            }
+            return json({ ok: true, canceledAt: now });
+          }
           case "list": {
             const { data, error } = await a.listUsers({ perPage: 1000 });
             if (error) return json({ error: error.message }, 500);

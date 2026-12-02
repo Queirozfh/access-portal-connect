@@ -512,11 +512,18 @@ function adminPlansMarkup() {
 }
 
 function adminPaymentRequestsMarkup() {
-  return `<div class="admin-plan-toolbar"><div><h2>Aprovação de pagamentos</h2><p>Confira a compra na Loja InfinitePay pelo e-mail do usuário antes de liberar o período completo.</p></div><button type="button" class="btn secondary" data-store-payments-reload>↻ Atualizar</button></div><div id="adminStorePaymentList"><p class="empty">Carregando solicitações…</p></div>`;
+  return `<div class="admin-plan-toolbar"><div><h2>Pagamentos e conciliação</h2><p>Consulte pedidos, status e data de quitação. A confirmação pode ser feita pela API InfinitePay, sem depender do webhook.</p></div><button type="button" class="btn secondary" data-store-payments-reload>↻ Atualizar</button></div><div class="subscription-payment-note">Para conferir manualmente, informe o <strong>transaction_nsu</strong> e o <strong>slug</strong> do retorno/comprovante. O servidor valida o pedido pelo order_nsu registrado e consulta a InfinitePay antes de liberar o plano. Pedidos da Loja com link estático continuam exigindo conferência administrativa.</div><div id="adminStorePaymentList"><p class="empty">Carregando pedidos…</p></div>`;
+}
+
+function adminCustomersMarkup() {
+  return `<div class="admin-plan-toolbar"><div><h2>Clientes e assinaturas</h2><p>Cadastre clientes por convite, acompanhe planos, histórico de pagamentos e situação de acesso.</p></div><button type="button" class="btn secondary" data-admin-customers-reload>↻ Atualizar</button></div>
+    <form class="admin-customer-invite" id="adminInviteCustomer"><label class="field"><span>Nome do cliente</span><input name="name" maxlength="60" required placeholder="Nome completo"></label><label class="field"><span>E-mail</span><input name="email" type="email" maxlength="255" required placeholder="cliente@exemplo.com"></label><button class="btn primary" type="submit">Enviar convite</button></form>
+    <p class="admin-customer-invite-note">O cliente recebe um convite para definir a própria senha. A conta começa no nível 1.</p>
+    <div id="adminCustomerList"><p class="empty">Carregando clientes…</p></div>`;
 }
 
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Aprovação de pagamentos</button></div>`;
+  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes e assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button></div>`;
 }
 
 function mountAdminTabs() {
@@ -537,9 +544,14 @@ function mountAdminTabs() {
   paymentsPane.dataset.adminPane = "payments";
   paymentsPane.hidden = true;
   paymentsPane.innerHTML = `<section class="card admin-plans-card">${adminPaymentRequestsMarkup()}</section>`;
+  const customersPane = document.createElement("div");
+  customersPane.className = "admin-tab-pane";
+  customersPane.dataset.adminPane = "customers";
+  customersPane.hidden = true;
+  customersPane.innerHTML = `<section class="card admin-plans-card">${adminCustomersMarkup()}</section>`;
   content.replaceChildren();
   content.insertAdjacentHTML("beforeend", adminTabsMarkup());
-  content.append(accessPane, plansPane, paymentsPane);
+  content.append(accessPane, customersPane, plansPane, paymentsPane);
   const planForm = plansPane.querySelector("#adminPlanForm");
   if (planForm) planForm.onsubmit = saveAdminPlanForm;
 }
@@ -549,22 +561,63 @@ async function loadAdminStorePayments() {
   if (!root) return;
   root.innerHTML = '<p class="empty">Carregando solicitações…</p>';
   try {
-    const result = await subscriptionsCall("POST", { action: "list-store-payment-requests" });
-    const requests = result.requests || [];
+    const result = await subscriptionsCall("POST", { action: "admin-list-payment-orders" });
+    const requests = result.orders || [];
     if (!requests.length) {
-      root.innerHTML = '<div class="empty">Nenhuma compra aguardando aprovação.</div>';
+      root.innerHTML = '<div class="empty">Nenhum pedido de pagamento foi registrado.</div>';
       return;
     }
     root.innerHTML = `<div class="admin-store-payment-list">${requests.map((request) => {
+      const isStore = request.checkout_url?.startsWith("https://loja.infinitepay.io/");
+      const statusLabel = ({ pending: "Pendente", paid: "Quitado", canceled: "Cancelado", refunded: "Estornado", payment_failed: "Falha no pagamento", checkout_failed: "Falha ao criar checkout" })[request.status] || request.status;
+      const statusClass = request.status === "paid" ? "enabled" : request.status === "pending" ? "pending" : "disabled";
       const syncPending = request.status === "paid" && !request.auth_synced_at;
+      const manualSyncPending = syncPending && request.capture_method === "manual_admin";
+      const verification = request.status === "pending" && !isStore
+        ? `<div class="admin-payment-verification"><label><span>transaction_nsu</span><input name="transaction_nsu" value="${esc(request.transaction_nsu || "")}" placeholder="Identificador da transação" maxlength="200"></label><label><span>slug do comprovante</span><input name="slug" value="${esc(request.invoice_slug || "")}" placeholder="Código da fatura" maxlength="200"></label><button type="button" class="btn primary" data-payment-verify="${esc(request.id)}">Consultar InfinitePay</button></div>`
+        : "";
+      const storeActions = request.status === "pending" && isStore
+        ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Confirmar pagamento e liberar plano</button><button type="button" class="btn secondary" data-store-payment-reject="${esc(request.id)}">Rejeitar</button>`
+        : manualSyncPending ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Sincronizar acesso aprovado</button>` : "";
       return `<article class="admin-store-payment-row">
-        <div class="admin-store-payment-main"><div><span class="plan-level-pill">Nível ${Number(request.access_level)}</span><h3>${esc(request.plan_name)}</h3></div><span class="admin-plan-state ${syncPending ? "disabled" : "enabled"}">${syncPending ? "Acesso aguardando sincronização" : "Aguardando aprovação"}</span></div>
-        <div class="admin-store-payment-details"><div><small>Usuário</small><strong>${esc(request.userName || "Usuário")}</strong><span>${esc(request.email)}</span></div><div><small>Plano e período</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual (365 dias)" : "Mensal (30 dias)"}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Liberação</small><strong>Após confirmação</strong><span>Verifique o pagamento na InfinitePay antes de aprovar</span></div></div>
-        <div class="admin-store-payment-actions">${syncPending ? `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Sincronizar acesso aprovado</button>` : `<button type="button" class="btn primary" data-store-payment-approve="${esc(request.id)}">Confirmar pagamento e liberar plano</button><button type="button" class="btn secondary" data-store-payment-reject="${esc(request.id)}">Rejeitar solicitação</button>`}</div>
+        <div class="admin-store-payment-main"><div><span class="plan-level-pill">Nível ${Number(request.access_level)}</span><h3>${esc(request.plan_name)}</h3></div><span class="admin-plan-state ${statusClass}">${syncPending ? "Quitado · acesso pendente" : esc(statusLabel)}</span></div>
+        <div class="admin-store-payment-details"><div><small>Cliente</small><strong>${esc(request.email || "E-mail indisponível")}</strong><span>${esc(request.order_nsu)}</span></div><div><small>Plano e valor</small><strong>${esc(subscriptionMoney(request.amount_cents))} · ${request.duration_days >= 360 ? "Anual" : `${request.duration_days} dias`}</strong><span>Pedido em ${esc(subscriptionDate(request.created_at))}</span></div><div><small>Quitação / conferência</small><strong>${esc(subscriptionDate(request.paid_at) || (request.provider_checked_at ? `Consultado ${subscriptionDate(request.provider_checked_at)}` : "Ainda sem quitação"))}</strong><span>${request.capture_method === "manual_admin" ? "Conferido pelo administrador" : esc(request.capture_method || "Aguardando InfinitePay")}</span></div></div>
+        ${verification}<div class="admin-store-payment-actions">${storeActions}</div>
       </article>`;
     }).join("")}</div>`;
   } catch (error) {
     root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar as solicitações.")}</div>`;
+  }
+}
+
+function renderAdminCustomers(clients) {
+  const root = document.querySelector("#adminCustomerList");
+  if (!root) return;
+  if (!clients?.length) {
+    root.innerHTML = '<div class="empty">Nenhum cliente cadastrado.</div>';
+    return;
+  }
+  root.innerHTML = `<div class="admin-customer-list">${clients.map((client) => {
+    const subscriptionLabel = client.active ? "Assinatura ativa" : client.status === "canceled" ? "Cancelada" : client.status === "expired" ? "Expirada" : "Sem assinatura ativa";
+    const history = (client.payment_history || []).length
+      ? `<ol class="admin-customer-history">${client.payment_history.map((entry) => `<li><span><strong>${esc(entry.plan_name)}</strong><small>${esc(subscriptionMoney(entry.amount_cents))} · pedido ${esc(subscriptionDate(entry.created_at))}</small></span><span><b class="admin-customer-order-status ${entry.status === "paid" ? "is-paid" : ""}">${esc(({ paid: "Quitado", pending: "Pendente", canceled: "Cancelado", refunded: "Estornado", payment_failed: "Falhou", checkout_failed: "Checkout falhou" })[entry.status] || entry.status)}</b><small>${entry.paid_at ? `Quitado em ${esc(subscriptionDate(entry.paid_at))}` : "Sem data de quitação"}</small></span></li>`).join("")}</ol>`
+      : '<p class="admin-customer-history-empty">Sem pedidos de pagamento registrados.</p>';
+    const plan = client.plan
+      ? `${esc(client.plan.name)} · nível ${Number(client.plan.access_level)}${client.expires_at ? ` · até ${esc(subscriptionDate(client.expires_at))}` : ""}`
+      : "Nenhum plano associado";
+    return `<article class="admin-customer-row"><div class="admin-customer-main"><div><h3>${esc(client.name || client.email || "Cliente")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${client.active ? "enabled" : client.banned ? "disabled" : "pending"}">${client.banned ? "Banido" : subscriptionLabel}</span></div><div class="admin-customer-facts"><span><small>Plano atual</small><strong>${plan}</strong></span><span><small>Assinaturas quitadas</small><strong>${Number(client.paid_subscription_count) || 0}</strong></span><span><small>Pedidos registrados</small><strong>${Number(client.total_payment_orders) || 0}</strong></span><span><small>Cliente desde</small><strong>${esc(subscriptionDate(client.created_at))}</strong></span></div><details><summary>Histórico de pagamentos (${Number(client.total_payment_orders) || 0})</summary>${history}</details><div class="admin-customer-actions">${client.active ? `<button type="button" class="btn secondary" data-customer-cancel="${esc(client.id)}">Cancelar assinatura</button>` : ""}<button type="button" class="btn ${client.banned ? "secondary" : "danger secondary"}" data-customer-ban="${esc(client.id)}" data-banned="${String(Boolean(client.banned))}">${client.banned ? "Reativar acesso" : "Banir cliente"}</button></div></article>`;
+  }).join("")}</div>`;
+}
+
+async function loadAdminCustomers() {
+  const root = document.querySelector("#adminCustomerList");
+  if (!root) return;
+  root.innerHTML = '<p class="empty">Carregando clientes…</p>';
+  try {
+    const result = await adminCall({ action: "customer-management-list" });
+    renderAdminCustomers(result.clients || []);
+  } catch (error) {
+    root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar clientes.")}</div>`;
   }
 }
 
@@ -695,6 +748,7 @@ function activateAdminTab(name) {
     pane.hidden = pane.dataset.adminPane !== name;
   });
   if (name === "plans" && !adminPlanCache.length) loadAdminPlans();
+  if (name === "customers") loadAdminCustomers();
   if (name === "payments") loadAdminStorePayments();
 }
 
@@ -749,10 +803,65 @@ document.addEventListener("click", async (event) => {
     await loadAdminStorePayments();
     return;
   }
+  if (event.target.closest("[data-admin-customers-reload]")) {
+    await loadAdminCustomers();
+    return;
+  }
+  const verifyPayment = event.target.closest("[data-payment-verify]");
+  if (verifyPayment) {
+    const row = verifyPayment.closest(".admin-store-payment-row");
+    const transactionNsu = row?.querySelector('[name="transaction_nsu"]')?.value?.trim() || "";
+    const slug = row?.querySelector('[name="slug"]')?.value?.trim() || "";
+    verifyPayment.disabled = true;
+    try {
+      const result = await subscriptionsCall("POST", {
+        action: "admin-check-payment-order",
+        id: verifyPayment.dataset.paymentVerify,
+        transaction_nsu: transactionNsu,
+        slug,
+      });
+      toast(result.paid ? `Pagamento confirmado e plano liberado até ${subscriptionDate(result.expiresAt)}.` : "A InfinitePay ainda não confirma a quitação deste pedido.");
+      await loadAdminStorePayments();
+      if (result.paid) await loadAdminCustomers();
+    } catch (error) {
+      toast(error.message || "Não foi possível consultar a InfinitePay.");
+      verifyPayment.disabled = false;
+    }
+    return;
+  }
+  const cancelCustomer = event.target.closest("[data-customer-cancel]");
+  if (cancelCustomer) {
+    if (!window.confirm("Cancelar agora a assinatura, encerrar pedidos pendentes e deixar este cliente somente para consulta?")) return;
+    cancelCustomer.disabled = true;
+    try {
+      await adminCall({ action: "cancel-subscription", id: cancelCustomer.dataset.customerCancel });
+      toast("Assinatura cancelada e acesso de gravação encerrado.");
+      await loadAdminCustomers();
+    } catch (error) {
+      toast(error.message || "Não foi possível cancelar a assinatura.");
+      cancelCustomer.disabled = false;
+    }
+    return;
+  }
+  const customerBan = event.target.closest("[data-customer-ban]");
+  if (customerBan) {
+    const banned = customerBan.dataset.banned === "true";
+    if (!window.confirm(banned ? "Reativar o acesso deste cliente?" : "Banir este cliente e impedir novos acessos?")) return;
+    customerBan.disabled = true;
+    try {
+      await adminCall({ action: banned ? "unsuspend" : "suspend", id: customerBan.dataset.customerBan });
+      toast(banned ? "Acesso reativado." : "Cliente banido.");
+      await loadAdminCustomers();
+    } catch (error) {
+      toast(error.message || "Não foi possível alterar o acesso do cliente.");
+      customerBan.disabled = false;
+    }
+    return;
+  }
   const approveStorePayment = event.target.closest("[data-store-payment-approve]");
   if (approveStorePayment) {
     const requestRow = approveStorePayment.closest(".admin-store-payment-row");
-    const email = requestRow?.querySelector(".admin-store-payment-details div span")?.textContent || "usuário";
+    const email = requestRow?.querySelector(".admin-store-payment-details div:first-child strong")?.textContent || "usuário";
     if (!window.confirm(`Confirme que você localizou e verificou o pagamento da conta ${email} na InfinitePay. A aprovação libera o plano pelo período completo.`)) return;
     approveStorePayment.disabled = true;
     try {
@@ -856,6 +965,25 @@ document.addEventListener("click", async (event) => {
       toast(error.message);
       request.disabled = false;
     }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest("#adminInviteCustomer");
+  if (!form) return;
+  event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
+  const values = Object.fromEntries(new FormData(form));
+  button.disabled = true;
+  try {
+    await adminCall({ action: "invite-customer", email: values.email, name: values.name });
+    toast(`Convite enviado para ${values.email}. O cliente começará no nível 1.`);
+    form.reset();
+    await loadAdminCustomers();
+  } catch (error) {
+    toast(error.message || "Não foi possível enviar o convite.");
+  } finally {
+    button.disabled = false;
   }
 });
 

@@ -479,6 +479,46 @@ export const Route = createFileRoute("/api/public/subscriptions")({
           }
 
           if (!isAdmin) return json({ error: "Acesso negado." }, 403);
+          if (body.action === "admin-list-payment-orders") {
+            const { data: orders, error } = await supabaseAdmin
+              .from("payment_orders")
+              .select("id, order_nsu, user_id, plan_id, plan_name, amount_cents, duration_days, access_level, status, checkout_url, transaction_nsu, invoice_slug, paid_at, created_at, provider_checked_at, capture_method, paid_amount_cents, auth_synced_at")
+              .order("created_at", { ascending: false })
+              .limit(500);
+            if (error) return json({ error: "Não foi possível consultar os pedidos de pagamento." }, 503);
+            const userIds = [...new Set((orders || []).map((order) => order.user_id))];
+            const users = await Promise.all(userIds.map(async (userId) => {
+              const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+              return [userId, data.user?.email || "E-mail indisponível"] as const;
+            }));
+            const emailByUser = new Map(users);
+            return json({ orders: (orders || []).map((order) => ({ ...order, email: emailByUser.get(order.user_id) || "E-mail indisponível" })) });
+          }
+          if (body.action === "admin-check-payment-order") {
+            const orderId = String(body.id || "");
+            const transactionNsu = String(body["transaction_nsu"] || "").trim();
+            const slug = String(body["slug"] || "").trim();
+            if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "Pedido inválido." }, 400);
+            if (!transactionNsu || transactionNsu.length > 200 || !slug || slug.length > 200)
+              return json({ error: "Informe o transaction_nsu e o slug do comprovante ou retorno da InfinitePay." }, 400);
+            const { data: order, error } = await supabaseAdmin.from("payment_orders")
+              .select("id, order_nsu, checkout_url, status")
+              .eq("id", orderId)
+              .maybeSingle();
+            if (error || !order) return json({ error: "Pedido não encontrado." }, 404);
+            if (!order.checkout_url || order.checkout_url.startsWith("https://loja.infinitepay.io/"))
+              return json({ error: "Este pedido usa um link de produto da Loja, sem correlação de order_nsu no checkout. Confira a compra pelo e-mail da loja e use a aprovação manual." }, 409);
+            try {
+              const result = await verifyAndActivateInfinitePayOrder({
+                orderNsu: order.order_nsu,
+                transactionNsu,
+                invoiceSlug: slug,
+              });
+              return json({ ...result, orderNsu: order.order_nsu }, result.paid ? 200 : 202);
+            } catch (error) {
+              return json({ error: error instanceof Error ? error.message : "Não foi possível verificar o pagamento." }, 503);
+            }
+          }
           if (body.action === "list-store-payment-requests") {
             const { data: orders, error } = await supabaseAdmin
               .from("payment_orders")
