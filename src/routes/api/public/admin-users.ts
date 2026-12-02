@@ -231,14 +231,18 @@ export const Route = createFileRoute("/api/public/admin-users")({
           case "list": {
             const { data, error } = await a.listUsers({ perPage: 1000 });
             if (error) return json({ error: error.message }, 500);
-            const [permissions, usage] = await Promise.all([
+            const [permissions, usage, accountSubscriptions, availablePlans] = await Promise.all([
               supabaseAdmin.from("ai_account_access").select("user_id, enabled"),
               supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
+              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, expires_at, access_level_override"),
+              supabaseAdmin.from("subscription_plans").select("id, name, access_level"),
             ]);
-            if (permissions.error || usage.error)
-              return json({ error: "Não foi possível consultar o consumo de IA." }, 503);
+            if (permissions.error || usage.error || accountSubscriptions.error || availablePlans.error)
+              return json({ error: "Não foi possível consultar acessos, assinaturas e consumo de IA." }, 503);
             const aiPermissions = new Map((permissions.data || []).map((row) => [row.user_id, row.enabled]));
             const aiUsage = new Map((usage.data || []).map((row) => [row.user_id, row.used]));
+            const subscriptionByUser = new Map((accountSubscriptions.data || []).map((row) => [row.user_id, row]));
+            const planById = new Map((availablePlans.data || []).map((plan) => [plan.id, plan]));
             const { data: rows } = await supabaseAdmin.from("app_state").select("id, json, updated_at");
             const [{ data: subscriptions }, { data: plans }] = await Promise.all([
               supabaseAdmin
@@ -299,6 +303,14 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const users = data.users.map((u) => {
                 const metadata = u.app_metadata as
                   { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
+                const subscription = subscriptionByUser.get(u.id);
+                const plan = subscription?.plan_id ? planById.get(subscription.plan_id) : null;
+                const subscriptionActive = Boolean(subscription && ["active", "trialing"].includes(subscription.status) && (!subscription.expires_at || Date.parse(subscription.expires_at) > Date.now()));
+                const effectiveLevel = u.id === adminId
+                  ? 5
+                  : subscriptionActive
+                    ? subscription?.access_level_override || plan?.access_level || Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at)
+                    : Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at);
                 return {
                   id: u.id,
                   name: names[u.id] || names[key(u.id)] || "",
@@ -312,10 +324,18 @@ export const Route = createFileRoute("/api/public/admin-users")({
                     new Date(String((u as { banned_until?: string }).banned_until)).getTime() > Date.now(),
                   ),
                   admin: u.id === adminId,
-                  access_level:
-                    u.id === adminId
-                      ? 5
-                      : subscribedLevels.get(u.id) || Number(metadata?.access_level) || defaultUserAccessLevel(u.created_at),
+                  access_level: effectiveLevel,
+                  access_origin: u.id === adminId
+                    ? "Administrador"
+                    : subscriptionActive
+                      ? "Assinatura ativa"
+                      : subscription?.status
+                        ? `Assinatura ${subscription.status}`
+                        : Number(metadata?.access_level || 0) > defaultUserAccessLevel(u.created_at)
+                          ? "Concessão administrativa"
+                          : "Período de teste",
+                  plan_name: plan?.name || null,
+                  subscription_status: subscription?.status || null,
                   ai_enabled: aiPermissions.get(u.id) ?? true,
                   ai_used: aiUsage.get(u.id) ?? 0,
                   ai_limit:
