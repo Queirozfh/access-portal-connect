@@ -1,0 +1,19 @@
+.daily-safe-spend{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 14px;padding:18px 22px;border-color:color-mix(in srgb,var(--line) 65%,#c39d60);background:linear-gradient(115deg,color-mix(in srgb,var(--paper) 92%,#c39d60),var(--paper) 56%)}
+.daily-safe-spend h3,.installment-radar h3,.month-category-comparison h3{margin:5px 0 4px;font-family:var(--font-heading,"Manrope",sans-serif)}
+.daily-safe-spend h3{font-size:clamp(1.3rem,2.5vw,1.8rem);color:var(--gold,#c39d60)}
+.daily-safe-spend h3.negative{color:var(--red,#d85365)}
+.daily-safe-spend h3 small{font-size:.55em;color:var(--text-muted,#aab3c5);font-weight:500}
+.daily-safe-spend p{margin:0;color:var(--muted,#aab3c5);font-size:.88rem;line-height:1.5}
+.installment-radar{margin:0 0 14px}
+.installment-radar-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:14px 0}
+.installment-radar-list>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--paper) 94%,var(--ink))}
+.installment-radar-list span,.financial-goal-foot{display:grid;gap:3px}
+.installment-radar-list small,.financial-goal-foot{color:var(--text-muted,#aab3c5);font-size:.78rem}
+.installment-radar-list b{white-space:nowrap;color:var(--gold,#c39d60);font-size:.9rem}
+.month-category-comparison{margin:16px 0}
+.month-category-comparison .table-wrap{margin-top:8px}
+.month-category-comparison td,.month-category-comparison th{white-space:nowrap}
+.daily-safe-spend{box-shadow:0 10px 28px rgba(0,0,0,.1)}
+body[data-theme="dark"] .daily-safe-spend{background:linear-gradient(115deg,rgba(195,157,96,.1),rgba(32,39,53,.76) 48%);border-color:rgba(195,157,96,.28)}
+body[data-theme="dark"] .installment-radar-list>div{background:rgba(13,17,26,.24);border-color:rgba(170,185,208,.14)}
+@media(max-width:640px){.daily-safe-spend{align-items:flex-start;flex-direction:column;padding:16px}.daily-safe-spend .btn{width:100%}.month-category-comparison .table-wrap{overflow-x:auto}.month-category-comparison table{min-width:520px}.installment-radar-list{grid-template-columns:1fr}}

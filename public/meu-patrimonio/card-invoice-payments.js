@@ -184,6 +184,11 @@ function cardInvoicePaymentsSection() {
           esc(card.id) +
           '">Registrar pagamento</button>'
         : "") +
+      (remainingAmount > 0
+        ? '<button type="button" class="btn secondary" data-action="invoice-payment-full" data-id="' +
+          esc(card.id) +
+          '">Quitar restante</button>'
+        : "") +
       (paymentRows
         ? '<details class="card-invoice-payment-history"><summary>Pagamentos registrados (' +
           summary.payments.length +
