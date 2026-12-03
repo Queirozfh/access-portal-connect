@@ -496,6 +496,7 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               after_data: afterData ?? null,
             });
             if (error) console.error("[admin] Could not write plan audit event", { code: error.code || "unknown" });
+            return !error;
           };
           if (body.action === "admin-plan-versions") {
             const planId = String(body.id || "");

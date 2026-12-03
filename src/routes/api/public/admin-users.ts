@@ -680,7 +680,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...appMetadata, access_policies: rows, access_policy_version: ACCESS_POLICY_VERSION },
             });
             if (error) return json({ error: "Não foi possível salvar a matriz de permissões." }, 500);
-            if (!(await recordAdminEvent("permissions.matrix_changed", null, appMetadata.access_policies || null, rows, "Matriz global de permissões")))
+            if (!(await recordAdminEvent("permissions.matrix_changed", null, appMetadata["access_policies"] || null, rows, "Matriz global de permissões")))
               console.error("[admin] Failed to write permissions matrix audit event");
             return json({ ok: true });
           }
@@ -703,14 +703,14 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 .eq("user_id", id);
               if (subscriptionError) return json({ error: "Não foi possível atualizar o nível da assinatura." }, 500);
             }
-            const nextMetadata = { ...metadata, access_level: level };
+            const nextMetadata: Record<string, unknown> = { ...metadata, access_level: level };
             if (subscription && !["active", "trialing"].includes(subscription.status) &&
-              typeof nextMetadata.expires_at === "string" && Date.parse(nextMetadata.expires_at) <= Date.now()) {
-              delete nextMetadata.expires_at;
+              typeof nextMetadata["expires_at"] === "string" && Date.parse(nextMetadata["expires_at"]) <= Date.now()) {
+              delete nextMetadata["expires_at"];
             }
             const { error } = await a.updateUserById(id, { app_metadata: nextMetadata });
             if (error) return json({ error: "Não foi possível atribuir o nível." }, 500);
-            if (!(await recordAdminEvent("access.level_changed", id, { access_level: metadata.access_level ?? null, expires_at: metadata.expires_at ?? null }, { access_level: level, expires_at: nextMetadata.expires_at ?? null })))
+            if (!(await recordAdminEvent("access.level_changed", id, { access_level: metadata["access_level"] ?? null, expires_at: metadata["expires_at"] ?? null }, { access_level: level, expires_at: nextMetadata["expires_at"] ?? null })))
               console.error("[admin] Failed to write access level audit event");
             return json({ ok: true, level });
           }
@@ -744,7 +744,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...metadata, ai_monthly_limit: limit },
             });
             if (error) return json({ error: "Não foi possível salvar o limite de IA." }, 500);
-            if (!(await recordAdminEvent("access.ai_limit_changed", id, { limit: metadata.ai_monthly_limit ?? MONTHLY_AI_LIMIT }, { limit })))
+            if (!(await recordAdminEvent("access.ai_limit_changed", id, { limit: metadata["ai_monthly_limit"] ?? MONTHLY_AI_LIMIT }, { limit })))
               console.error("[admin] Failed to write AI quota audit event");
             return json({ ok: true, limit });
           }

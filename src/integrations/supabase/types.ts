@@ -145,6 +145,45 @@ export type Database = {
         }
         Relationships: []
       }
+      business_workspace_change_log: {
+        Row: {
+          action: string
+          actor_email: string
+          actor_user_id: string | null
+          change_summary: NonNullable<Json>
+          changed_at: string
+          id: number
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action?: string
+          actor_email?: string
+          actor_user_id?: string | null
+          change_summary?: NonNullable<Json>
+          changed_at?: string
+          id?: never
+          workspace_id: string
+        }
+        Update: {
+          action?: string
+          actor_email?: string
+          actor_user_id?: string | null
+          change_summary?: NonNullable<Json>
+          changed_at?: string
+          id?: never
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_workspace_change_log_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "business_workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_workspace_daily_backups: {
         Row: {
           backup_date: string
@@ -657,6 +696,20 @@ export type Database = {
       restore_financial_state: {
         Args: { p_history_id: number }
         Returns: boolean
+      }
+      save_business_workspace_state_with_audit: {
+        Args: {
+          p_actor_email: string
+          p_actor_user_id: string
+          p_change_summary: Json
+          p_expected_updated_at: string
+          p_json: string
+          p_workspace_id: string
+        }
+        Returns: {
+          saved: boolean
+          updated_at: string
+        }[]
       }
       try_grant_provisional_access: {
         Args: { p_payment_order_id: string; p_user_id: string }
