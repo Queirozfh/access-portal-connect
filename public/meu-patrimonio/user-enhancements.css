@@ -17,3 +17,52 @@
 body[data-theme="dark"] .daily-safe-spend{background:linear-gradient(115deg,rgba(195,157,96,.1),rgba(32,39,53,.76) 48%);border-color:rgba(195,157,96,.28)}
 body[data-theme="dark"] .installment-radar-list>div{background:rgba(13,17,26,.24);border-color:rgba(170,185,208,.14)}
 @media(max-width:640px){.daily-safe-spend{align-items:flex-start;flex-direction:column;padding:16px}.daily-safe-spend .btn{width:100%}.month-category-comparison .table-wrap{overflow-x:auto}.month-category-comparison table{min-width:520px}.installment-radar-list{grid-template-columns:1fr}}
+
+/* Final mobile pass: keep overlays, dialogs and compact header inside the viewport. */
+@media(max-width:680px){
+  .access-notification-panel{right:0;width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px)}
+  .toast{z-index:70;left:12px;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);text-align:center;overflow-wrap:anywhere}
+  .modal-actions{flex-wrap:wrap}
+  .modal-actions .btn{flex:1 1 120px;min-width:0}
+  .card .section-head>.btn{max-width:100%;min-width:0;white-space:normal;line-height:1.35}
+  .field,.field input,.field select,.field textarea,.filters>*{min-width:0;max-width:100%}
+}
+@media(max-width:380px){
+  .topbar{padding-left:10px;padding-right:10px}
+  .topbar,.top-actions{column-gap:4px}
+  .topbar{grid-template-columns:minmax(64px,1.2fr) repeat(6,minmax(24px,1fr))}
+  .top-actions{grid-template-columns:minmax(64px,1.2fr) repeat(6,minmax(24px,1fr));gap:4px}
+  .top-actions>.header-icon,.top-actions>.access-notification-wrap,.top-actions .access-notification-button{width:32px;height:34px}
+  .top-actions>#financeProfileToggle{height:34px;padding-inline:6px;font-size:9px}
+  .top-actions>#logoutButton{width:34px;height:34px}
+  .topbar .month-trigger{padding-inline:8px}
+  .mobile-nav-dock:not([hidden]){width:calc(100% - 12px);padding-inline:4px}
+  .mobile-nav-dock .mobile-nav-add{flex-basis:44px;width:44px;height:44px}
+  .mobile-nav-dock button{font-size:8px}
+}
+
+/* Compact, readable expense and reimbursement cards on phones. */
+@media(max-width:680px){
+  .expense-overview #listTable .table-wrap tbody{gap:10px}
+  .expense-overview #listTable .table-wrap tbody tr{gap:5px;padding:10px;border-radius:15px}
+  .expense-overview #listTable .table-wrap tbody tr:has(td.select-column input:checked){border-color:color-mix(in srgb,var(--gold,#c39d60) 62%,var(--line));background:color-mix(in srgb,var(--gold,#c39d60) 5%,var(--paper))}
+  .table-wrap tbody td.select-column{gap:8px;min-height:38px;padding:5px 9px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,var(--bg))}
+  .table-wrap tbody td.select-column::before{content:"Selecionar";font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+  .table-wrap tbody td.select-column input[type="checkbox"]{flex:0 0 19px;width:19px;height:19px;border:1px solid color-mix(in srgb,var(--gold,#c39d60) 55%,var(--line));border-radius:6px;background:color-mix(in srgb,var(--paper) 82%,var(--bg));box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
+  .table-wrap tbody td.select-column input[type="checkbox"]::after{width:5px;height:9px;border-color:#191b21;border-width:0 2px 2px 0}
+  .table-wrap tbody td.select-column input[type="checkbox"]:checked,.table-wrap tbody td.select-column input[type="checkbox"]:indeterminate{border-color:var(--gold,#c39d60);background:linear-gradient(145deg,#ddc27f,#bd9657)}
+  .table-wrap tbody td.select-column input[type="checkbox"]:focus-visible{outline:2px solid color-mix(in srgb,var(--gold,#c39d60) 72%,white);outline-offset:3px}
+  body:not([data-theme="dark"]) .table-wrap tbody td.select-column{background:#f7f5ef}
+  body:not([data-theme="dark"]) .table-wrap tbody td.select-column input[type="checkbox"]{background:#fff}
+  body:not([data-theme="dark"]) .table-wrap tbody td.select-column input[type="checkbox"]:checked,body:not([data-theme="dark"]) .table-wrap tbody td.select-column input[type="checkbox"]:indeterminate{background:linear-gradient(145deg,#ddc27f,#bd9657)}
+  .reimbursements-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:12px}
+  .reimbursements-table tbody td:last-child{grid-column:1/-1;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent)}
+  .reimbursements-table .reimbursement-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .reimbursements-table .reimbursement-actions .mini-btn{min-height:38px;padding:7px 8px;font-size:10px}
+}
+@media(max-width:360px){
+  .reimbursements-table .reimbursement-actions{grid-template-columns:minmax(0,1fr)}
+  .bulk-actions{align-items:stretch;gap:8px}
+  .bulk-selection-summary{width:100%}
+  .bulk-actions select,.bulk-actions>.btn{flex:1 1 100%;width:100%;min-width:0}
+}
