@@ -111,33 +111,47 @@ body[data-theme="dark"] .installment-radar-list>div{background:rgba(13,17,26,.24
 }
 
 
-/* Mobile financial rows: render the same data as readable cards instead of a clipped table. */
+
+/* Financial list rows use the same card layout at every viewport size. */
+.table-wrap:has(> .finance-table){overflow:visible}
+.finance-table,.finance-table tbody{display:block;width:100%;min-width:0}
+.finance-table{border-collapse:separate;border-spacing:0}
+.finance-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.finance-table tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:12px}
+.finance-table tbody tr{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:9px 14px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--paper);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.finance-table tbody td{display:grid;align-content:start;gap:3px;min-width:0;padding:0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:11px;color:var(--ink)}
+.finance-table tbody td::before{content:attr(data-label);font-size:8px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.finance-table tbody td[data-label="Descrição"]{grid-column:1/-1;min-height:38px;padding-right:96px;align-content:center}
+.finance-table tbody td[data-label="Descrição"]>strong{font-size:13px;line-height:1.25;color:var(--ink)}
+.finance-table tbody td[data-label="Descrição"] .metric{font-size:9px}
+.finance-table tbody td[data-label="#"]{position:absolute;top:17px;right:48px;display:block;width:30px}
+.finance-table tbody td[data-label="#"]::before{display:none}
+.finance-table tbody td[data-label="#"] input{width:30px;min-height:22px;padding:2px;border:0;border-radius:7px;background:color-mix(in srgb,var(--bg) 65%,var(--paper));font-size:9px;text-align:center}
+.finance-table tbody td[data-label="Status"]{position:absolute;top:13px;right:13px;display:block;width:auto}
+.finance-table tbody td[data-label="Status"]::before{display:none}
+.finance-table tbody td[data-label="Status"] .badge{display:inline-flex;min-height:21px;align-items:center;font-size:9px}
+.finance-table tbody td.select-column{grid-column:1/-1;display:flex!important;align-items:center;gap:8px;min-height:38px;padding:5px 9px!important;border:1px solid var(--line)!important;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,var(--bg))}
+.finance-table tbody td.select-column::before{content:"Selecionar";font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.finance-table .select-column input[type="checkbox"]{appearance:auto!important;-webkit-appearance:checkbox!important;flex:0 0 18px;width:18px;height:18px;margin:0;padding:0;border:0!important;border-radius:2px;background:transparent!important;box-shadow:none!important;accent-color:#c39d60;vertical-align:middle;cursor:pointer}
+.finance-table .select-column input[type="checkbox"]::before,.finance-table .select-column input[type="checkbox"]::after{content:none!important;display:none!important}
+.finance-table .select-column input[type="checkbox"]:focus-visible{outline:2px solid color-mix(in srgb,var(--gold,#c39d60) 72%,white);outline-offset:3px}
+.finance-table tbody td.currency{font-size:11px;font-variant-numeric:tabular-nums}
+.finance-table tbody tr:has(.badge.paid) td[data-label="Restante"]{color:#75d5a4;font-weight:700}
+.finance-table tbody tr:has(.badge.pending) td[data-label="Restante"],
+.finance-table tbody tr:has(.badge.partial) td[data-label="Restante"]{color:#e5bd61;font-weight:700}
+.finance-table tbody td[data-label="Ações"]{grid-column:1/-1;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);display:block}
+.finance-table tbody td[data-label="Ações"]::before{display:none}
+.finance-table .row-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.finance-table .row-actions .mini-btn{min-width:0;min-height:38px;padding:7px 8px;font-size:10px}
+.finance-table tbody tr:has(td.select-column input:checked){border-color:color-mix(in srgb,var(--gold,#c39d60) 62%,var(--line));background:color-mix(in srgb,var(--gold,#c39d60) 5%,var(--paper))}
+body:not([data-theme="dark"]) .finance-table tbody tr{background:#fff}
+body:not([data-theme="dark"]) .finance-table tbody td.select-column{background:#f7f5ef}
 @media(max-width:680px){
-  .table-wrap:has(> .finance-table){overflow:visible}
-  .finance-table,.finance-table tbody{display:block;width:100%;min-width:0}
-  .finance-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-  .finance-table tbody{display:grid;gap:10px}
-  .finance-table tbody tr{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px 12px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:15px;background:var(--paper);box-shadow:0 4px 14px rgba(0,0,0,.08)}
-  .finance-table tbody td{display:grid;align-content:start;gap:3px;min-width:0;padding:0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:11px;color:var(--ink)}
-  .finance-table tbody td::before{content:attr(data-label);font-size:8px;font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
-  .finance-table tbody td[data-label="Descrição"]{grid-column:1/-1;min-height:36px;padding-right:92px;align-content:center}
-  .finance-table tbody td[data-label="Descrição"]>strong{font-size:13px;line-height:1.25;color:var(--ink)}
-  .finance-table tbody td[data-label="Descrição"] .metric{font-size:9px}
-  .finance-table tbody td[data-label="#"]{position:absolute;left:47px;top:17px;display:block;width:30px}
-  .finance-table tbody td[data-label="#"]::before{display:none}
-  .finance-table tbody td[data-label="#"] input{width:30px;min-height:22px;padding:2px;border:0;border-radius:7px;background:color-mix(in srgb,var(--bg) 65%,var(--paper));font-size:9px;text-align:center}
-  .finance-table tbody td[data-label="Status"]{position:absolute;top:12px;right:12px;display:block;width:auto}
-  .finance-table tbody td[data-label="Status"]::before{display:none}
-  .finance-table tbody td[data-label="Status"] .badge{display:inline-flex;min-height:21px;align-items:center;font-size:9px}
-  .finance-table tbody td.select-column{grid-column:1/-1;display:flex!important;align-items:center;gap:8px;min-height:38px;padding:5px 9px!important;border:1px solid var(--line)!important;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,var(--bg))}
-  .finance-table tbody td.select-column::before{content:"Selecionar";font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
-  .finance-table tbody td.select-column input[type="checkbox"]{flex:0 0 19px;width:19px;height:19px}
-  .finance-table tbody td.currency{font-size:11px;font-variant-numeric:tabular-nums}
-  .finance-table tbody td[data-label="Ações"]{grid-column:1/-1;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent);display:block}
-  .finance-table tbody td[data-label="Ações"]::before{display:none}
-  .finance-table .row-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  .finance-table .row-actions .mini-btn{min-width:0;min-height:38px;padding:7px 8px;font-size:10px}
-  .finance-table tbody tr:has(td.select-column input:checked){border-color:color-mix(in srgb,var(--gold,#c39d60) 62%,var(--line));background:color-mix(in srgb,var(--gold,#c39d60) 5%,var(--paper))}
-  body:not([data-theme="dark"]) .finance-table tbody tr{background:#fff}
-  body:not([data-theme="dark"]) .finance-table tbody td.select-column{background:#f7f5ef}
+  .finance-table tbody{grid-template-columns:minmax(0,1fr);gap:10px}
+  .finance-table tbody tr{gap:8px 12px;padding:12px}
+}
+@media(max-width:380px){
+  .finance-table tbody td[data-label="Descrição"]{padding-right:84px}
+  .finance-table tbody td[data-label="#"]{right:43px}
+  .finance-table .row-actions{grid-template-columns:minmax(0,1fr)}
 }
