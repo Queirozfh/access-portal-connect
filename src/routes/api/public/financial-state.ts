@@ -19,6 +19,35 @@ function personalStateIdForUser(userId: string) {
   return userId === ADMIN_ID ? 'main' : userId;
 }
 
+async function latestConflictChange(workspaceId: string | null, expectedAt: unknown, updatedAt: string) {
+  const fallback = {
+    changed_by: workspaceId ? 'Outro membro da equipe' : 'Outra sessão desta conta',
+    changed_at: updatedAt,
+    changed_records: [],
+  };
+  if (!workspaceId || typeof expectedAt !== 'string' || !Number.isFinite(Date.parse(expectedAt))) return fallback;
+  try {
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { data } = await (supabaseAdmin.from as any)('business_workspace_change_log')
+      .select('actor_email, change_summary, changed_at')
+      .eq('workspace_id', workspaceId).gt('changed_at', expectedAt).lte('changed_at', updatedAt)
+      .order('changed_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
+    if (!data) return fallback;
+    const summary = Array.isArray(data.change_summary) ? data.change_summary : [];
+    return {
+      changed_by: data.actor_email || fallback.changed_by,
+      changed_at: data.changed_at || updatedAt,
+      changed_records: summary.slice(0, 5).map((change: any) => ({
+        collection: String(change.collection || 'Registro').slice(0, 80),
+        record: String(change.record || '').slice(0, 120),
+        action: String(change.action || 'alterado').slice(0, 40),
+      })),
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export const Route = createFileRoute('/api/public/financial-state')({
   server: { handlers: {
     GET: async ({ request }) => {
@@ -83,10 +112,11 @@ export const Route = createFileRoute('/api/public/financial-state')({
       if (!auth) return json({ error: 'Acesso suspenso ou sessão expirada. Entre novamente.' }, 403);
       if (auth.readOnly) return json({ error: 'Seu período de acesso terminou. O modo somente para consulta não permite salvar alterações.', read_only: true }, 403);
       const workspaceId = request.headers.get('x-business-workspace-id');
-      let body: { json?: unknown; expected_updated_at?: unknown };
+      let body: { json?: unknown; expected_updated_at?: unknown; resolve_conflicts?: unknown };
       try { body = await request.json(); } catch { return json({ error: 'Dados financeiros inválidos.' }, 400); }
       if (typeof body.json !== 'string' || body.json.length > 5_000_000)
         return json({ error: 'A cópia financeira está inválida ou ultrapassa o limite permitido.' }, 413);
+      const conflictResolution = body.resolve_conflicts === 'local' ? 'local' : 'manual';
       let incoming: Record<string, any>;
       try { incoming = JSON.parse(body.json); } catch { return json({ error: 'Dados financeiros inválidos.' }, 400); }
       if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return json({ error: 'Dados financeiros inválidos.' }, 400);
@@ -132,16 +162,16 @@ export const Route = createFileRoute('/api/public/financial-state')({
             const { data: snapshot, error: historyError } = await supabaseAdmin.from('business_workspace_state_history')
               .select('json').eq('workspace_id', workspaceId).eq('saved_at', body.expected_updated_at).order('id', { ascending: false }).limit(1).maybeSingle();
             if (historyError) return json({ error: 'Não foi possível recuperar a versão usada para combinar as alterações.', conflict: true, updated_at: current.updated_at }, 409);
-            if (!snapshot) return json({ error: 'A versão local é antiga demais para combinar com segurança. Seus dados foram preservados; atualize a tela e reaplique a alteração.', conflict: true, updated_at: current.updated_at }, 409);
+            if (!snapshot) return json({ error: 'A versão local é antiga demais para combinar com segurança. Seus dados foram preservados; atualize a tela e reaplique a alteração.', conflict: true, reapply_available: false, updated_at: current.updated_at }, 409);
             const historical = JSON.parse(snapshot.json) as Record<string, any>;
             const historicalCompany = historical?.['financeProfiles']?.['PJ'];
             if (!historicalCompany || typeof historicalCompany !== 'object' || Array.isArray(historicalCompany))
-              return json({ error: 'A versão anterior não possui dados PJ isolados; a alteração foi bloqueada.', conflict: true }, 409);
+              return json({ error: 'A versão anterior não possui dados PJ isolados; a alteração foi bloqueada.', conflict: true, reapply_available: false }, 409);
             baseState = { v: historical['v'], financeProfiles: { PJ: historicalCompany }, patrimonioApp: {} };
           }
-          const threeWay = mergeFinancialStates(baseState, isolatedIncoming, oldState);
-          if (threeWay.conflicts.length)
-            return json({ error: 'Outra pessoa alterou o mesmo dado. As alterações foram preservadas; atualize e confira os campos em conflito.', conflict: true, conflicts: threeWay.conflicts.slice(0, 20), updated_at: current.updated_at }, 409);
+          const threeWay = mergeFinancialStates(baseState, isolatedIncoming, oldState, conflictResolution);
+          if (threeWay.conflicts.length && conflictResolution !== 'local')
+            return json({ error: 'Outra pessoa alterou o mesmo dado. As alterações foram preservadas; confira quem alterou e escolha como resolver.', conflict: true, reapply_available: true, conflicts: threeWay.conflicts.slice(0, 20), updated_at: current.updated_at, latest_change: await latestConflictChange(workspaceId, body.expected_updated_at, current.updated_at) }, 409);
           const merged = mergeFinancialState(oldState, threeWay.state, features);
           const mergedProfiles = merged['financeProfiles'] as Record<string, any> | undefined;
           const nextCompany = mergedProfiles?.['PJ'] || companyBefore;
@@ -170,9 +200,9 @@ export const Route = createFileRoute('/api/public/financial-state')({
             if (!latestCompany || typeof latestCompany !== 'object' || Array.isArray(latestCompany))
               return json({ error: 'A versão mais recente não possui dados PJ isolados; a gravação foi bloqueada.', conflict: true, updated_at: latest.updated_at }, 409);
             const latestState = { v: latestStored['v'], financeProfiles: { PJ: latestCompany }, patrimonioApp: {} };
-            const retryMerge = mergeFinancialStates(baseState, isolatedIncoming, latestState);
-            if (retryMerge.conflicts.length)
-              return json({ error: 'Outra pessoa alterou o mesmo dado ao mesmo tempo. As alterações foram preservadas; atualize e confira os campos em conflito.', conflict: true, conflicts: retryMerge.conflicts.slice(0, 20), updated_at: latest.updated_at }, 409);
+            const retryMerge = mergeFinancialStates(baseState, isolatedIncoming, latestState, conflictResolution);
+            if (retryMerge.conflicts.length && conflictResolution !== 'local')
+              return json({ error: 'Outra pessoa alterou o mesmo dado ao mesmo tempo. As alterações foram preservadas; confira quem alterou e escolha como resolver.', conflict: true, reapply_available: true, conflicts: retryMerge.conflicts.slice(0, 20), updated_at: latest.updated_at, latest_change: await latestConflictChange(workspaceId, body.expected_updated_at, latest.updated_at) }, 409);
             const retryMerged = mergeFinancialState(latestState, retryMerge.state, features);
             const retryCompany = (retryMerged['financeProfiles'] as Record<string, any> | undefined)?.['PJ'] || latestCompany;
             const retryState = { v: retryMerged['v'], financeProfiles: { PJ: retryCompany }, patrimonioApp: {} };
@@ -188,9 +218,9 @@ export const Route = createFileRoute('/api/public/financial-state')({
             if (retryError) return json({ error: 'Não foi possível sincronizar e registrar as alterações da empresa.', conflict: true }, 409);
             const retried = Array.isArray(retriedRows) ? retriedRows[0] : retriedRows;
             if (!retried?.saved) return json({ error: 'A empresa recebeu outra alteração simultânea. Seus dados foram preservados; atualize e tente novamente.', conflict: true, updated_at: retried?.updated_at || latest.updated_at }, 409);
-            return json({ ok: true, merged: true, updated_at: retried.updated_at });
+            return json({ ok: true, merged: true, updated_at: retried.updated_at, resolved_conflicts: conflictResolution === 'local' ? retryMerge.conflicts.slice(0, 20) : [] });
           }
-          return json({ ok: true, merged: body.expected_updated_at !== current.updated_at, updated_at: saved.updated_at });
+          return json({ ok: true, merged: body.expected_updated_at !== current.updated_at, updated_at: saved.updated_at, resolved_conflicts: conflictResolution === 'local' ? threeWay.conflicts.slice(0, 20) : [] });
         }
         const role = await auth.client.rpc('has_role', { _user_id: auth.userId, _role: 'admin' });
         if (role.error) return json({ error: 'Não foi possível conferir suas permissões.' }, 503);
@@ -209,12 +239,12 @@ export const Route = createFileRoute('/api/public/financial-state')({
           const { data: snapshot, error: historyError } = await supabaseAdmin.from('app_state_history')
             .select('json').eq('account_id', id).eq('saved_at', body.expected_updated_at).order('id', { ascending: false }).limit(1).maybeSingle();
           if (historyError) return json({ error: 'Não foi possível recuperar a versão usada para combinar as alterações.', conflict: true, updated_at: current.updated_at }, 409);
-          if (!snapshot) return json({ error: 'A versão local é antiga demais para combinar com segurança. Seus dados foram preservados; atualize a tela e reaplique a alteração.', conflict: true, updated_at: current.updated_at }, 409);
+          if (!snapshot) return json({ error: 'A versão local é antiga demais para combinar com segurança. Seus dados foram preservados; atualize a tela e reaplique a alteração.', conflict: true, reapply_available: false, updated_at: current.updated_at }, 409);
           baseState = JSON.parse(snapshot.json) as Record<string, any>;
         }
-        const threeWay = mergeFinancialStates(baseState, incoming, oldState);
-        if (threeWay.conflicts.length)
-          return json({ error: 'Outra aba ou aparelho alterou o mesmo dado. Suas alterações foram preservadas; atualize e confira os campos em conflito.', conflict: true, conflicts: threeWay.conflicts.slice(0, 20), updated_at: current.updated_at }, 409);
+        const threeWay = mergeFinancialStates(baseState, incoming, oldState, conflictResolution);
+        if (threeWay.conflicts.length && conflictResolution !== 'local')
+          return json({ error: 'Outra aba ou aparelho alterou o mesmo dado. Suas alterações foram preservadas; confira quem alterou e escolha como resolver.', conflict: true, reapply_available: true, conflicts: threeWay.conflicts.slice(0, 20), updated_at: current.updated_at, latest_change: await latestConflictChange(null, body.expected_updated_at, current.updated_at) }, 409);
         const nextState = isAdmin ? threeWay.state : mergeFinancialState(oldState, threeWay.state, features);
         const validationError = validateFinancialState(oldState, nextState);
         if (validationError) return json({ error: validationError }, 400);
@@ -229,9 +259,9 @@ export const Route = createFileRoute('/api/public/financial-state')({
           const { data: latest } = await supabaseAdmin.from('app_state').select('json, updated_at').eq('id', id).maybeSingle();
           if (!latest) return json({ error: 'Outra aba salvou dados ao mesmo tempo. Sua cópia local foi preservada.', conflict: true }, 409);
           const latestState = JSON.parse(latest.json) as Record<string, any>;
-          const retryMerge = mergeFinancialStates(baseState, incoming, latestState);
-          if (retryMerge.conflicts.length)
-            return json({ error: 'Outra aba ou aparelho alterou o mesmo dado ao mesmo tempo. Suas alterações foram preservadas; atualize e confira os campos em conflito.', conflict: true, conflicts: retryMerge.conflicts.slice(0, 20), updated_at: latest.updated_at }, 409);
+          const retryMerge = mergeFinancialStates(baseState, incoming, latestState, conflictResolution);
+          if (retryMerge.conflicts.length && conflictResolution !== 'local')
+            return json({ error: 'Outra aba ou aparelho alterou o mesmo dado ao mesmo tempo. Suas alterações foram preservadas; confira quem alterou e escolha como resolver.', conflict: true, reapply_available: true, conflicts: retryMerge.conflicts.slice(0, 20), updated_at: latest.updated_at, latest_change: await latestConflictChange(null, body.expected_updated_at, latest.updated_at) }, 409);
           const retryState = isAdmin ? retryMerge.state : mergeFinancialState(latestState, retryMerge.state, features);
           const retryValidation = validateFinancialState(latestState, retryState);
           if (retryValidation) return json({ error: retryValidation, conflict: true, updated_at: latest.updated_at }, 409);
@@ -244,9 +274,9 @@ export const Route = createFileRoute('/api/public/financial-state')({
             .eq('id', id).eq('updated_at', latest.updated_at).select('updated_at').maybeSingle();
           if (retryError) return json({ error: 'Não foi possível sincronizar as alterações.' }, 503);
           if (!retried) return json({ error: 'Outra alteração chegou durante a nova tentativa. Seus dados foram preservados; atualize e tente novamente.', conflict: true, updated_at: latest.updated_at }, 409);
-          return json({ ok: true, merged: true, updated_at: retried.updated_at });
+          return json({ ok: true, merged: true, updated_at: retried.updated_at, resolved_conflicts: conflictResolution === 'local' ? retryMerge.conflicts.slice(0, 20) : [] });
         }
-        return json({ ok: true, merged: body.expected_updated_at !== current.updated_at, updated_at: saved.updated_at });
+        return json({ ok: true, merged: body.expected_updated_at !== current.updated_at, updated_at: saved.updated_at, resolved_conflicts: conflictResolution === 'local' ? threeWay.conflicts.slice(0, 20) : [] });
       } catch {
         return json({ error: 'Não foi possível validar suas permissões para salvar.' }, 503);
       }

@@ -433,127 +433,6 @@ function home() {
       .slice(0, 6);
   return `${welcome("Seu resumo financeiro", null, "")}<div class="grid stats">${statsCard("A receber", money(t.inc), `${money(t.incPaid)} recebidos`, "↗", "positive")}${statsCard("Despesas", money(t.exp), `${money(t.expPaid)} pagos`, "↘", "negative")}${statsCard("Saldo previsto", money(t.bal), "Entradas menos despesas", "◒", t.bal >= 0 ? "positive" : "negative")}${statsCard("Patrimônio", money(t.assets), "Saldo consolidado", "◈", "")}</div><div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Despesas ao longo do tempo</h2><p>Últimos seis meses cadastrados</p></div></div>${chart()}</section><section class="card"><div class="section-head"><div><h2>Resumo do mês</h2><p>${monthLabel(selected())}</p></div></div><div class="table-wrap"><table><tbody><tr><td>Entradas previstas</td><td class="positive">${money(t.inc + t.incPaid)}</td></tr><tr><td>Despesas previstas</td><td class="negative">${money(t.exp + t.expPaid)}</td></tr><tr><td>Patrimônio informado</td><td>${money(t.assets)}</td></tr><tr><td>Cotação de referência USD</td><td>${money(db.settings.usd)}</td></tr></tbody></table></div></section></div><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Movimentações do mês</h2><p>Entradas e despesas com vencimento em ${monthLabel(selected())}</p></div><button class="btn secondary" data-page="relatorios">Ver relatórios</button></div>${itemsTable(recent, true)}</section>`;
 }
-function expensesPage() {
-  normalizeItemOrder();
-  let all = db.items.filter((x) => x.kind === "expense"),
-    monthly = typeItems("expense"),
-    total = monthly.reduce((s, x) => s + Number(x.amount || 0), 0),
-    mine = monthly
-      .filter((x) => (x.person || ownerName()) === ownerName())
-      .reduce((s, x) => s + Number(x.amount || 0), 0),
-    third = total - mine,
-    periodItems = expensePeriod === "month" ? monthly : all,
-    personItems = expensePerson
-      ? periodItems.filter(
-          (x) => (x.person || ownerName()) === expensePerson && (!expenseCategory || x.category === expenseCategory),
-        )
-      : [],
-    personTotal = personItems.reduce((s, x) => s + Number(x.amount || 0), 0),
-    personScopeTotal = periodItems
-      .filter((x) => !expenseCategory || x.category === expenseCategory)
-      .reduce((s, x) => s + Number(x.amount || 0), 0);
-  let people = [...new Set([...db.people, ...all.map((x) => x.person).filter(Boolean)])],
-    categories = [...new Set([...db.categories, ...all.map((x) => x.category).filter(Boolean)])];
-  let statusBase = (expensePeriod === "month" ? monthly : all).filter(
-      (x) =>
-        (!expensePerson || x.person === expensePerson) &&
-        (!expenseCategory || x.category === expenseCategory) &&
-        (!filterText ||
-          `${x.name} ${x.category || ""} ${x.person || ""}`.toLowerCase().includes(filterText.toLowerCase())),
-    ),
-    pendingExpenseCount = statusBase.filter((x) => remaining(x) > 0).length,
-    paidExpenseCount = statusBase.length - pendingExpenseCount,
-    arr = statusBase
-      .filter(
-        (x) =>
-          expenseStatusFilter === "all" || (expenseStatusFilter === "pending" ? remaining(x) > 0 : remaining(x) <= 0),
-      )
-      .sort((a, b) => Number(a.ord) - Number(b.ord));
-  let chip = (type, value, label, active) =>
-    `<button class="expense-chip ${active ? "active" : ""}" data-expense-filter="${type}" data-value="${esc(value)}">${label}</button>`;
-  return `<section class="card expense-overview"><div class="expense-intro"><span class="expense-icon">♧</span><div><h2>Compras, parcelas e assinaturas</h2><p>Cadastre cada item uma vez. Os meses seguintes aparecem sozinhos.</p></div></div><div class="expense-summary">Em ${monthLabel(selected())}: <strong>${money(total)}</strong> em itens, sendo <strong>${money(mine)}</strong> seus e <strong>${money(third)}</strong> de terceiros.<button class="btn primary" data-action="add-expense">＋ Novo item</button></div><div class="expense-filter-row">${chip("period", "month", "Neste mês", expensePeriod === "month")}${chip("period", "all", "Todos os itens", expensePeriod === "all")}${people.map((p) => chip("person", p, esc(p), expensePerson === p)).join("")}</div><div class="expense-filter-row categories">${chip("category", "", "Todas as categorias", !expenseCategory)}${categories.map((c) => chip("category", c, esc(c), expenseCategory === c)).join("")}</div>${expensePerson ? `<div class="expense-person-consolidated"><strong>Consolidado de ${esc(expensePerson)}: ${money(personTotal)}</strong><span>${personItems.length} lançamento(s) · ${personScopeTotal ? ((100 * personTotal) / personScopeTotal).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "0,0"}% do total ${expensePeriod === "month" ? "do mês" : "dos períodos selecionados"}</span></div>` : ""}<div class="section-head expense-search"><div><h2>${expensePeriod === "month" ? "Despesas do mês" : "Todos os itens"}</h2><p>${arr.length} lançamento(s) · sua parte ${money(arr.filter((x) => (x.person || ownerName()) === ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0))}</p></div><div class="filters"><input id="searchRows" placeholder="Buscar item" value="${esc(filterText)}"></div></div><div class="subtabs installment-status-tabs" role="tablist" aria-label="Filtrar despesas por situação"><button type="button" class="${expenseStatusFilter === "pending" ? "active" : ""}" data-action="expense-status" data-id="pending" role="tab" aria-selected="${expenseStatusFilter === "pending"}">Pendentes <span>${pendingExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "paid" ? "active" : ""}" data-action="expense-status" data-id="paid" role="tab" aria-selected="${expenseStatusFilter === "paid"}">Pagos <span>${paidExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "all" ? "active" : ""}" data-action="expense-status" data-id="all" role="tab" aria-selected="${expenseStatusFilter === "all"}">Todos <span>${statusBase.length}</span></button></div><div id="listTable">${itemsTable(arr, false, true, true)}</div></section>`;
-}
-function budgetPage() {
-  const month = selected();
-  const items = typeItems("expense", month);
-  const preferenceKey = `cdm-budget-view-${authUser?.id || "guest"}-${activeFinanceProfile || "PF"}`;
-  const budgetView = JSON.parse(localStorage.getItem(preferenceKey) || "{}");
-  const scope = budgetView.scope === "mine" ? "mine" : "total";
-  const basis = budgetView.basis === "paid" ? "paid" : "committed";
-  const scopedItems = items.filter(item => scope !== "mine" || (item.person || ownerName()) === ownerName());
-  const monthBudgets = db.settings.monthlyBudgets?.[month] || {};
-  const categories = [...new Set([
-    ...db.categories,
-    ...scopedItems.map((item) => item.category || "Sem categoria"),
-    ...Object.keys(monthBudgets),
-  ])].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const rows = categories.map((category) => {
-    const categoryItems = scopedItems.filter((item) => (item.category || "Sem categoria") === category);
-    const spent = categoryItems.reduce((sum, item) => sum + (basis === "paid" ? paid(item, month) : Number(item.amount || 0)), 0);
-    const limit = Math.max(0, Number(monthBudgets[category]) || 0);
-    return { category, spent, limit, remaining: limit - spent, count: categoryItems.length };
-  });
-  const categoriesWithLimit = rows.filter((row) => row.limit > 0);
-  const totalBudget = categoriesWithLimit.reduce((sum, row) => sum + row.limit, 0);
-  const totalSpent = categoriesWithLimit.reduce((sum, row) => sum + row.spent, 0);
-  const totalRemaining = totalBudget - totalSpent;
-  const budgetedItemCount = categoriesWithLimit.reduce((sum, row) => sum + row.count, 0);
-  const totalUse = totalBudget ? totalSpent / totalBudget * 100 : 0;
-  const budgetEditor = `<section class="card budget-editor"><div class="section-head"><div><h2>Defina seus limites</h2><p>Os valores ficam salvos para ${monthLabel(month)} e são independentes em cada perfil.</p></div></div><div class="budget-limit-list">${rows.map((row) => `<label class="budget-limit-row"><span><strong>${esc(row.category)}</strong><small>${row.count} lançamento(s) neste mês</small></span><span class="budget-input-wrap"><span>R$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sem limite" aria-label="Limite mensal para ${esc(row.category)}" data-budget-category="${esc(row.category)}" value="${row.limit || ""}"></span></label>`).join("")}</div><div class="budget-editor-actions"><span class="metric">Deixe em branco para remover o limite.</span><button class="btn primary" data-action="save-budgets">Salvar limites</button></div></section>`;
-  const categoryCards = categoriesWithLimit.length ? categoriesWithLimit.map((row) => {
-    const percent = row.limit ? row.spent / row.limit * 100 : 0;
-    const remaining = row.remaining;
-    const status = percent >= 100 ? "over" : percent >= 80 ? "near" : "";
-    return `<article class="budget-category-card ${status}"><div class="budget-category-head"><div><h3>${esc(row.category)}</h3><small>${row.count} lançamento(s)</small></div><span class="budget-percent ${status}">${percent.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%</span></div><div class="budget-progress" role="img" aria-label="${esc(row.category)}: ${money(row.spent)} de ${money(row.limit)}"><i class="${status}" style="width:${Math.min(percent, 100)}%"></i></div><div class="budget-values"><span>Usado<strong>${money(row.spent)}</strong></span><span>Limite<strong>${money(row.limit)}</strong></span><span>Saldo do limite<strong class="${remaining < 0 ? "negative" : ""}">${money(remaining)}</strong></span></div><div class="budget-remaining ${row.spent > row.limit ? "negative" : ""}">${row.spent > row.limit ? `Acima do limite em ${money(row.spent - row.limit)}` : `Restam ${money(row.limit - row.spent)}`}</div></article>`;
-  }).join("") : '<div class="empty">Defina limites para acompanhar seus gastos por categoria.</div>';
-  const controls = `<section class="card budget-view-controls"><div class="section-head"><div><h2>O que acompanhar</h2><p>Esta escolha muda apenas os valores exibidos, não os lançamentos.</p></div></div><div class="form-grid"><div class="field"><label for="budgetScope">Parte considerada</label><select id="budgetScope"><option value="total" ${scope === "total" ? "selected" : ""}>Compromisso total</option><option value="mine" ${scope === "mine" ? "selected" : ""}>Somente a parte atribuída a ${esc(ownerName())}</option></select></div><div class="field"><label for="budgetBasis">Valor comparado ao limite</label><select id="budgetBasis"><option value="committed" ${basis === "committed" ? "selected" : ""}>Lançado / comprometido</option><option value="paid" ${basis === "paid" ? "selected" : ""}>Pago até agora</option></select></div></div></section>`;
-  return `${welcome("Orçamento mensal por categoria", null, "")}${controls}<div class="grid stats budget-summary">${statsCard("Limites definidos", money(totalBudget), `${categoriesWithLimit.length} categoria(s) com orçamento`, "◈")}${statsCard(basis === "paid" ? "Pago no mês" : "Lançado no mês", money(totalSpent), `${budgetedItemCount} lançamento(s) em categorias com limite`, "↘", totalUse >= 100 ? "negative" : "")}${statsCard("Uso do orçamento", `${totalUse.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`, totalBudget ? `${money(Math.max(0, totalBudget - totalSpent))} disponíveis no total` : "Defina limites para começar", "◔", totalUse >= 100 ? "negative" : totalUse >= 80 ? "warning" : "")}${statsCard("Saldo dos limites", money(totalRemaining), "Limites menos valor usado até agora", "⌁", totalRemaining < 0 ? "negative" : "")}</div><div class="grid two-col budget-layout">${budgetEditor}<section class="card"><div class="section-head"><div><h2>Acompanhamento por categoria</h2><p>${monthLabel(month)} · ${basis === "paid" ? "pago comparado ao limite" : "lançado comparado ao limite"}</p></div></div><div class="budget-category-list">${categoryCards}</div></section></div><p class="notice budget-note">${basis === "paid" ? "O valor usado soma os pagamentos registrados no período." : "O valor usado soma os compromissos lançados no mês, inclusive compras ainda não pagas."} Não há extrapolação diária: pagamentos podem se concentrar em uma data e distorcer uma estimativa. ${scope === "total" ? "A visão total inclui os valores atribuídos a terceiros." : `A visão pessoal considera apenas itens atribuídos a ${esc(ownerName())}.`}</p>`;
-}
-function listPage(kind) {
-  let isIn = kind === "income",
-    title = isIn ? "Entradas e parcelas que você recebe" : "Despesas e contas que você paga";
-  let arr = typeItems(kind).filter((x) =>
-    `${x.name} ${x.category} ${x.bank || ""}`.toLowerCase().includes(filterText.toLowerCase()),
-  );
-  let cats = [
-    ...new Set(
-      db.items
-        .filter((x) => x.kind === kind)
-        .map((x) => x.category)
-        .filter(Boolean),
-    ),
-  ];
-  return `${welcome(title, `add-${kind}`, isIn ? "Adicionar entrada" : "Adicionar despesa")}<div class="card"><div class="section-head"><div><h2>${isIn ? "A receber" : "Despesas"} do mês</h2><p>Valores restantes ${monthLabel(selected())}</p></div><div class="filters"><input id="searchRows" placeholder="Buscar lançamento" value="${esc(filterText)}"><select id="categoryFilter"><option value="">Todas as categorias</option>${cats.map((x) => `<option>${esc(x)}</option>`).join("")}</select></div></div><div id="listTable">${itemsTable(arr, false, true)}</div></div><div class="notice">${isIn ? "Informe o total e as parcelas. Use prazo 0 para uma entrada recorrente sem data final; ela aparecerá nos meses seguintes." : "Cadastre também compras futuras de cartão com a data de vencimento esperada. Pagamentos parciais atualizam o valor restante sem perder o histórico."}</div>`;
-}
-function itemsTable(arr, compact = false, selectable = false, reorder = false) {
-  if (!arr.length)
-    return `<div class="empty"><strong>Nenhum lançamento neste mês</strong>Adicione uma entrada ou despesa para começar.</div>`;
-  if (reorder) normalizeItemOrder();
-  let bulkCardControls =
-    arr[0]?.kind === "expense"
-      ? '<select data-bulk-card aria-label="Cartão para vincular itens"><option value="">Escolha o cartão</option>' +
-        (db.cards || [])
-          .map((card) => '<option value="' + esc(card.id) + '">' + esc(card.name) + "</option>")
-          .join("") +
-        '</select><button type="button" class="btn secondary" data-action="assign-card-selected" disabled>Vincular cartão</button>'
-      : "";
-  return `${selectable ? `<div class="bulk-actions"><div class="bulk-selection-summary"><span id="bulkSelectionLabel">Nenhum item selecionado</span><span id="bulkSelectionTotal" class="bulk-selection-total" aria-live="polite" hidden></span></div>${bulkCardControls}<button type="button" class="btn danger" data-action="delete-selected" disabled>Excluir selecionados</button></div>` : ""}<div class="table-wrap"><table><thead><tr>${selectable ? '<th class="select-column"><input type="checkbox" data-select-all aria-label="Selecionar todos os itens visíveis"></th>' : ""}${reorder ? "<th>#</th>" : ""}<th>Descrição</th><th>Categoria / pessoa</th><th>Vencimento</th><th>Valor</th><th>${arr[0]?.kind === "income" ? "Recebido" : "Pago / recebido"}</th><th>Restante</th><th>Status</th><th class="no-print">Ações</th></tr></thead><tbody>${arr
-    .map((x, index) => {
-      let rem = remaining(x),
-        amountPaid = paid(x),
-        income = x.kind === "income",
-        state = rem <= 0 ? (income ? "Recebido" : "Pago") : amountPaid > 0 ? "Parcial" : "Pendente",
-        markLabel = income ? "✓ Marcar recebido" : "✓ Marcar pago";
-      return `<tr>${selectable ? `<td class="select-column"><input type="checkbox" data-select-item="${esc(x.id)}" aria-label="Selecionar ${esc(x.name)}"></td>` : ""}${reorder ? `<td><input class="order-input" type="number" min="1" max="${arr.length}" value="${index + 1}" data-order-item="${esc(x.id)}" aria-label="Posição de ${esc(x.name)}"></td>` : ""}<td><strong>${esc(x.name)}</strong>${x.installments > 1 ? `<div class="metric">Parcela ${x.part || 1} de ${x.installments}</div>` : ""}${x.recurring ? '<div class="metric">Recorrente</div>' : ""}${x.notes ? `<div class="metric">${esc(x.notes)}</div>` : ""}</td><td>${esc(x.category || "—")}${x.kind === "expense" && x.person ? `<div class="metric">${esc(x.person === ownerName() ? "Sua parte" : x.person)}</div>` : ""}</td><td>${monthLabel(x.due || x.month)}${x.future ? '<div class="metric">Previsto</div>' : ""}</td><td class="currency">${money(x.amount)}</td><td class="currency">${money(amountPaid)}</td><td class="currency">${money(rem)}</td><td><span class="badge ${rem <= 0 ? "paid" : amountPaid > 0 ? "partial" : "pending"}">${state}</span></td><td class="no-print"><div class="row-actions">${reorder ? `<button class="mini-btn" data-action="move-item" data-id="${esc(x.id)}" data-index="-1" aria-label="Subir item" ${index === 0 ? "disabled" : ""}>↑</button><button class="mini-btn" data-action="move-item" data-id="${esc(x.id)}" data-index="1" aria-label="Descer item" ${index === arr.length - 1 ? "disabled" : ""}>↓</button>` : ""}<button class="mini-btn" data-action="partial" data-id="${esc(x.id)}">+ ${income ? "Recebimento" : "Pagamento"}</button>${amountPaid > 0 ? `<button class="mini-btn" data-action="undo-receipt" data-id="${esc(x.id)}">↶ Marcar pendente</button>` : `<button class="mini-btn" data-action="mark-paid" data-id="${esc(x.id)}" ${rem <= 0 ? "disabled" : ""}>${rem <= 0 ? (income ? "Recebido" : "Pago") : markLabel}</button>`}<button class="mini-btn" data-action="edit" data-id="${esc(x.id)}">Editar</button><button class="mini-btn" data-action="delete" data-id="${esc(x.id)}">Excluir</button></div></td></tr>`;
-    })
-    .join("")}</tbody></table></div>`;
-}
-function assetsPage() {
-  let m = selected(),
-    records = db.assets.filter((a) => a.month === m);
-  let total = assetTotal(m);
-  return `${welcome("Acompanhe contas, aplicações e patrimônio", null, "")}<div class="grid stats">${statsCard("Patrimônio total", money(total), "Aportes e retiradas acumulados", "◈")}${statsCard("Equivalente em dólar", `US$ ${(total / Number(db.settings.usd || 1)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, `Cotação de referência: ${money(db.settings.usd)}`, "＄")}${statsCard("Instituições", `${new Set(db.assets.map((a) => a.bank.toLowerCase())).size}`, "Com histórico registrado", "⌂")}${statsCard("Movimentações no mês", `${records.length}`, "Aportes e retiradas do período", "▤")}</div><div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Movimentações patrimoniais</h2><p>Movimento do mês e saldo acumulado</p></div><button class="btn primary" data-action="add-asset">＋ Registrar movimento</button></div>${assetTable(records)}</section><section class="card"><div class="section-head"><div><h2>Cotação do dólar</h2><p>Referência diária USD/BRL</p></div></div><div class="stat-value">${money(db.settings.usd)}</div><div class="metric">${db.settings.usdDate ? `Atualizada em ${esc(db.settings.usdDate)}` : "Consultando cotação…"}</div><button class="btn secondary" data-action="refresh-usd">Atualizar cotação diária</button><div class="field"><label>1 USD em reais</label><input id="usdInput" type="number" min="0.01" step="0.0001" value="${db.settings.usd || ""}"></div><button class="btn secondary" data-action="save-usd">Salvar cotação</button><div class="notice">Referência diária, não cotação em tempo real.</div></section></div><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Saldos acumulados por instituição</h2><p>Posição até ${monthLabel(selected())}</p></div></div>${assetSnapshotTable(selected())}</section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico de patrimônio</h2><p>Aportes positivos e retiradas negativas acumulam mês a mês; registros independem dos lançamentos de despesas e entradas.</p></div></div>${assetHistory()}</section>`;
-}
 function compoundSimulator() {
   let v = compoundInputs;
   return `<section class="card compound-card"><div class="section-head"><div><h2>Simulador de juros compostos</h2><p>Projete o crescimento do investimento ao longo do tempo.</p></div><span class="stat-icon">∿</span></div><form id="compoundForm"><div class="form-grid"><div class="field"><label for="compoundInitial">Valor inicial (R$)</label><input id="compoundInitial" name="initial" type="number" min="0" step="0.01" value="${esc(v.initial)}" required placeholder="0,00"></div><div class="field"><label for="compoundRate">Taxa de juros (%)</label><div class="compound-rate"><input id="compoundRate" name="rate" type="number" min="0" max="1000" step="0.01" value="${esc(v.rate)}" required placeholder="0,00"><select name="frequency" aria-label="Periodicidade da taxa"><option value="annual" ${v.frequency === "annual" ? "selected" : ""}>Ao ano</option><option value="monthly" ${v.frequency === "monthly" ? "selected" : ""}>Ao mês</option></select></div></div><div class="field"><label for="compoundPeriod">Período</label><div class="compound-rate"><input id="compoundPeriod" name="period" type="number" min="0" max="${v.periodUnit === "years" ? 50 : 600}" step="1" value="${esc(v.period)}" required><select name="periodUnit" aria-label="Unidade do período"><option value="years" ${v.periodUnit === "years" ? "selected" : ""}>Anos</option><option value="months" ${v.periodUnit === "months" ? "selected" : ""}>Meses</option></select></div></div><div class="field"><label for="compoundContribution">Investimento mensal (R$)</label><input id="compoundContribution" name="contribution" type="number" min="0" step="0.01" value="${esc(v.contribution)}" placeholder="0,00"></div></div><div class="compound-actions"><button type="button" class="btn secondary" data-action="compound-reset">Limpar</button><button type="submit" class="btn primary">Calcular projeção</button></div></form><div class="notice compound-note"><strong>Fórmula base:</strong> M = C × (1 + i)<sup>t</sup>. Com aportes mensais, o simulador atualiza o saldo a cada mês. O aporte é considerado no fim do mês; a taxa anual é convertida em taxa mensal equivalente. Esta simulação é uma estimativa e não inclui impostos, taxas ou inflação.</div>${compoundResult ? compoundResultMarkup() : ""}</section>`;
@@ -662,35 +541,6 @@ function compoundResultMarkup() {
       : r.rate.toLocaleString("pt-BR") + "% ao mês.";
   return `<div class="compound-results"><div class="grid stats compound-stats">${statsCard("Saldo projetado", money(r.finalBalance), "Valor estimado ao final", "◈", "positive")}${statsCard("Total investido", money(r.totalInvested), "Valor inicial + aportes mensais", "＋")}${statsCard("Juros estimados", money(r.interest), "Rendimento bruto acumulado", "∿", "positive")}</div><div class="compound-chart" role="img" aria-label="Gráfico da evolução estimada do investimento">${chart}</div><div class="table-wrap compound-table"><table><thead><tr><th>Marco</th><th>Período</th><th>Total investido</th><th>Saldo projetado</th></tr></thead><tbody>${rows}</tbody></table></div><p class="metric compound-assumption">${rateText} Período: ${r.period} ${r.periodUnit === "years" ? "ano(s)" : "mês(es)"}. ${r.contribution ? "Aporte mensal: " + money(r.contribution) + "." : "Sem aportes mensais."}</p></div>`;
 }
-function assetTable(arr) {
-  if (!arr.length)
-    return '<div class="empty"><strong>Nenhum movimento neste mês</strong>Os saldos acumulados anteriores permanecem salvos.</div>';
-  return `<div class="table-wrap"><table><thead><tr><th>Instituição</th><th>Aporte / retirada</th><th>Saldo acumulado</th><th class="no-print">Ações</th></tr></thead><tbody>${arr.map((a) => `<tr><td><strong>${esc(a.bank)}</strong></td><td class="${a.delta >= 0 ? "positive" : "negative"}">${a.currency === "USD" ? `US$ ${Number(a.originalAmount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<div class="metric">${money(a.delta)} convertido à época</div>` : money(a.delta)}</td><td>${money(latestAsset(String(a.bank || "").toLowerCase(), selected()))}</td><td class="no-print"><div class="row-actions"><button class="mini-btn" data-action="edit-asset" data-id="${esc(a.id)}">Editar</button><button class="mini-btn" data-action="delete-asset" data-id="${esc(a.id)}">Excluir</button></div></td></tr>`).join("")}</tbody></table><div class="section-head" style="margin-top:14px"><strong>Total de ${monthLabel(selected())}</strong><strong>${money(assetTotal(selected()))}</strong></div></div>`;
-}
-function assetHistory() {
-  let ms = [...new Set(db.assets.map((a) => a.month))].sort().reverse().slice(0, 6);
-  if (!ms.length) return '<div class="empty">Histórico aparecerá quando os saldos forem cadastrados.</div>';
-  let banks = [...new Set(db.assets.map((a) => a.bank))];
-  return `<div class="table-wrap"><table><thead><tr><th>Mês</th>${banks.map((b) => `<th>${esc(b)}</th>`).join("")}<th>Total</th></tr></thead><tbody>${ms
-    .map((m) => {
-      let vals = banks.map((b) => latestAsset(b.toLowerCase(), m)),
-        sum = vals.reduce((s, v) => s + v, 0);
-      return `<tr><td>${monthLabel(m)}</td>${vals.map((v) => `<td>${money(v)}</td>`).join("")}<td><strong>${money(sum)}</strong></td></tr>`;
-    })
-    .join("")}</tbody></table></div>`;
-}
-function assetSnapshotTable(m) {
-  let banks = [...new Set(db.assets.map((a) => a.bank))];
-  if (!banks.length) return '<div class="empty">Cadastre uma instituição para iniciar o acompanhamento.</div>';
-  return `<div class="table-wrap"><table><thead><tr><th>Banco ou instituição</th><th>Saldo acumulado</th><th>Equivalente em USD</th></tr></thead><tbody>${banks
-    .map((b) => {
-      let v = latestAsset(b.toLowerCase(), m);
-      return `<tr><td>${esc(b)}</td><td>${money(v)}</td><td>US$ ${(v / Number(db.settings.usd || 1)).toFixed(2)}</td></tr>`;
-    })
-    .join(
-      "",
-    )}<tr><td><strong>Total</strong></td><td><strong>${money(assetTotal(m))}</strong></td><td><strong>US$ ${(assetTotal(m) / Number(db.settings.usd || 1)).toFixed(2)}</strong></td></tr></tbody></table></div>`;
-}
 function planPage() {
   return `${welcome("Decida com mais clareza antes de comprar", null, "")}<div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Simular compra planejada</h2><p>A estimativa considera seus lançamentos e parcelas registrados.</p></div><span class="tag">Cálculo local</span></div><form id="planForm"><div class="field"><label for="planText">O que você pretende comprar?</label><textarea id="planText" required placeholder="Ex.: notebook por R$ 4.500 em 10 parcelas de R$ 450, a partir de janeiro"></textarea></div><div class="form-grid"><div class="field"><label>Preço total (R$)</label><input id="planAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label>Número de parcelas</label><input id="planParts" type="number" min="1" max="120" value="1"></div><div class="field"><label>Primeira parcela</label><input id="planStart" type="month" value="${selected()}"></div><div class="field"><label>Categoria (opcional)</label><input id="planCategory" placeholder="Deixe vazio para sugerir por palavras-chave"></div></div><button class="btn primary">Calcular impacto no orçamento</button></form><p class="notice">A projeção usa fórmulas locais: entradas previstas menos compromissos atuais e a nova parcela. Faturas e gastos próprios são conciliados para reduzir dupla contagem. A simulação não envia seus dados a um serviço de IA.</p></section><section class="card"><div class="section-head"><div><h2>Resultado da análise</h2><p>Recomendações são estimativas, não aconselhamento financeiro.</p></div></div><div id="planResult">${db.lastPlan ? planResult(db.lastPlan) : '<div class="empty"><strong>Nenhuma compra analisada</strong>Preencha os dados para estimar o efeito mês a mês.</div>'}</div></section></div>`;
 }
@@ -698,62 +548,6 @@ function planResult(r) {
   const impact = r.impact == null ? "—" : `${Number(r.impact).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
   const impactHint = r.impact == null ? "Cadastre entradas para estimar" : "Média da renda comprometida nos meses com entradas";
   return `<div class="callout"><strong>Categoria considerada: ${esc(r.category || "Não informada")}</strong><br>${esc(r.summary || "")}</div><div class="grid stats" style="grid-template-columns:1fr 1fr">${statsCard("Parcela estimada", money(r.monthly), "Valor mensal aproximado", "↘")}${statsCard("Renda comprometida", impact, impactHint, "◒")}</div><h3 style="font:600 12px Manrope">Projeção por parcela</h3><div class="table-wrap"><table><thead><tr><th>Mês</th><th>Despesa atual</th><th>Com a compra</th><th>Entrada prevista</th><th>Saldo projetado</th></tr></thead><tbody>${(r.projections || []).map((p) => `<tr><td>${monthLabel(p.month)}</td><td>${money(p.current)}</td><td>${money(p.with)}</td><td>${money(p.income)}</td><td class="${p.balance >= 0 ? "positive" : "negative"}">${money(p.balance)}</td></tr>`).join("")}</tbody></table></div>`;
-}
-const donutPalette = [
-  "#c39d60",
-  "#80c5ac",
-  "#80a9d6",
-  "#d88a91",
-  "#a995d8",
-  "#d9b85f",
-  "#86b8c2",
-  "#d39776",
-  "#97b58b",
-  "#b484a6",
-];
-function donutColor(name) {
-  let hash = Array.from(String(name || "")).reduce((n, c) => n + c.codePointAt(0), 0);
-  return donutPalette[hash % donutPalette.length];
-}
-function donutReport(title, subtitle, values, total) {
-  let rows = values.filter(([, amount]) => Number(amount) > 0).sort((a, b) => b[1] - a[1]),
-    sum = Number(total || 0),
-    cursor = 0,
-    stops = rows.map(([label, amount]) => {
-      let start = cursor,
-        pct = sum ? (amount / sum) * 100 : 0;
-      cursor += pct * 3.6;
-      return `${donutColor(label)} ${start}deg ${cursor}deg`;
-    }),
-    gradient = rows.length ? `conic-gradient(${stops.join(",")})` : "conic-gradient(#454b59 0deg 360deg)";
-  return `<section class="card distribution-card"><div class="section-head"><div><h2>${esc(title)} em ${monthLabel(selected())}</h2><p>${esc(subtitle)}</p></div></div>${rows.length ? `<div class="distribution-layout"><div class="distribution-donut-wrap"><div class="distribution-donut" role="img" aria-label="${esc(title)}: ${money(sum)} no total" style="background:${gradient}"><div class="distribution-hole"><span>Total do mês</span><strong>${money(sum)}</strong></div></div></div><div class="distribution-legend">${rows.map(([label, amount]) => `<div class="distribution-legend-row"><i style="--slice-color:${donutColor(label)}"></i><span>${esc(label)}</span><strong>${money(amount)}</strong><small>${sum ? ((100 * amount) / sum).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "0,0"}%</small></div>`).join("")}</div></div><p class="distribution-foot">Soma das despesas ativas em ${monthLabel(selected())}. O gráfico acompanha o mês selecionado e os lançamentos cadastrados.</p>` : '<div class="empty">Sem despesas para este período.</div>'}</section>`;
-}
-function reportsPage() {
-  let t = totals(),
-    inc = typeItems("income"),
-    exp = typeItems("expense"),
-    cats = {},
-    people = {},
-    expenseTotal = exp.reduce((s, x) => s + Number(x.amount || 0), 0);
-  exp.forEach((x) => {
-    let category = x.category || "Sem categoria",
-      person = x.person || ownerName();
-    cats[category] = (cats[category] || 0) + Number(x.amount || 0);
-    people[person] = (people[person] || 0) + Number(x.amount || 0);
-  });
-  return `${welcome("Relatórios financeiros", null, "")}<div class="welcome no-print" style="margin-top:-10px"><p>Resumo estruturado por mês, pessoa e categoria. Use Imprimir para salvar como PDF.</p><button class="btn primary" data-action="print">⇩ Exportar PDF</button></div><div class="grid stats">${statsCard("Entradas", money(inc.reduce((s, x) => s + x.amount, 0)), "Total previsto no mês", "↗", "positive")}${statsCard("Despesas", money(expenseTotal), "Total previsto no mês", "↘", "negative")}${statsCard("Saldo", money(t.bal), "Previsto após compromissos", "◒", t.bal >= 0 ? "positive" : "negative")}${statsCard("Patrimônio", money(t.assets), "Posição selecionada", "◈")}</div>${donutReport("Quanto cada um gastou", "Fatia percentual de cada pessoa no total de compras e assinaturas ativas.", Object.entries(people), expenseTotal)}${donutReport("Gasto por categoria", "Fatia percentual de cada categoria no total de compras e assinaturas ativas.", Object.entries(cats), expenseTotal)}<div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Detalhamento por categoria</h2><p>${monthLabel(selected())} · valor, quantidade e participação</p></div></div>${
-    Object.keys(cats).length
-      ? `<div class="table-wrap"><table><thead><tr><th>Categoria</th><th>Quantidade</th><th>Total</th><th>% despesas</th></tr></thead><tbody>${Object.entries(
-          cats,
-        )
-          .sort((a, b) => b[1] - a[1])
-          .map(
-            ([k, v]) =>
-              `<tr><td>${esc(k)}</td><td>${exp.filter((x) => (x.category || "Sem categoria") === k).length}</td><td>${money(v)}</td><td>${expenseTotal ? ((100 * v) / expenseTotal).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "0,0"}%</td></tr>`,
-          )
-          .join("")}</tbody></table></div>`
-      : '<div class="empty">Sem despesas para este período.</div>'
-  }</section><section class="card"><div class="section-head"><div><h2>Fluxo de caixa</h2><p>Itens cadastrados no período</p></div></div>${itemsTable([...inc, ...exp])}</section></div><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Posição patrimonial</h2><p>Saldo acumulado por instituição até ${monthLabel(selected())}</p></div></div>${assetSnapshotTable(selected())}</section>`;
 }
 function shareRows(m) {
   return db.items.filter((x) => x.kind === "expense" && inMonth(x, m) && x.person && x.person !== ownerName());
@@ -814,154 +608,8 @@ function setItemOrder(id, position) {
   reorderVisibleExpenses(id, position);
   render();
 }
-function installmentsPage() {
-  normalizeItemOrder();
-  let candidates = db.items
-    .filter(
-      (x) =>
-        x.kind === "expense" &&
-        (x.installments > 1 || x.recurring || inMonth(x, selected())) &&
-        (!filterText ||
-          [x.name, x.category, x.person].filter(Boolean).join(" ").toLowerCase().includes(filterText.toLowerCase())),
-    )
-    .sort((a, b) => Number(a.ord) - Number(b.ord));
-  let pendingCount = candidates.filter((x) => remaining(x) > 0).length,
-    paidCount = candidates.length - pendingCount;
-  let arr = candidates.filter(
-    (x) =>
-      installmentStatusFilter === "all" ||
-      (installmentStatusFilter === "pending" ? remaining(x) > 0 : remaining(x) <= 0),
-  );
-  let next = monthsFrom(selected(), 12).map((m) => ({
-    month: m,
-    items: db.items.filter((x) => x.kind === "expense" && inMonth(x, m)),
-    total: db.items.filter((x) => x.kind === "expense" && inMonth(x, m)).reduce((s, x) => s + Number(x.amount || 0), 0),
-  }));
-  return `${welcome("Compras, parcelas e recorrências", null, "")}<div class="grid stats">${statsCard("Itens na lista", arr.length, "Compras com parcelas ou repetição", "◷")}${statsCard("Compromisso em 12 meses", money(next.reduce((s, x) => s + x.total, 0)), "Parcelas e itens recorrentes", "▥")}${statsCard("Maior parcela mensal", money(Math.max(0, ...next.map((x) => x.total))), "No horizonte projetado", "↘")}</div><section class="card"><div class="section-head"><div><h2>Previsão mês a mês</h2><p>Parcelas restantes e recorrências até 12 meses</p></div></div><div class="table-wrap"><table><thead><tr><th>Mês</th><th>Itens ativos</th><th>Despesas previstas</th><th>Acumulado</th></tr></thead><tbody>${(() => {
-    let running = 0;
-    return next
-      .map((r) => {
-        running += r.total;
-        return `<tr><td>${monthLabel(r.month)}</td><td>${r.items.length}</td><td>${money(r.total)}</td><td>${money(running)}</td></tr>`;
-      })
-      .join("");
-  })()}</tbody></table></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Itens e parcelas</h2><p>Uma compra aparece em cada mês de vencimento · ajuste a posição ou use ↑ ↓</p></div><div class="filters"><input id="searchRows" placeholder="Buscar descrição ou pessoa" value="${esc(filterText)}"></div></div><div class="subtabs installment-status-tabs" role="tablist" aria-label="Filtrar itens por situação"><button type="button" class="${installmentStatusFilter === "pending" ? "active" : ""}" data-action="installment-status" data-id="pending" role="tab" aria-selected="${installmentStatusFilter === "pending"}">Pendentes <span>${pendingCount}</span></button><button type="button" class="${installmentStatusFilter === "paid" ? "active" : ""}" data-action="installment-status" data-id="paid" role="tab" aria-selected="${installmentStatusFilter === "paid"}">Pagos <span>${paidCount}</span></button><button type="button" class="${installmentStatusFilter === "all" ? "active" : ""}" data-action="installment-status" data-id="all" role="tab" aria-selected="${installmentStatusFilter === "all"}">Todos <span>${candidates.length}</span></button></div>${itemsTable(arr, false, true, true)}</section>`;
-}
-function timelinePage() {
-  let months = monthsFrom(selected(), 12 + (db.settings.hiddenMonths || []).length)
-      .filter((m) => !(db.settings.hiddenMonths || []).includes(m))
-      .slice(0, 12),
-    rows = months.map((m) => {
-      let inc = typeItems("income", m).reduce((s, x) => s + Number(x.amount || 0), 0),
-        exp = typeItems("expense", m),
-        all = exp.reduce((s, x) => s + Number(x.amount || 0), 0),
-        third = exp.filter((x) => x.person && x.person !== ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0);
-      return { month: m, inc, all, third, mine: all - third, balance: inc - (all - third) };
-    });
-  return `${welcome("Linha do tempo financeira", null, "")}<div class="notice">Projeção dos próximos 12 meses, com receitas, compromissos, reembolsos esperados e resultado líquido.</div><section class="card"><div class="section-head"><div><h2>Meses lado a lado</h2><p>Valores previstos para cada período</p></div></div><div class="table-wrap"><table><thead><tr><th>Indicador</th>${rows.map((r) => `<th>${monthLabel(r.month)}</th>`).join("")}</tr></thead><tbody><tr><td>Receitas</td>${rows.map((r) => `<td class="positive">${money(r.inc)}</td>`).join("")}</tr><tr><td>Despesas totais</td>${rows.map((r) => `<td class="negative">${money(r.all)}</td>`).join("")}</tr><tr><td>Parte de terceiros</td>${rows.map((r) => `<td>${money(r.third)}</td>`).join("")}</tr><tr><td>Sua parte</td>${rows.map((r) => `<td>${money(r.mine)}</td>`).join("")}</tr><tr><td><strong>Resultado líquido</strong></td>${rows.map((r) => `<td class="${r.balance >= 0 ? "positive" : "negative"}"><strong>${money(r.balance)}</strong></td>`).join("")}</tr></tbody></table></div></section><div class="spacer"></div><section class="card installment-card"><div class="section-head"><div><h2>Até quando vai cada parcela</h2><p>Cada barra mostra os meses em que o item cobra. Listrado: recorrente. O número é a parcela do mês.</p></div></div>${installmentCalendar(months)}</section>`;
-}
-function installmentColor(person = "") {
-  let palette = [
-    "#8dbfe6",
-    "#afa2e7",
-    "#f5b69e",
-    "#f6dc72",
-    "#93c7ed",
-    "#b6a4e8",
-    "#92c7e9",
-    "#f1cb6b",
-    "#f4a98b",
-    "#8fd0bc",
-  ];
-  let hash = 0;
-  for (let c of person) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-  return palette[hash % palette.length];
-}
-function installmentCalendar(months) {
-  let byId = new Map();
-  for (let item of db.items.filter((x) => x.kind === "expense")) {
-    let key = item.sourceId || item.seriesId || item.id;
-    if (!byId.has(key)) byId.set(key, []);
-    byId.get(key).push(item);
-  }
-  let series = [...byId.values()]
-    .map((parts) => {
-      parts.sort((a, b) => (a.month || "").localeCompare(b.month || ""));
-      return { items: parts, first: parts[0], person: parts[0].person || ownerName() };
-    })
-    .filter((s) => s.items.some((x) => months.some((m) => inMonth(x, m))))
-    .sort(
-      (a, b) =>
-        a.person.localeCompare(b.person, "pt-BR") ||
-        a.first.name.localeCompare(b.first.name, "pt-BR") ||
-        (a.first.month || "").localeCompare(b.first.month || ""),
-    );
-  if (!series.length) return '<div class="empty">Adicione compras para ver o calendário de parcelas.</div>';
-  return `<div class="installment-scroll"><table class="installment-table"><thead><tr><th class="installment-label-head">${series.length} itens</th>${months.map((m) => `<th>${monthLabel(m)}</th>`).join("")}</tr></thead><tbody>${series
-    .map(
-      (s) =>
-        `<tr><td class="installment-label"><strong>${esc(s.first.name)}</strong><small>${esc(s.person)}</small></td>${months
-          .map((m) => {
-            let part = s.items.find((x) => x.month === m || x.due === m || (x.recurring && x.month <= m));
-            if (!part) return '<td class="installment-empty"></td>';
-            let color = installmentColor(s.person),
-              recurring = !!part.recurring,
-              label = `${part.part || 1}/${part.installments || 1}`;
-            return `<td class="installment-slot"><span class="installment-pill ${recurring ? "recurring" : ""}" style="--pill-color:${color}" title="${esc(s.first.name)} · ${monthLabel(m)} · ${money(part.amount)}${recurring ? " · recorrente" : ""}">${label}</span></td>`;
-          })
-          .join("")}</tr>`,
-    )
-    .join("")}</tbody></table></div>`;
-}
 function settingsPage() {
   return `${welcome("Ajustes do controle", null, "")}<div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Pessoas</h2><p>Use para atribuir compras e acompanhar reembolsos</p></div><button class="btn secondary" data-action="add-person">＋ Pessoa</button></div><div class="settings-list">${db.people.map((p, i) => `<div class="settings-row person-settings-row"><input aria-label="Nome de ${esc(p)}" value="${esc(p)}" data-person-index="${i}"><button class="mini-btn" data-action="remove-person" data-index="${i}">Remover</button></div>`).join("")}</div><button class="btn secondary" data-action="save-people">Salvar pessoas</button></section><section class="card"><div class="section-head"><div><h2>Categorias</h2><p>Classificações usadas em despesas e relatórios</p></div><button class="btn secondary" data-action="add-category">＋ Categoria</button></div><div class="settings-list">${db.categories.map((c, i) => `<div class="settings-row"><input value="${esc(c)}" data-category-index="${i}"><button class="mini-btn" data-action="remove-category" data-index="${i}">Remover</button></div>`).join("")}</div><button class="btn secondary" data-action="save-categories">Salvar categorias</button></section></div><div class="spacer"></div><section class="card"><div class="section-head"><h2>Alertas de renda comprometida</h2></div><div class="form-grid"><div class="field"><label>Alerta amarelo (%)</label><input id="yellowAlert" type="number" min="1" max="100" value="${db.settings.yellowAlert || 70}"></div><div class="field"><label>Alerta vermelho (%)</label><input id="redAlert" type="number" min="1" max="100" value="${db.settings.redAlert || 90}"></div></div><button class="btn secondary" data-action="save-alerts">Salvar alertas</button><div class="notice">O resumo mensal usa esses limites para sinalizar quando as despesas comprometem grande parte das receitas previstas.</div></section>`;
-}
-function sourceSharedBillsPage() {
-  let third = shareRows(selected()),
-    groups = {};
-  third.forEach((x) => {
-    let k = x.person;
-    groups[k] ||= { items: [], total: 0, reimbursed: 0 };
-    groups[k].items.push(x);
-    groups[k].total += Number(x.amount || 0);
-    groups[k].reimbursed += Number(x.reimbursed || 0);
-  });
-  (db.reimbursements || [])
-    .filter((r) => r.month === selected() && Number(r.unallocated || 0) > 0)
-    .forEach((r) => {
-      groups[r.person] ||= { items: [], total: 0, reimbursed: 0 };
-      groups[r.person].reimbursed += Number(r.unallocated || 0);
-    });
-  let exp = typeItems("expense"),
-    invoices = (db.bills || []).filter((b) => b.month === selected()),
-    all = exp.reduce((s, x) => s + Number(x.amount || 0), 0),
-    paidBills = invoices.length
-      ? invoices.filter((b) => b.paid).reduce((s, b) => s + Number(b.amount || 0), 0)
-      : exp.reduce((s, x) => s + paid(x), 0),
-    total = third.reduce((s, x) => s + Number(x.amount || 0), 0),
-    received = Object.values(groups).reduce((s, g) => s + g.reimbursed, 0),
-    open = Object.values(groups).reduce((s, g) => s + Math.max(0, g.total - g.reimbursed), 0);
-  let table = Object.keys(groups).length
-    ? `<div class="table-wrap"><table><thead><tr><th>Pessoa</th><th>Modelo de cobrança</th><th>Previsto</th><th>Recebido</th><th>Em aberto</th><th>Ações</th></tr></thead><tbody>${Object.entries(
-        groups,
-      )
-        .map(
-          ([name, g]) =>
-            `<tr><td><strong>${esc(name)}</strong></td><td>${(db.peopleInBill || []).includes(name) ? "Dentro da sua fatura" : "Paga por conta própria"}</td><td>${money(g.total)}</td><td>${money(g.reimbursed)}</td><td class="negative">${money(Math.max(0, g.total - g.reimbursed))}</td><td><div class="row-actions">${g.items
-              .filter((x) => Number(x.reimbursed || 0) < Number(x.amount || 0))
-              .map(
-                (x) =>
-                  `<button class="mini-btn" data-action="reimburse" data-id="${esc(x.id)}">Receber ${esc(x.name)}</button>`,
-              )
-              .join(" ")}</div></td></tr>`,
-        )
-        .join("")}</tbody></table></div><div class="spacer"></div>${itemsTable(third)}`
-    : '<div class="empty">Nenhuma despesa atribuída a terceiros neste mês. Cadastre a pessoa responsável ao lançar uma compra.</div>';
-  return `${welcome("Faturas e valores a receber", null, "")}<div class="grid stats">${statsCard("Compras do mês", money(all), "Itens e parcelas ativos", "▣")}${statsCard("Faturas pagas", money(paidBills), "Pagamentos confirmados no portal antigo", "✓", "positive")}${statsCard("Recebido de terceiros", money(received), "Reembolsos registrados", "↗", "positive")}${statsCard("Ainda a receber", money(open), "Saldo em aberto por pessoa", "◷", "negative")}</div><section class="card"><div class="section-head"><div><h2>Consolidado por pessoa</h2><p>${monthLabel(selected())} · previsto, recebido e pendente</p></div><button class="btn secondary" data-action="print">Exportar PDF</button></div>${table}</section>`;
-}
-function sourceFaturasPage() {
-  let bills = (db.bills || []).filter((b) => b.month === selected());
-  return `${sharedBillsPage()}${bills.length ? `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Faturas do sistema anterior</h2><p>Registros importados de ${esc(monthLabel(selected()))}</p></div></div><div class="table-wrap"><table><thead><tr><th>Fatura</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>${bills.map((b) => `<tr><td><strong>${esc(b.name)}</strong></td><td>${esc(monthLabel(b.month))}</td><td>${money(b.amount)}</td><td><span class="badge ${b.paid ? "paid" : "pending"}">${b.paid ? "Paga" : "Pendente"}</span></td><td><button class="mini-btn" data-action="toggle-bill" data-id="${esc(b.id)}">${b.paid ? "Marcar pendente" : "Marcar paga"}</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
 }
 function saveOwner() {
   let input = document.querySelector("#ownerNameInput"),
@@ -1206,7 +854,7 @@ function act(a, id, index) {
     render();
   }
   if (a === "refresh-usd") refreshUsdRate();
-  if (a === "export-csv") downloadCsv();
+  if (a === "export-csv") { void recordBusinessWorkspaceExport?.("csv"); downloadCsv(); }
   if (a === "month-hide") hideMonth();
   if (a === "month-restore") restoreMonth(id);
   if (a === "move-person") movePerson(Number(index), Number(id));
@@ -1278,8 +926,8 @@ function act(a, id, index) {
     compoundResult = null;
     render();
   }
-  if (a === "print") window.print();
-  if (a === "export-data") exportData();
+  if (a === "print") { void recordBusinessWorkspaceExport?.("pdf"); window.print(); }
+  if (a === "export-data") { void recordBusinessWorkspaceExport?.("json"); exportData(); }
   if (a === "reset-data") resetData();
 }
 function updateBulkSelectionUi() {
@@ -2238,7 +1886,10 @@ async function loadAccesses() {
   let target = document.querySelector("#accessRows");
   if (!target) return;
   try {
-    let result = await accessRequest(`/api/accesses?month=${encodeURIComponent(selected())}&page=${Number(window.adminUsersPage) || 1}`);
+    const adminAccessParams = new URLSearchParams({ month: selected(), page: String(Number(window.adminUsersPage) || 1) });
+    for (const [key, value] of Object.entries(window.adminAccessFilters || {}))
+      if (value) adminAccessParams.set(key, String(value));
+    let result = await accessRequest(`/api/accesses?${adminAccessParams}`);
     accessCache = result.accesses || [];
     target.innerHTML = accessCache.length
       ? accessCache

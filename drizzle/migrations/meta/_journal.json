@@ -134,6 +134,34 @@
       "when": 1796256000002,
       "tag": "0018_business_workspace_change_log",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796256000003,
+      "tag": "0019_business_workspace_invitation_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796256000004,
+      "tag": "0020_business_workspace_audit_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796256000005,
+      "tag": "0021_financial_relational_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796256000006,
+      "tag": "0022_admin_access_search",
+      "breakpoints": true
     }
   ]
 }

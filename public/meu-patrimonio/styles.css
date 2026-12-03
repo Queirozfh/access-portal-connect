@@ -127,6 +127,11 @@ body {
   color: #8d92a9;
   margin: 8px 8px;
 }
+#saveStatus.sync-conflict{display:grid;gap:8px;color:var(--orange);padding:10px;border:1px solid color-mix(in srgb,var(--orange) 38%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--orange) 7%,var(--paper))}
+.sync-conflict-copy{overflow-wrap:anywhere}
+.sync-conflict-actions{display:flex;flex-wrap:wrap;gap:5px}
+.sync-conflict-actions .mini-btn{white-space:normal;line-height:1.35;text-align:center}
+.sync-conflict-actions .mini-btn:disabled{opacity:.5;cursor:not-allowed}
 .main {
   margin-left: 248px;
   min-height: 100vh;

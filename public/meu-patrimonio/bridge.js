@@ -12,6 +12,7 @@ let cloudSession = null,
 let pendingSyncBusy = false;
 let stateUpdatedAt = null;
 let stateConflict = false;
+let latestConflictPayload = null;
 let financialSyncTimer = null;
 let unsavedFormEdits = false;
 let financialSyncBusy = false;
@@ -144,6 +145,7 @@ async function readCloudState() {
   let source = result.state || {};
   stateUpdatedAt = result.updated_at || null;
   stateConflict = false;
+  latestConflictPayload = null;
   authUser.readOnly = Boolean(authUser.readOnly || authUser.expired || result.read_only);
   if (authUser.readOnly) authUser.expired = true;
   originalState = source;
@@ -184,6 +186,7 @@ async function readCloudState() {
   document.querySelector("#saveStatus").textContent = authUser.readOnly
     ? queued ? "Somente consulta · alteração local preservada" : "Somente consulta"
     : queued ? "Alterações pendentes de sincronização" : "Salvo online";
+  document.querySelector("#saveStatus").classList.remove("sync-conflict");
   if (queued && !authUser.readOnly) flushPendingState();
 }
 function flushPendingState() {
@@ -214,7 +217,8 @@ function flushPendingState() {
         if (response.status === 409) {
           stateConflict = true;
           const conflict = await response.json().catch(() => ({}));
-          showSyncConflict(conflict.error || "Há uma alteração simultânea que precisa ser conferida.");
+          latestConflictPayload = conflict;
+          showSyncConflict(conflict.error || "Há uma alteração simultânea que precisa ser conferida.", conflict);
           break;
         }
         if (response.status === 403) {
@@ -285,10 +289,24 @@ function save() {
   document.querySelector("#saveStatus").textContent = navigator.onLine ? "Salvando…" : "Offline · alterações em fila";
   if (navigator.onLine) flushPendingState();
 }
-function showSyncConflict(details = "Suas alterações foram preservadas neste aparelho.") {
+function showSyncConflict(details = "Suas alterações foram preservadas neste aparelho.", conflict = latestConflictPayload || {}) {
   const status = document.querySelector("#saveStatus");
   if (!status) return;
-  status.innerHTML = `${esc(details)} <button type="button" class="mini-btn" id="export-local-state">Baixar cópia local</button> <button type="button" class="mini-btn" id="discard-local-state">Descartar cópia e recarregar</button>`;
+  latestConflictPayload = conflict;
+  const change = conflict.latest_change || {};
+  const changedBy = change.changed_by || (activeBusinessWorkspaceId ? "Outro membro da equipe" : "Outra sessão desta conta");
+  const changedAt = change.changed_at || conflict.updated_at;
+  const formattedAt = changedAt && Number.isFinite(Date.parse(changedAt))
+    ? new Date(changedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+    : "horário indisponível";
+  const records = (Array.isArray(change.changed_records) ? change.changed_records : [])
+    .map(item => [item.collection, item.record].filter(Boolean).join(" · "))
+    .filter(Boolean).slice(0, 4);
+  const queueKey = "cdm-pending-state-" + accountRow;
+  let canReapply = false;
+  try { canReapply = !authUser?.readOnly && conflict.reapply_available !== false && typeof JSON.parse(localStorage.getItem(queueKey) || "{}").expected_updated_at === "string"; } catch {}
+  status.innerHTML = `<span class="sync-conflict-copy">${esc(details)}<br><strong>Versão online:</strong> ${esc(changedBy)} · ${esc(formattedAt)}${records.length ? `<br><strong>Registros:</strong> ${records.map(esc).join(", ")}` : ""}</span><span class="sync-conflict-actions"><button type="button" class="mini-btn" id="export-local-state">Baixar cópia local</button><button type="button" class="mini-btn" id="reapply-local-state" ${canReapply ? "" : "disabled"}>Reaplicar minha edição</button><button type="button" class="mini-btn" id="reload-online-state">Recarregar versão online</button></span>`;
+  status.classList.add("sync-conflict");
   status.setAttribute("role", "alert");
   status.querySelector("#export-local-state")?.addEventListener("click", () => {
     const queued = localStorage.getItem("cdm-pending-state-" + accountRow);
@@ -302,11 +320,66 @@ function showSyncConflict(details = "Suas alterações foram preservadas neste a
     link.click();
     URL.revokeObjectURL(link.href);
   });
-  status.querySelector("#discard-local-state")?.addEventListener("click", () => {
-    if (!confirm("Descartar a cópia local preservada e recarregar a versão salva online?")) return;
-    localStorage.removeItem("cdm-pending-state-" + accountRow);
+  status.querySelector("#reload-online-state")?.addEventListener("click", async (event) => {
+    if (!confirm("Descartar a edição local preservada e carregar a versão online? Baixe uma cópia local antes se quiser guardá-la.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    const queued = localStorage.getItem(queueKey);
+    localStorage.removeItem(queueKey);
     stateConflict = false;
-    location.reload();
+    latestConflictPayload = null;
+    try {
+      await readCloudState();
+      render();
+      toast("Versão online carregada.");
+    } catch (error) {
+      if (queued) localStorage.setItem(queueKey, queued);
+      stateConflict = true;
+      showSyncConflict(error.message || "Não foi possível recarregar a versão online.", conflict);
+    }
+  });
+  status.querySelector("#reapply-local-state")?.addEventListener("click", async (event) => {
+    const queued = localStorage.getItem(queueKey);
+    if (!queued || !confirm("Reaplicar sua edição? Nos campos conflitantes, sua versão local prevalecerá. As alterações diferentes feitas pela equipe serão mantidas.")) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const marker = JSON.parse(queued);
+      const response = await fetch("/api/public/financial-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (await cloudToken()), ...stateScopeHeaders(marker.workspace_id || null) },
+        body: JSON.stringify({ json: marker.json, expected_updated_at: marker.expected_updated_at, resolve_conflicts: "local" }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 409) {
+          latestConflictPayload = result;
+          showSyncConflict(result.error || "A versão local não pôde ser reaplicada com segurança.", result);
+          return;
+        }
+        throw Error(result.error || "Não foi possível reaplicar sua edição.");
+      }
+      stateUpdatedAt = result.updated_at || stateUpdatedAt;
+      const queueStillMatches = localStorage.getItem(queueKey) === queued;
+      if (queueStillMatches) localStorage.removeItem(queueKey);
+      stateConflict = false;
+      latestConflictPayload = null;
+      if (queueStillMatches) {
+        await readCloudState();
+        render();
+      } else {
+        flushPendingState();
+      }
+      const count = Array.isArray(result.resolved_conflicts) ? result.resolved_conflicts.length : 0;
+      const status = document.querySelector("#saveStatus");
+      if (status) {
+        status.classList.remove("sync-conflict");
+        status.textContent = count ? `Edição reaplicada · ${count} conflito(s) resolvido(s) com sua versão` : "Edição reaplicada e sincronizada";
+      }
+      toast(count ? `Edição reaplicada; sua versão prevaleceu em ${count} conflito(s).` : "Edição reaplicada e sincronizada.");
+    } catch (error) {
+      showSyncConflict(error.message || "Não foi possível reaplicar sua edição.", conflict);
+    }
   });
 }
 async function switchFinanceProfile(profile) {
@@ -338,6 +411,32 @@ function hasActiveFinancialEdit() {
     active?.matches?.("input, textarea, select, [contenteditable='true']"),
   );
 }
+async function latestSyncChangeDetails(since, updatedAt) {
+  const fallback = { actor: activeBusinessWorkspaceId ? "Outro membro da equipe" : "Outra sessão desta conta", changedAt: updatedAt, records: [] };
+  if (!activeBusinessWorkspaceId) return fallback;
+  try {
+    const response = await fetch(`/api/public/business-workspaces?changes_for=${encodeURIComponent(activeBusinessWorkspaceId)}`, {
+      headers: { Authorization: "Bearer " + (await cloudToken()) }, cache: "no-store",
+    });
+    if (!response.ok) return fallback;
+    const result = await response.json();
+    const start = Date.parse(since || "");
+    const end = Date.parse(updatedAt || "");
+    const entry = (result.changes || []).find(item => {
+      const at = Date.parse(item.changed_at || "");
+      return Number.isFinite(at) && (!Number.isFinite(start) || at > start) && (!Number.isFinite(end) || at <= end);
+    }) || (result.changes || []).find(item => Number.isFinite(Date.parse(item.changed_at || "")) && (!Number.isFinite(end) || Date.parse(item.changed_at) <= end));
+    if (!entry) return fallback;
+    const summary = Array.isArray(entry.change_summary) ? entry.change_summary : [];
+    return {
+      actor: entry.actor_email || fallback.actor,
+      changedAt: entry.changed_at || updatedAt,
+      records: summary.slice(0, 3).map(item => [item.collection, item.record].filter(Boolean).join(" · ")).filter(Boolean),
+    };
+  } catch {
+    return fallback;
+  }
+}
 async function refreshFinancialStateFromOtherDevices() {
   if (!authUser || !backendSyncEnabled || !navigator.onLine || document.hidden || stateConflict || financialSyncBusy) return;
   financialSyncBusy = true;
@@ -357,12 +456,18 @@ async function refreshFinancialStateFromOtherDevices() {
       return;
     }
     const previousUpdatedAt = stateUpdatedAt;
+    const change = await latestSyncChangeDetails(previousUpdatedAt, remoteUpdatedAt);
     await readCloudState();
     if (stateUpdatedAt !== previousUpdatedAt) {
       render();
+      const changedAt = change.changedAt && Number.isFinite(Date.parse(change.changedAt))
+        ? new Date(change.changedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
+        : "agora";
+      const summary = change.records?.length ? ` · ${change.records.join(", ")}` : "";
+      const message = `Atualizado por ${change.actor} · ${changedAt}${summary}`;
       const status = document.querySelector("#saveStatus");
-      if (status) status.textContent = "Dados sincronizados de outro dispositivo";
-      toast("Atualização recebida de outro dispositivo.");
+      if (status) status.textContent = message;
+      toast(message);
     }
   } catch {
     // A falha de uma checagem em segundo plano não interrompe o uso do aplicativo.
@@ -706,8 +811,21 @@ async function adminCall(body) {
 async function accessRequest(url, method = "GET", body = {}) {
   if (method === "GET") {
     const params = new URL(url, window.location.origin).searchParams;
-    let result = await adminCall({ action: "list", page: Number(params.get("page")) || 1, per_page: 50 });
+    let result = await adminCall({
+      action: "list",
+      page: Number(params.get("page")) || 1,
+      per_page: 50,
+      search: params.get("search") || "",
+      access_level_filter: params.get("level") ? Number(params.get("level")) : undefined,
+      access_status_filter: params.get("status") || "",
+      plan_id_filter: params.get("plan") || "",
+      expires_from_filter: params.get("expires_from") || "",
+      expires_to_filter: params.get("expires_to") || "",
+      profile_filter: params.get("profile") || "",
+    });
     window.adminUsersHasMore = Boolean(result.pagination?.hasMore);
+    window.adminUsersTotal = Number.isFinite(result.pagination?.total) ? result.pagination.total : null;
+    window.adminPlanOptions = Array.isArray(result.plans) ? result.plans : [];
     return {
       accesses: result.users
         .filter((u) => !u.admin)
@@ -720,7 +838,9 @@ async function accessRequest(url, method = "GET", body = {}) {
           accessLevel: u.access_level || 1,
           accessOrigin: u.access_origin || "origem não informada",
           planName: u.plan_name || "",
+          planId: u.plan_id || "",
           subscriptionStatus: u.subscription_status || "",
+          accessStatus: u.access_status || "trial",
           profileType: u.profile_type || "PF",
           nextExpiryAt: u.next_expiry_at || u.expires_at || null,
           recoveryId: u.recovery_id || null,
@@ -735,7 +855,7 @@ async function accessRequest(url, method = "GET", body = {}) {
           expiresAt: u.expires_at,
           suspended: u.suspended,
         })),
-      pagination: result.pagination || { page: Number(params.get("page")) || 1, perPage: 50, hasMore: false },
+      pagination: result.pagination || { page: Number(params.get("page")) || 1, perPage: 50, hasMore: false, total: null },
     };
   }
   let match = url.match(/\/api\/accesses\/([^/]+)(?:\/(.*))?$/),
@@ -821,180 +941,6 @@ async function refreshUsdRate() {
   } catch {
     toast("Cotação indisponível. A última referência foi mantida.");
   }
-}
-function monthStats(month) {
-  let items = typeItems("expense", month),
-    groups = {};
-  for (let person of new Set([...db.people, ...items.map((x) => x.person || ownerName())]))
-    groups[person] = { items: [], total: 0, received: 0, open: 0 };
-  for (let item of items) {
-    let group = groups[item.person || ownerName()];
-    group.items.push(item);
-    group.total += Number(item.amount) || 0;
-    if (Array.isArray(item.reimbursements))
-      group.received += item.reimbursements
-        .filter((r) => (r.month || String(r.date || "").slice(0, 7)) === month)
-        .reduce((s, r) => s + Number(r.amount || 0), 0);
-    else if (!item.recurring) group.received += Number(item.reimbursed) || 0;
-  }
-  for (let r of db.reimbursements || [])
-    if (r.month === month) {
-      groups[r.person] ||= { items: [], total: 0, received: 0, open: 0 };
-      groups[r.person].received += Number(r.unallocated ?? r.amount) || 0;
-    }
-  let open = 0,
-    third = 0;
-  for (let [person, g] of Object.entries(groups)) {
-    g.open = Math.max(0, Math.round((g.total - g.received) * 100) / 100);
-    if (person !== ownerName()) {
-      open += g.open;
-      third += g.total;
-    }
-  }
-  let bills = db.bills.filter((b) => b.month === month),
-    billTotal = bills.reduce((s, b) => s + Number(b.amount || 0), 0),
-    embedded = items
-      .filter((x) => x.person !== ownerName() && db.peopleInBill.includes(x.person))
-      .reduce((s, x) => s + Number(x.amount || 0), 0);
-  return {
-    items,
-    groups,
-    open,
-    third,
-    bills,
-    billTotal,
-    physicalOwner: Math.max(
-      0,
-      bills.filter((b) => /f[ií]sico/i.test(b.name)).reduce((s, b) => s + Number(b.amount || 0), 0) - embedded,
-    ),
-  };
-}
-function sharedBillsPage() {
-  let stats = monthStats(selected()),
-    groups = Object.entries(stats.groups).filter(([person]) => person !== ownerName()),
-    received = groups.reduce((sum, [, group]) => sum + group.received, 0),
-    all = stats.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
-    paidBills = stats.bills.filter((b) => b.paid).reduce((sum, b) => sum + Number(b.amount || 0), 0);
-  return `${welcome("Faturas e valores a receber", null, "")}<div class="grid stats">${statsCard("Compras do mês", money(all), "Itens e parcelas ativos", "▣")}${statsCard("Faturas pagas", money(paidBills), "Pagamentos confirmados", "✓", "positive")}${statsCard("Recebido de terceiros", money(received), "Reembolsos registrados", "↗", "positive")}${statsCard("Ainda a receber", money(stats.open), "Saldo em aberto por pessoa", "◷", "negative")}</div><section class="card"><div class="section-head"><div><h2>Consolidado por pessoa</h2><p>${monthLabel(selected())} · previsto, recebido e pendente</p></div><button class="btn secondary" data-action="print">Exportar PDF</button></div>${groups.length ? `<div class="table-wrap reimbursements-table"><table><thead><tr><th>Pessoa</th><th>Modelo de cobrança</th><th>Previsto</th><th>Recebido</th><th>Em aberto</th><th>Ações</th></tr></thead><tbody>${groups.map(([person, g]) => `<tr><td><strong>${esc(person)}</strong></td><td>${db.peopleInBill.includes(person) ? "Dentro da sua fatura" : "Paga por conta própria"}</td><td>${money(g.total)}</td><td>${money(g.received)}</td><td class="negative">${money(g.open)}</td><td><div class="row-actions reimbursement-actions">${g.open > 0 ? g.items.map((item) => `<button class="mini-btn" data-action="reimburse" data-id="${esc(item.id)}">Receber ${esc(item.name)}</button>`).join("") : ""}</div></td></tr>`).join("")}</tbody></table></div><div class="spacer"></div>${itemsTable(shareRows(selected()))}` : '<div class="empty">Nenhuma despesa atribuída a terceiros neste mês.</div>'}</section>`;
-}
-
-function openReimburse(id) {
-  let item = db.items.find((x) => x.id === id);
-  if (!item) return;
-  let month = selected(),
-    group = monthStats(month).groups[item.person];
-  showModal(
-    "Registrar recebimento",
-    `<p>${esc(item.person)} · saldo do mês ${money(group.open)}</p><div class="field"><label>Valor recebido (R$)</label><input name="amount" required type="number" min="0.01" max="${group.open}" step="0.01"></div>`,
-    () => {
-      let amount = Number(new FormData(document.querySelector("#modalForm")).get("amount"));
-      if (!Number.isFinite(amount) || amount <= 0 || amount > monthStats(month).groups[item.person].open) {
-        toast("Valor acima do saldo do mês");
-        return false;
-      }
-      db.reimbursements.push({ id: crypto.randomUUID(), person: item.person, month, amount, unallocated: amount });
-      save();
-      toast("Recebimento registrado");
-    },
-  );
-}
-function faturasPage() {
-  let html = sourceFaturasPage();
-  return html
-    .replace("<h2>Faturas do sistema anterior</h2>", "<h2>Faturas</h2>")
-    .replace(`<p>Registros importados de ${monthLabel(selected())}</p>`, `<p>${monthLabel(selected())}</p>`);
-}
-
-function openBill(id) {
-  let bill = db.bills.find((b) => b.id === id);
-  showModal(
-    bill ? "Editar fatura" : "Adicionar fatura",
-    `<div class="field"><label>Nome</label><input name="name" required value="${esc(bill?.name || "")}"></div><div class="field"><label>Valor (R$)</label><input name="amount" type="number" min="0" step="0.01" required value="${bill?.amount ?? ""}"></div><div class="field"><label>Mês</label><input name="month" type="month" required value="${bill?.month || selected()}"></div>`,
-    () => {
-      let fields = Object.fromEntries(new FormData(document.querySelector("#modalForm"))),
-        value = {
-          id: bill?.id || crypto.randomUUID(),
-          name: fields.name,
-          amount: Number(fields.amount),
-          month: fields.month,
-          paid: bill?.paid || false,
-        };
-      if (bill) Object.assign(bill, value);
-      else db.bills.push(value);
-      save();
-    },
-  );
-}
-function deleteBill(id) {
-  if (confirm("Excluir esta fatura?")) {
-    db.bills = db.bills.filter((b) => b.id !== id);
-    save();
-    render();
-  }
-}
-function nextVisibleMonth(month) {
-  let hidden = db.settings.hiddenMonths || [];
-  for (let i = 0; i <= hidden.length; i++) {
-    let candidate = monthsFrom(month, i + 1)[i];
-    if (!hidden.includes(candidate)) return candidate;
-  }
-  return month;
-}
-function monthSettled(month) {
-  let s = monthStats(month);
-  return (
-    s.bills.every((b) => b.paid) &&
-    s.open <= 0.005 &&
-    s.items
-      .filter((x) => (x.person || ownerName()) === ownerName())
-      .every((x) => s.bills.length || remaining(x, month) <= 0.005)
-  );
-}
-function hideMonth() {
-  let month = selected();
-  if (!monthSettled(month)) {
-    toast("Só é possível excluir um mês completamente quitado.");
-    return;
-  }
-  openDeleteConfirm({
-    title: "Excluir mês quitado?",
-    description: monthLabel(month),
-    name: month,
-    meta: "Dados preservados",
-    warning: "O mês poderá ser restaurado em Ajustes.",
-    button: "Excluir mês",
-    onConfirm: () => {
-      if (!monthSettled(month)) {
-        toast("Mês não quitado. Exclusão bloqueada.");
-        return;
-      }
-      db.settings.hiddenMonths = [...new Set([...(db.settings.hiddenMonths || []), month])];
-      monthInput.value = nextVisibleMonth(month);
-      save();
-      render();
-    },
-  });
-}
-function restoreMonth(month) {
-  db.settings.hiddenMonths = (db.settings.hiddenMonths || []).filter((m) => m !== month);
-  monthInput.value = month;
-  save();
-  render();
-}
-function movePerson(index, direction) {
-  let other = index + direction;
-  if (other < 0 || other >= db.people.length) return;
-  [db.people[index], db.people[other]] = [db.people[other], db.people[index]];
-  save();
-  render();
-}
-function moveItem(id, direction) {
-  let index = db.items.findIndex((x) => x.id === id),
-    other = index + direction;
-  if (index < 0 || other < 0 || other >= db.items.length) return;
-  [db.items[index], db.items[other]] = [db.items[other], db.items[index]];
-  save();
-  render();
 }
 function settingsWithOwner() {
   if (authUser?.readOnly) return "";

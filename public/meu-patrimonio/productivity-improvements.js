@@ -194,32 +194,6 @@ function productivityRestoreImportUndo() {
   const button = document.createElement("button"); button.type = "button"; button.className = "mini-btn undo-import-btn"; button.dataset.undoCsvImport = "true"; button.textContent = "↶ Desfazer última importação CSV";
   file.insertAdjacentElement("afterend", button);
 }
-let productivityAdminPage = 0;
-const productivityAdminPageSize = 25;
-let productivityAdminQuery = "";
-function productivityAdminToolbar() {
-  return `<div class="access-list-toolbar"><label class="field"><span>Buscar nesta página por nome ou e-mail</span><input id="accessListSearch" type="search" value="${esc(productivityAdminQuery)}" placeholder="Digite para filtrar até 50 contas"></label><span id="accessListCount" class="metric"></span></div><nav class="access-list-pagination" aria-label="Páginas de acessos"><button type="button" class="mini-btn" data-access-page="-1">← Anterior</button><span id="accessListPage" class="metric"></span><button type="button" class="mini-btn" data-access-page="1">Próxima →</button></nav>`;
-}
-function productivityApplyAdminPage() {
-  if (page !== "admin") return;
-  const rows = [...document.querySelectorAll("#accessRows .access-row")], query = productivityAdminQuery.trim().toLocaleLowerCase("pt-BR");
-  const filtered = rows.filter(row => !query || row.textContent.toLocaleLowerCase("pt-BR").includes(query));
-  const pageCount = Math.max(1, Math.ceil(filtered.length / productivityAdminPageSize));
-  productivityAdminPage = Math.min(productivityAdminPage, pageCount - 1);
-  const visible = new Set(filtered.slice(productivityAdminPage * productivityAdminPageSize, (productivityAdminPage + 1) * productivityAdminPageSize));
-  rows.forEach(row => { row.hidden = !visible.has(row); });
-  const count = document.querySelector("#accessListCount"), label = document.querySelector("#accessListPage");
-  if (count) count.textContent = `${filtered.length} acesso(s) carregado(s) nesta página`;
-  if (label) label.textContent = filtered.length ? `Página ${Number(window.adminUsersPage) || 1} · bloco ${productivityAdminPage + 1}/${pageCount}` : `Página ${Number(window.adminUsersPage) || 1} · sem resultados`;
-  const previous = document.querySelector('[data-access-page="-1"]'), next = document.querySelector('[data-access-page="1"]');
-  if (previous) previous.disabled = productivityAdminPage <= 0 && (Number(window.adminUsersPage) || 1) <= 1;
-  if (next) next.disabled = productivityAdminPage >= pageCount - 1 && !window.adminUsersHasMore;
-}
-const productivityAdminPageBase = adminPage;
-adminPage = function () {
-  let html = productivityAdminPageBase();
-  return html.replace('<div id="accessRows">', `${productivityAdminToolbar()}<div id="accessRows">`);
-};
 const productivityLoadAccessesBase = loadAccesses;
 loadAccesses = async function () {
   await productivityLoadAccessesBase();
@@ -230,30 +204,11 @@ loadAccesses = async function () {
     const detail = document.createElement("small");
     detail.className = "effective-access-summary";
     const nextExpiry = user.nextExpiryAt ? new Date(user.nextExpiryAt).toLocaleString("pt-BR") : "sem vencimento";
-    detail.textContent = `Acesso efetivo: nível ${user.accessLevel || 1}${user.planName ? ` · ${user.planName}` : ""} · ${user.accessOrigin || "origem não informada"}${user.subscriptionStatus ? ` · assinatura ${user.subscriptionStatus}` : ""} · ${user.profileType || "PF"} · vence ${nextExpiry}`;
+    const accessStatusLabels = { active: "ativo", trial: "em teste", expired: "expirado", suspended: "suspenso" };
+    detail.textContent = `Acesso efetivo: nível ${user.accessLevel || 1}${user.planName ? ` · ${user.planName}` : ""} · ${accessStatusLabels[user.accessStatus] || "situação não informada"} · ${user.accessOrigin || "origem não informada"}${user.subscriptionStatus ? ` · assinatura ${user.subscriptionStatus}` : ""} · ${user.profileType || "PF"} · vence ${nextExpiry}`;
     row.querySelector(".access-info")?.append(detail);
   });
-  productivityApplyAdminPage();
 };
-document.addEventListener("input", event => {
-  if (event.target.id !== "accessListSearch") return;
-  productivityAdminQuery = event.target.value; productivityAdminPage = 0; productivityApplyAdminPage();
-});
-document.addEventListener("click", event => {
-  const step = event.target.closest("[data-access-page]");
-  if (!step) return;
-  event.preventDefault();
-  const direction = Number(step.dataset.accessPage), rows = document.querySelectorAll("#accessRows .access-row");
-  const pageCount = Math.max(1, Math.ceil(rows.length / productivityAdminPageSize));
-  if (direction < 0 && productivityAdminPage > 0) { productivityAdminPage--; productivityApplyAdminPage(); }
-  else if (direction > 0 && productivityAdminPage < pageCount - 1) { productivityAdminPage++; productivityApplyAdminPage(); }
-  else if (direction < 0 && (Number(window.adminUsersPage) || 1) > 1) {
-    window.adminUsersPage = (Number(window.adminUsersPage) || 1) - 1; productivityAdminPage = 0; loadAccesses();
-  } else if (direction > 0 && window.adminUsersHasMore) {
-    window.adminUsersPage = (Number(window.adminUsersPage) || 1) + 1; productivityAdminPage = 0; loadAccesses();
-  }
-  document.querySelector("#accessRows")?.scrollIntoView({ behavior: "smooth", block: "start" });
-});
 const productivityStyles = `
 .setup-checklist,.home-actionable,.dashboard-preferences{margin:0 0 14px;border-color:color-mix(in srgb,var(--line) 70%,#c39d60)}
 .setup-checklist h3,.home-actionable h3{margin:4px 0;font:700 15px Manrope,sans-serif}

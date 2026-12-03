@@ -61,6 +61,13 @@ export const Route = createFileRoute("/api/public/admin-users")({
           limit?: number;
           page?: number;
           per_page?: number;
+          search?: string;
+          access_level_filter?: number;
+          access_status_filter?: string;
+          plan_id_filter?: string;
+          expires_from_filter?: string;
+          expires_to_filter?: string;
+          profile_filter?: string;
           reason?: string;
           recovery_id?: string;
         };
@@ -354,10 +361,44 @@ export const Route = createFileRoute("/api/public/admin-users")({
           case "list": {
             const page = Number.isSafeInteger(body.page) ? Math.max(1, Math.min(100000, Number(body.page))) : 1;
             const perPage = Number.isSafeInteger(body.per_page) ? Math.max(10, Math.min(100, Number(body.per_page))) : 50;
-            const { data, error } = await a.listUsers({ perPage: perPage + 1, page });
-            if (error) return json({ error: error.message }, 500);
-            const pageUsers = data.users.slice(0, perPage);
-            const hasMoreUsers = data.users.length > perPage;
+            const search = String(body.search || "").trim().slice(0, 120);
+            const levelFilter = Number.isInteger(body.access_level_filter) && Number(body.access_level_filter) >= 1 && Number(body.access_level_filter) <= 5
+              ? Number(body.access_level_filter) : null;
+            const allowedStatuses = new Set(["active", "expired", "suspended", "trial", "no_subscription"]);
+            const statusFilter = allowedStatuses.has(String(body.access_status_filter || "")) ? String(body.access_status_filter) : null;
+            const planFilter = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(body.plan_id_filter || ""))
+              ? String(body.plan_id_filter) : null;
+            const dateFilter = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+            const expiresFrom = dateFilter(body.expires_from_filter);
+            const expiresTo = dateFilter(body.expires_to_filter);
+            const profileFilter = ["PF", "PJ"].includes(String(body.profile_filter || "")) ? String(body.profile_filter) : null;
+            const useServerSearch = Boolean(search || levelFilter || statusFilter || planFilter || expiresFrom || expiresTo || profileFilter);
+            let pageUsers: any[];
+            let hasMoreUsers: boolean;
+            let matchingCount: number | null = null;
+            if (useServerSearch) {
+              const { data: filteredUsers, error: filteredError } = await (supabaseAdmin as any).rpc("search_admin_access_users", {
+                p_search: search || null,
+                p_access_level: levelFilter,
+                p_access_status: statusFilter,
+                p_plan_id: planFilter,
+                p_expires_from: expiresFrom,
+                p_expires_to: expiresTo,
+                p_profile: profileFilter,
+                p_page: page,
+                p_per_page: perPage,
+              });
+              if (filteredError) return json({ error: "Não foi possível pesquisar os acessos no servidor." }, 503);
+              const found = filteredUsers || [];
+              pageUsers = found.slice(0, perPage).map((row: { user_data: Record<string, unknown> }) => row.user_data);
+              hasMoreUsers = found.length > perPage;
+              matchingCount = Number(found[0]?.total_count || 0);
+            } else {
+              const { data, error } = await a.listUsers({ perPage: perPage + 1, page });
+              if (error) return json({ error: error.message }, 500);
+              pageUsers = data.users.slice(0, perPage);
+              hasMoreUsers = data.users.length > perPage;
+            }
             const [permissions, usage, accountSubscriptions, availablePlans] = await Promise.all([
               supabaseAdmin.from("ai_account_access").select("user_id, enabled"),
               supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
@@ -493,7 +534,15 @@ export const Route = createFileRoute("/api/public/admin-users")({
                           ? "Concessão administrativa"
                           : "Período de teste",
                   plan_name: plan?.name || null,
+                  plan_id: subscription?.plan_id || null,
                   subscription_status: subscription?.status || null,
+                  access_status: (u as any).banned_until && new Date(String((u as any).banned_until)).getTime() > Date.now()
+                    ? "suspended"
+                    : subscriptionActive || (manualGrant && (!metadata?.expires_at || Date.parse(String(metadata.expires_at)) > Date.now()))
+                      ? "active"
+                      : subscription || effectiveExpiry
+                        ? "expired"
+                        : "trial",
                   profile_type: profileType,
                   next_expiry_at: effectiveExpiry,
                   recovery_id: recoveryByUser.get(u.id)?.id || null,
@@ -561,7 +610,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               .filter((request): request is NonNullable<typeof request> => Boolean(request))
               .filter((request) => !dismissedPlanRequestKeys.has(request.notificationKey))
               .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
-            return json({ users, planRequests, pagination: { page, perPage, hasMore: hasMoreUsers } });
+            return json({ users, planRequests, plans: (plans || []).map((plan) => ({ id: plan.id, name: plan.name, access_level: plan.access_level })), pagination: { page, perPage, hasMore: hasMoreUsers, total: matchingCount } });
           }
           case "access-policies": {
             const { data, error } = await a.getUserById(ACCESS_ADMIN_USER_ID);
