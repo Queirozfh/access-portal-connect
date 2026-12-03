@@ -3,6 +3,9 @@ const FREE_TRIAL_DAYS = 30;
 let subscriptionCatalogCache = null;
 let adminPlanCache = [];
 let adminSubscriptionClients = [];
+let adminUserDashboardClients = [];
+let adminUserDashboardSearch = "";
+let adminSelectedUserId = "";
 let publicPlanCatalogCache = null;
 let publicPlanBillingPeriod = "monthly";
 
@@ -523,6 +526,15 @@ function adminCustomersMarkup() {
     <div id="adminCustomerList"><p class="empty">Carregando clientes…</p></div>`;
 }
 
+function adminUserDashboardMarkup() {
+  return `<div class="admin-plan-toolbar"><div><h2>Usuários</h2><p>Perfil único por pessoa: acesso, assinatura, pagamentos e histórico administrativo.</p></div><button type="button" class="btn secondary" data-admin-users-reload>↻ Atualizar</button></div>
+    <form class="admin-customer-invite" id="adminInviteCustomer"><label class="field"><span>Nome do cliente</span><input name="name" maxlength="60" required placeholder="Nome completo"></label><label class="field"><span>E-mail</span><input name="email" type="email" maxlength="255" required placeholder="cliente@exemplo.com"></label><button class="btn primary" type="submit">Enviar convite</button></form>
+    <p class="admin-customer-invite-note">O convite cria uma conta própria no nível 1; escolha o usuário abaixo para ver e administrar tudo num só lugar.</p>
+    <div class="admin-user-picker"><label class="field"><span>Buscar usuário</span><input id="adminUserSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail" value="${esc(adminUserDashboardSearch)}"></label><label class="field"><span>Selecionar perfil</span><select id="adminUserSelect" aria-label="Selecionar usuário"></select></label></div>
+    <p class="admin-user-picker-meta" id="adminUserPickerMeta" aria-live="polite"></p>
+    <div id="adminUserProfile"><div class="empty">Carregando perfis…</div></div>`;
+}
+
 function adminSubscriptionsMarkup() {
   return `<div class="admin-plan-toolbar"><div><h2>Assinaturas e renovações</h2><p>Acompanhe a vigência dos planos, cobranças pendentes e o histórico de pagamentos por cliente.</p></div><button type="button" class="btn secondary" data-admin-subscriptions-reload>↻ Atualizar</button></div>
     <div class="admin-subscription-summary" id="adminSubscriptionSummary"><span>Carregando situação das assinaturas…</span></div>
@@ -535,7 +547,7 @@ function adminHistoryMarkup() {
 }
 
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar"><label class="admin-section-switch"><span>Área administrativa</span><select data-admin-tab-select aria-label="Selecionar área administrativa"><optgroup label="Contas e equipe"><option value="access">Acessos e permissões</option><option value="customers">Clientes</option><option value="history">Auditoria e recuperação</option></optgroup><optgroup label="Planos e pagamentos"><option value="subscriptions">Assinaturas e renovações</option><option value="plans">Planos comerciais</option><option value="payments">Pagamentos e conciliação</option></optgroup></select></label></div>`;
+  return `<div class="admin-tabbar"><label class="admin-section-switch"><span>Área administrativa</span><select data-admin-tab-select aria-label="Selecionar área administrativa"><optgroup label="Gestão de usuários"><option value="users" selected>Usuários</option><option value="access">Níveis e regras de acesso</option><option value="history">Auditoria e recuperação</option></optgroup><optgroup label="Planos e pagamentos"><option value="plans">Planos comerciais</option><option value="payments">Pagamentos e conciliação</option></optgroup></select></label></div>`;
 }
 
 function mountAdminTabs() {
@@ -545,7 +557,16 @@ function mountAdminTabs() {
   const accessPane = document.createElement("div");
   accessPane.className = "admin-tab-pane";
   accessPane.dataset.adminPane = "access";
+  const accessList = oldContent.find((node) => node.querySelector?.(".access-panel"))?.querySelector(".access-panel");
+  if (accessList) {
+    accessList.innerHTML = `<div class="section-head"><div><h2>Controle de acesso</h2><p>As alterações individuais agora ficam no painel unificado de cada usuário.</p></div><button type="button" class="btn secondary" data-admin-go-users>Ir para usuários</button></div>`;
+    accessList.classList.add("admin-access-rules-shortcut");
+  }
   oldContent.forEach((node) => accessPane.append(node));
+  const usersPane = document.createElement("div");
+  usersPane.className = "admin-tab-pane";
+  usersPane.dataset.adminPane = "users";
+  usersPane.innerHTML = `<section class="card admin-plans-card admin-user-dashboard-card">${adminUserDashboardMarkup()}</section>`;
   const plansPane = document.createElement("div");
   plansPane.className = "admin-tab-pane";
   plansPane.dataset.adminPane = "plans";
@@ -556,16 +577,6 @@ function mountAdminTabs() {
   paymentsPane.dataset.adminPane = "payments";
   paymentsPane.hidden = true;
   paymentsPane.innerHTML = `<section class="card admin-plans-card">${adminPaymentRequestsMarkup()}</section>`;
-  const customersPane = document.createElement("div");
-  customersPane.className = "admin-tab-pane";
-  customersPane.dataset.adminPane = "customers";
-  customersPane.hidden = true;
-  customersPane.innerHTML = `<section class="card admin-plans-card">${adminCustomersMarkup()}</section>`;
-  const subscriptionsPane = document.createElement("div");
-  subscriptionsPane.className = "admin-tab-pane";
-  subscriptionsPane.dataset.adminPane = "subscriptions";
-  subscriptionsPane.hidden = true;
-  subscriptionsPane.innerHTML = `<section class="card admin-plans-card">${adminSubscriptionsMarkup()}</section>`;
   const historyPane = document.createElement("div");
   historyPane.className = "admin-tab-pane";
   historyPane.dataset.adminPane = "history";
@@ -573,9 +584,10 @@ function mountAdminTabs() {
   historyPane.innerHTML = `<section class="card admin-plans-card">${adminHistoryMarkup()}</section>`;
   content.replaceChildren();
   content.insertAdjacentHTML("beforeend", adminTabsMarkup());
-  content.append(accessPane, subscriptionsPane, customersPane, plansPane, paymentsPane, historyPane);
+  content.append(usersPane, accessPane, plansPane, paymentsPane, historyPane);
   const planForm = plansPane.querySelector("#adminPlanForm");
   if (planForm) planForm.onsubmit = saveAdminPlanForm;
+  activateAdminTab("users");
 }
 
 async function loadAdminStorePayments() {
@@ -634,6 +646,130 @@ async function loadAdminHistory() {
     root.innerHTML = `${recoveryMarkup}${auditMarkup}`;
   } catch (error) {
     root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar o histórico.")}</div>`;
+  }
+}
+
+function adminUserStatus(client) {
+  if (client.banned || client.suspended) return { label: "Suspenso / banido", tone: "disabled" };
+  if (client.active) return { label: client.status === "trialing" ? "Teste ativo" : "Assinatura ativa", tone: "enabled" };
+  if (client.status === "canceled") return { label: "Cancelada", tone: "disabled" };
+  if (client.status === "expired") return { label: "Expirada", tone: "disabled" };
+  if (client.status === "pending") return { label: "Renovação pendente", tone: "pending" };
+  if (client.access_origin === "Concessão administrativa") return { label: "Acesso manual ativo", tone: "enabled" };
+  if (client.access_origin === "Concessão administrativa expirada") return { label: "Concessão manual expirada", tone: "disabled" };
+  return { label: "Sem assinatura", tone: "pending" };
+}
+
+function renderAdminUserProfile(client) {
+  const root = document.querySelector("#adminUserProfile");
+  if (!root) return;
+  if (!client) {
+    root.innerHTML = '<div class="empty">Nenhum perfil corresponde à busca.</div>';
+    return;
+  }
+  const status = adminUserStatus(client);
+  const access = {
+    id: client.id,
+    email: client.email,
+    name: client.name || client.email,
+    createdAt: client.created_at,
+    lastAccessAt: client.last_sign_in_at,
+    accessLevel: Number(client.access_level) || 1,
+    accessOrigin: client.access_origin,
+    profileType: client.profile_type,
+    expiresAt: client.access_expires_at || client.expires_at || null,
+    suspended: Boolean(client.suspended || client.banned),
+    recoveryId: client.recovery_id || null,
+    recoveryExpiresAt: client.recovery_expires_at || null,
+    aiEnabled: client.ai_enabled !== false,
+    aiUsed: Number(client.ai_used) || 0,
+    aiLimit: Number(client.ai_limit ?? 4),
+  };
+  accessCache = adminUserDashboardClients.map((entry) => ({
+    id: entry.id, email: entry.email, name: entry.name || entry.email, createdAt: entry.created_at,
+    expiresAt: entry.access_expires_at || entry.expires_at || null,
+    suspended: Boolean(entry.suspended || entry.banned), recoveryId: entry.recovery_id || null,
+    recoveryExpiresAt: entry.recovery_expires_at || null,
+  }));
+  if (!accessCache.some((entry) => entry.id === client.id)) accessCache.push(access);
+  const expiry = access.expiresAt ? `${subscriptionDate(access.expiresAt)}${adminSubscriptionDaysLeft(access.expiresAt) !== null ? ` · ${adminSubscriptionDaysLeft(access.expiresAt) < 0 ? "vencido há " + Math.abs(adminSubscriptionDaysLeft(access.expiresAt)) + " dia(s)" : adminSubscriptionDaysLeft(access.expiresAt) + " dia(s) restantes"}` : ""}` : "Sem prazo definido";
+  const plan = client.plan ? `${client.plan.name} · nível ${Number(client.plan.access_level)} · ${subscriptionMoney(client.plan.price_cents)} / ${Number(client.plan.duration_days) >= 360 ? "ano" : `${client.plan.duration_days} dias`}` : "Nenhum plano associado";
+  const pending = client.pending_plan ? `<div class="admin-user-pending-plan"><strong>Pedido aguardando análise</strong><span>${esc(client.pending_plan.name)} · nível ${Number(client.pending_plan.access_level)} · solicitado em ${esc(subscriptionDate(client.pending_requested_at))}</span><small>O pedido não altera o acesso atual até o pagamento ser confirmado.</small></div>` : "";
+  const paymentHistory = (client.payment_history || []).length
+    ? `<ol class="admin-customer-history">${client.payment_history.map((entry) => `<li><span><strong>${esc(entry.plan_name)}</strong><small>${esc(subscriptionMoney(entry.amount_cents))} · pedido ${esc(subscriptionDate(entry.created_at))}</small><small>Pedido: ${esc(entry.order_nsu || "Identificador indisponível")}</small></span><span><b class="admin-customer-order-status ${entry.status === "paid" ? "is-paid" : ""}">${esc(({ paid: "Quitado", pending: "Pendente", canceled: "Cancelado", refunded: "Estornado", payment_failed: "Falhou", checkout_failed: "Checkout falhou" })[entry.status] || entry.status)}</b><small>${entry.paid_at ? `Quitado em ${esc(subscriptionDate(entry.paid_at))}` : "Sem data de quitação"}</small></span></li>`).join("")}</ol>`
+    : '<p class="admin-customer-history-empty">Nenhum pedido registrado.</p>';
+  const timelineEntries = [
+    ...(client.admin_history || []).map((entry) => ({ date: entry.created_at, label: entry.action, detail: entry.reason || "Ação administrativa" })),
+    ...(client.payment_history || []).map((entry) => ({ date: entry.paid_at || entry.created_at, label: `Pagamento ${entry.status}`, detail: `${entry.plan_name} · ${subscriptionMoney(entry.amount_cents)}${entry.paid_at ? ` · quitado em ${subscriptionDate(entry.paid_at)}` : ""}` })),
+    ...(client.pending_plan ? [{ date: client.pending_requested_at, label: "Plano solicitado", detail: client.pending_plan.name }] : []),
+    ...(client.started_at ? [{ date: client.started_at, label: "Assinatura iniciada", detail: client.plan?.name || "Plano associado" }] : []),
+    { date: client.created_at, label: "Conta registrada", detail: `Perfil ${client.profile_type || "PF"}` },
+  ].filter((entry) => entry.date).sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 100);
+  const timeline = timelineEntries.length
+    ? `<ol class="admin-customer-timeline">${timelineEntries.map((entry) => `<li><time>${esc(subscriptionDate(entry.date))}</time><span><strong>${esc(entry.label)}</strong><small>${esc(entry.detail)}</small></span></li>`).join("")}</ol>`
+    : '<p class="admin-customer-history-empty">Ainda não há eventos registrados.</p>';
+  root.innerHTML = `<article class="admin-user-profile">
+    <header class="admin-user-profile-head"><div><span class="admin-user-kicker">PERFIL DO USUÁRIO</span><h3>${esc(client.name || client.email || "Usuário")}</h3><span>${esc(client.email)}</span></div><span class="admin-plan-state ${status.tone}">${status.label}</span></header>
+    <div class="admin-user-facts"><div><small>Acesso efetivo</small><strong>Nível ${Number(client.access_level) || 1}</strong><span>${esc(client.access_origin || "Origem não informada")}</span></div><div><small>Plano atual</small><strong>${esc(plan)}</strong><span>Assinatura: ${esc(client.status === "sem_assinatura" ? "sem registro" : subscriptionStatusText(client.status))}</span></div><div><small>Validade do acesso</small><strong>${expiry}</strong><span>${client.pending_plan ? "Existe solicitação aguardando" : "Nenhum pedido de mudança pendente"}</span></div><div><small>Perfil e cadastro</small><strong>${esc(client.profile_type || "PF")}</strong><span>Desde ${esc(subscriptionDate(client.created_at))}</span></div><div><small>Último acesso</small><strong>${client.last_sign_in_at ? esc(subscriptionDate(client.last_sign_in_at)) : "Ainda não entrou"}</strong><span>Última alteração dos dados: ${esc(subscriptionDate(client.last_changed_at || client.created_at))}</span></div><div><small>Compras de planos</small><strong>${Number(client.paid_subscription_count) || 0} quitada(s) · ${Number(client.total_payment_orders) || 0} pedido(s)</strong><span>IA: ${Number(client.ai_used) || 0} de ${Number(client.ai_limit ?? 4)} uso(s) neste mês</span></div></div>
+    ${pending}
+    <section class="admin-user-section"><div class="admin-user-section-heading"><h4>Acesso e administração</h4><span>Controles desta conta</span></div><div class="admin-user-controls"><label class="field"><span>Nível</span><select data-admin-profile-level="${esc(client.id)}" aria-label="Nível de acesso de ${esc(client.email)}">${[1,2,3,4,5].map((level) => `<option value="${level}" ${Number(client.access_level) === level ? "selected" : ""}>Nível ${level}</option>`).join("")}</select></label><label class="field"><span>Permitir IA</span><select data-ai-user="${esc(client.id)}" aria-label="Permitir IA para ${esc(client.email)}"><option value="true" ${client.ai_enabled !== false ? "selected" : ""}>Sim</option><option value="false" ${client.ai_enabled === false ? "selected" : ""}>Não</option></select></label><label class="field"><span>Limite mensal de IA</span><input class="ai-limit-input" type="number" min="0" max="10000" step="1" data-ai-limit="${esc(client.id)}" value="${Number(client.ai_limit ?? 4)}" aria-label="Limite mensal de IA para ${esc(client.email)}"></label><div class="admin-user-access-actions"><button class="mini-btn" data-action="access-name" data-id="${esc(client.id)}">Editar nome</button><button class="mini-btn" data-action="access-term" data-id="${esc(client.id)}">Alterar prazo</button><button class="mini-btn" data-action="access-password" data-id="${esc(client.id)}">Nova senha</button>${client.recovery_id ? `<button class="mini-btn" data-action="access-restore" data-id="${esc(client.id)}">Restaurar dados</button>` : ""}<button class="mini-btn" data-action="access-clear" data-id="${esc(client.id)}">Apagar dados</button><button class="mini-btn danger secondary" data-action="access-delete" data-id="${esc(client.id)}">Excluir conta</button>${client.active || client.pending_plan || client.plan ? `<button class="mini-btn danger secondary" data-customer-cancel="${esc(client.id)}">Cancelar assinatura</button>` : ""}<button class="mini-btn ${client.banned ? "secondary" : "danger secondary"}" data-customer-ban="${esc(client.id)}" data-banned="${String(Boolean(client.banned))}">${client.banned ? "Reativar acesso" : "Suspender / banir"}</button></div></div></section>
+    <section class="admin-user-history-grid"><details><summary>Histórico de pagamentos (${Number(client.total_payment_orders) || 0} pedidos · ${Number(client.paid_subscription_count) || 0} quitados)</summary>${paymentHistory}${Number(client.total_payment_orders) > (client.payment_history || []).length ? `<p class="admin-user-history-note">Mostrando os ${client.payment_history.length} pedidos mais recentes.</p>` : ""}</details><details><summary>Linha do tempo (${timelineEntries.length} eventos recentes)</summary>${timeline}</details></section>
+  </article>`;
+  bindPage();
+  const levelInput = root.querySelector("[data-admin-profile-level]");
+  if (levelInput) levelInput.onchange = async () => {
+    const previous = Number(client.access_level) || 1;
+    levelInput.disabled = true;
+    try {
+      await adminCall({ action: "access-level", id: client.id, access_level: Number(levelInput.value) });
+      toast("Nível de acesso atualizado.");
+      await loadAdminUserDashboard();
+    } catch (error) {
+      levelInput.value = String(previous);
+      toast(error.message || "Não foi possível alterar o nível.");
+    } finally { levelInput.disabled = false; }
+  };
+}
+
+function renderAdminUserDashboard() {
+  const input = document.querySelector("#adminUserSearch");
+  const select = document.querySelector("#adminUserSelect");
+  const meta = document.querySelector("#adminUserPickerMeta");
+  if (!input || !select || !meta) return;
+  const query = adminUserDashboardSearch.trim().toLocaleLowerCase("pt-BR");
+  const filtered = adminUserDashboardClients.filter((client) => `${client.name || ""} ${client.email || ""}`.toLocaleLowerCase("pt-BR").includes(query));
+  const options = filtered.slice(0, 120);
+  let selected = options.find((client) => client.id === adminSelectedUserId);
+  if (!selected && options.length) selected = options[0];
+  adminSelectedUserId = selected?.id || "";
+  select.innerHTML = `${options.length ? "" : '<option value="">Nenhum usuário encontrado</option>'}${options.map((client) => `<option value="${esc(client.id)}" ${client.id === adminSelectedUserId ? "selected" : ""}>${esc(client.name || "Usuário")} · ${esc(client.email || "sem e-mail")}</option>`).join("")}`;
+  meta.textContent = filtered.length > options.length
+    ? `${filtered.length} usuário(s) encontrados · exibindo os primeiros ${options.length}; refine a busca para localizar alguém.`
+    : `${filtered.length} usuário(s) encontrado(s).`;
+  input.oninput = () => {
+    adminUserDashboardSearch = input.value;
+    const start = input.selectionStart;
+    renderAdminUserDashboard();
+    const next = document.querySelector("#adminUserSearch");
+    if (next) { next.focus(); next.setSelectionRange(start, start); }
+  };
+  select.onchange = () => {
+    adminSelectedUserId = select.value;
+    renderAdminUserDashboard();
+  };
+  renderAdminUserProfile(adminUserDashboardClients.find((client) => client.id === adminSelectedUserId));
+}
+
+async function loadAdminUserDashboard() {
+  const root = document.querySelector("#adminUserProfile");
+  if (!root) return;
+  root.innerHTML = '<div class="empty">Carregando perfis dos usuários…</div>';
+  try {
+    const result = await adminCall({ action: "customer-management-list" });
+    adminUserDashboardClients = (result.clients || []).sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email), "pt-BR"));
+    renderAdminUserDashboard();
+  } catch (error) {
+    root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar os perfis dos usuários.")}</div>`;
   }
 }
 
@@ -913,11 +1049,12 @@ function activateAdminTab(name) {
     pane.hidden = pane.dataset.adminPane !== name;
   });
   if (name === "plans" && !adminPlanCache.length) loadAdminPlans();
-  if (name === "subscriptions") loadAdminSubscriptions();
-  if (name === "customers") loadAdminCustomers();
+  if (name === "users") loadAdminUserDashboard();
   if (name === "payments") loadAdminStorePayments();
   if (name === "history") loadAdminHistory();
 }
+
+window.refreshAdminUserDashboard = loadAdminUserDashboard;
 
 const previousSubscriptionRender = render;
 render = function () {
@@ -955,6 +1092,14 @@ document.addEventListener(
 );
 
 document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-admin-go-users]")) {
+    activateAdminTab("users");
+    return;
+  }
+  if (event.target.closest("[data-admin-users-reload]")) {
+    await loadAdminUserDashboard();
+    return;
+  }
   const periodButton = event.target.closest("[data-plan-period]");
   if (periodButton) {
     subscriptionBillingPeriod = periodButton.dataset.planPeriod === "annual" ? "annual" : "monthly";
@@ -970,11 +1115,11 @@ document.addEventListener("click", async (event) => {
     return;
   }
   if (event.target.closest("[data-admin-customers-reload]")) {
-    await loadAdminCustomers();
+    await loadAdminUserDashboard();
     return;
   }
   if (event.target.closest("[data-admin-subscriptions-reload]")) {
-    await loadAdminSubscriptions();
+    await loadAdminUserDashboard();
     return;
   }
   const restoreRecovery = event.target.closest("[data-recovery-restore]");
@@ -993,7 +1138,7 @@ document.addEventListener("click", async (event) => {
       }
       toast("Cópia restaurada.");
       await loadAdminHistory();
-      if (!deletedAccount) await loadAdminCustomers();
+      if (!deletedAccount) await loadAdminUserDashboard();
     } catch (error) {
       toast(error.message || "Não foi possível restaurar a cópia.");
       restoreRecovery.disabled = false;
@@ -1020,7 +1165,7 @@ document.addEventListener("click", async (event) => {
       });
       toast(result.paid ? `Pagamento confirmado e plano liberado até ${subscriptionDate(result.expiresAt)}.` : "A InfinitePay ainda não confirma a quitação deste pedido.");
       await loadAdminStorePayments();
-      if (result.paid) await loadAdminCustomers();
+      if (result.paid) await loadAdminUserDashboard();
     } catch (error) {
       toast(error.message || "Não foi possível consultar a InfinitePay.");
       verifyPayment.disabled = false;
@@ -1034,7 +1179,7 @@ document.addEventListener("click", async (event) => {
     try {
       await adminCall({ action: "cancel-subscription", id: cancelCustomer.dataset.customerCancel });
       toast("Assinatura cancelada e acesso de gravação encerrado.");
-      await loadAdminCustomers();
+      await loadAdminUserDashboard();
     } catch (error) {
       toast(error.message || "Não foi possível cancelar a assinatura.");
       cancelCustomer.disabled = false;
@@ -1049,7 +1194,7 @@ document.addEventListener("click", async (event) => {
     try {
       await adminCall({ action: banned ? "unsuspend" : "suspend", id: customerBan.dataset.customerBan });
       toast(banned ? "Acesso reativado." : "Cliente banido.");
-      await loadAdminCustomers();
+      await loadAdminUserDashboard();
     } catch (error) {
       toast(error.message || "Não foi possível alterar o acesso do cliente.");
       customerBan.disabled = false;
@@ -1182,7 +1327,7 @@ document.addEventListener("submit", async (event) => {
     await adminCall({ action: "invite-customer", email: values.email, name: values.name });
     toast(`Convite enviado para ${values.email}. O cliente começará no nível 1.`);
     form.reset();
-    await loadAdminCustomers();
+    await loadAdminUserDashboard();
   } catch (error) {
     toast(error.message || "Não foi possível enviar o convite.");
   } finally {
