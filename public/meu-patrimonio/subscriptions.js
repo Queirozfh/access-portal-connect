@@ -535,7 +535,7 @@ function adminHistoryMarkup() {
 }
 
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar" role="tablist" aria-label="Seções administrativas"><button type="button" role="tab" aria-selected="true" class="active" data-admin-tab="access">Acessos e permissões</button><button type="button" role="tab" aria-selected="false" data-admin-tab="subscriptions">Assinaturas</button><button type="button" role="tab" aria-selected="false" data-admin-tab="customers">Clientes</button><button type="button" role="tab" aria-selected="false" data-admin-tab="plans">Planos comerciais</button><button type="button" role="tab" aria-selected="false" data-admin-tab="payments">Pagamentos e conciliação</button><button type="button" role="tab" aria-selected="false" data-admin-tab="history">Auditoria e recuperação</button></div>`;
+  return `<div class="admin-tabbar"><label class="admin-section-switch"><span>Área administrativa</span><select data-admin-tab-select aria-label="Selecionar área administrativa"><optgroup label="Contas e equipe"><option value="access">Acessos e permissões</option><option value="customers">Clientes</option><option value="history">Auditoria e recuperação</option></optgroup><optgroup label="Planos e pagamentos"><option value="subscriptions">Assinaturas e renovações</option><option value="plans">Planos comerciais</option><option value="payments">Pagamentos e conciliação</option></optgroup></select></label></div>`;
 }
 
 function mountAdminTabs() {
@@ -907,11 +907,8 @@ function openAdminPlanForm(plan = null) {
 }
 
 function activateAdminTab(name) {
-  document.querySelectorAll("[data-admin-tab]").forEach((tab) => {
-    const selected = tab.dataset.adminTab === name;
-    tab.classList.toggle("active", selected);
-    tab.setAttribute("aria-selected", String(selected));
-  });
+  const sectionSelect = document.querySelector("[data-admin-tab-select]");
+  if (sectionSelect && sectionSelect.value !== name) sectionSelect.value = name;
   document.querySelectorAll("[data-admin-pane]").forEach((pane) => {
     pane.hidden = pane.dataset.adminPane !== name;
   });
@@ -962,11 +959,6 @@ document.addEventListener("click", async (event) => {
   if (periodButton) {
     subscriptionBillingPeriod = periodButton.dataset.planPeriod === "annual" ? "annual" : "monthly";
     renderSubscriptionPageFromCache();
-    return;
-  }
-  const tab = event.target.closest("[data-admin-tab]");
-  if (tab) {
-    activateAdminTab(tab.dataset.adminTab);
     return;
   }
   if (event.target.closest("[data-store-payments-reload]")) {
@@ -1172,6 +1164,11 @@ document.addEventListener("click", async (event) => {
       request.disabled = false;
     }
   }
+});
+
+document.addEventListener("change", (event) => {
+  const sectionSelect = event.target.closest("[data-admin-tab-select]");
+  if (sectionSelect?.value) activateAdminTab(sectionSelect.value);
 });
 
 document.addEventListener("submit", async (event) => {
