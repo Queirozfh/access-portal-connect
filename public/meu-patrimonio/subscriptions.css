@@ -316,6 +316,30 @@ body[data-theme="dark"] .admin-subscription-facts>div{background:rgba(15,19,29,.
 .admin-customer-timeline li>span{display:grid;gap:4px}
 .admin-customer-timeline small{color:var(--muted);font-size:10px;overflow-wrap:anywhere}
 @media(max-width:620px){.admin-customer-timeline li{grid-template-columns:1fr;gap:4px}}
+
+.admin-access-rules-shortcut{margin-bottom:14px!important}
+.admin-user-dashboard-card{padding:16px!important}
+.admin-user-picker{display:grid;grid-template-columns:minmax(220px,1fr) minmax(280px,1.2fr);gap:10px;margin:8px 0 0}
+.admin-user-picker .field{margin:0}.admin-user-picker input,.admin-user-picker select{width:100%;min-height:38px}
+.admin-user-picker-meta{margin:5px 0 10px;color:var(--muted);font-size:10px}
+.admin-user-profile{padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,color-mix(in srgb,var(--paper) 98%,#c39d60 2%),var(--paper))}
+.admin-user-profile-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.admin-user-kicker{color:#c39d60;font-size:9px;font-weight:800;letter-spacing:.12em}
+.admin-user-profile-head h3{margin:3px 0;font-size:17px}.admin-user-profile-head>div>span:last-child{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.admin-user-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0}
+.admin-user-facts>div{display:grid;align-content:start;gap:4px;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--bg) 65%,transparent)}
+.admin-user-facts small,.admin-user-section-heading span{color:var(--muted);font-size:9px}.admin-user-facts strong{font-size:11px;line-height:1.4;overflow-wrap:anywhere}.admin-user-facts span{color:var(--muted);font-size:9px;line-height:1.4;overflow-wrap:anywhere}
+.admin-user-pending-plan{display:grid;gap:4px;margin:8px 0 12px;padding:10px;border:1px solid color-mix(in srgb,#c39d60 42%,var(--line));border-radius:10px;background:color-mix(in srgb,#c39d60 8%,var(--paper));font-size:10px}
+.admin-user-pending-plan span,.admin-user-pending-plan small{color:var(--muted)}
+.admin-user-section{padding:11px 0;border-top:1px solid var(--line)}.admin-user-section-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.admin-user-section-heading h4{margin:0;font-size:12px}
+.admin-user-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end}.admin-user-controls .field{margin:0}.admin-user-controls .field span{font-size:9px}.admin-user-controls .field input,.admin-user-controls .field select{width:100%;min-height:34px;padding:6px 8px;font-size:10px}
+.admin-user-access-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}.admin-user-access-actions .mini-btn{min-height:31px;padding:6px 9px;font-size:10px}
+.admin-user-history-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.admin-user-history-grid details{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--bg) 52%,transparent)}
+.admin-user-history-grid summary{font-size:10px;font-weight:700;cursor:pointer}.admin-user-history-grid .admin-customer-history{max-height:360px;overflow:auto}.admin-user-history-grid .admin-customer-timeline{max-height:360px;overflow:auto}.admin-user-history-note{color:var(--muted);font-size:9px}
+body[data-theme="dark"] .admin-user-profile{background:linear-gradient(145deg,#252b39,#202634);border-color:rgba(170,185,208,.16)}
+body[data-theme="dark"] .admin-user-facts>div,body[data-theme="dark"] .admin-user-history-grid details{background:rgba(15,19,29,.22);border-color:rgba(170,185,208,.13)}
+@media(max-width:760px){.admin-user-picker{grid-template-columns:1fr}.admin-user-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-user-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-user-history-grid{grid-template-columns:1fr}}
+@media(max-width:480px){.admin-user-profile{padding:11px}.admin-user-profile-head{align-items:flex-start;flex-direction:column}.admin-user-facts{grid-template-columns:1fr 1fr}.admin-user-controls{grid-template-columns:1fr}.admin-user-access-actions{gap:5px}.admin-user-access-actions .mini-btn{flex:1 1 auto}}
 .admin-recovery-list,.admin-audit-list{display:grid;gap:9px;margin:12px 0 22px}
 .admin-recovery-list h3,.admin-audit-list h3{margin:4px 0;font-size:14px}
 .admin-recovery-row,.admin-audit-row,.admin-plan-version-list article{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--paper)}

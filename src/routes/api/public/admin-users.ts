@@ -201,19 +201,22 @@ export const Route = createFileRoute("/api/public/admin-users")({
           }
           case "customer-management-list": {
             const [{ data: userPage, error: userError }, { data: subscriptions, error: subscriptionError },
-              { data: plans, error: planError }, { data: orders, error: orderError }, { data: aiUsageRows, error: aiUsageError }] = await Promise.all([
+              { data: plans, error: planError }, { data: orders, error: orderError }, { data: aiUsageRows, error: aiUsageError },
+              { data: aiPermissionRows, error: aiPermissionError }] = await Promise.all([
               a.listUsers({ perPage: 1000 }),
-              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, pending_plan_id, pending_requested_at"),
+              supabaseAdmin.from("user_subscriptions").select("user_id, plan_id, status, started_at, expires_at, access_level_override, pending_plan_id, pending_requested_at"),
               supabaseAdmin.from("subscription_plans").select("id, name, access_level, duration_days, price_cents, is_free"),
               supabaseAdmin.from("payment_orders").select("user_id, plan_name, amount_cents, duration_days, status, paid_at, created_at, order_nsu, transaction_nsu, checkout_url")
                 .order("created_at", { ascending: false }).limit(10000),
               supabaseAdmin.from("ai_monthly_usage").select("user_id, used").eq("month", aiMonth()),
+              supabaseAdmin.from("ai_account_access").select("user_id, enabled"),
             ]);
-            if (userError || subscriptionError || planError || orderError || aiUsageError)
+            if (userError || subscriptionError || planError || orderError || aiUsageError || aiPermissionError)
               return json({ error: "Não foi possível carregar clientes e assinaturas." }, 503);
             const planById = new Map((plans || []).map((plan) => [plan.id, plan]));
             const subscriptionByUser = new Map((subscriptions || []).map((sub) => [sub.user_id, sub]));
             const aiUsageByUser = new Map((aiUsageRows || []).map((row) => [row.user_id, row.used]));
+            const aiPermissionByUser = new Map((aiPermissionRows || []).map((row) => [row.user_id, row.enabled]));
             const historyByUser = new Map<string, typeof orders>();
             for (const order of orders || []) {
               const current = historyByUser.get(order.user_id) || [];
@@ -221,16 +224,27 @@ export const Route = createFileRoute("/api/public/admin-users")({
               historyByUser.set(order.user_id, current);
             }
             const userIds = userPage.users.map((user) => user.id);
-            const [{ data: adminEvents, error: adminEventsError }, { data: customerStates, error: customerStatesError }] = userIds.length
+            const [{ data: adminEvents, error: adminEventsError }, { data: customerStates, error: customerStatesError },
+              { data: recoveryRows, error: recoveryError }] = userIds.length
               ? await Promise.all([
                   adminData.from("admin_audit_log").select("target_user_id, action, reason, before_data, after_data, created_at")
                     .in("target_user_id", userIds).order("created_at", { ascending: false }).limit(5000),
-                  supabaseAdmin.from("app_state").select("id, json").in("id", userIds),
+                  supabaseAdmin.from("app_state").select("id, json, updated_at").in("id", userIds),
+                  adminData.from("admin_recovery_snapshots").select("id, target_user_id, expires_at, created_at")
+                    .in("target_user_id", userIds).eq("action", "wipe").is("restored_at", null)
+                    .gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
                 ])
-              : [{ data: [], error: null }, { data: [], error: null }];
+              : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
             if (adminEventsError) return json({ error: "Não foi possível carregar o histórico administrativo dos clientes. Confira a migração de auditoria." }, 503);
             if (customerStatesError) return json({ error: "Não foi possível consultar o perfil dos clientes." }, 503);
+            if (recoveryError) return json({ error: "Não foi possível consultar cópias recuperáveis dos clientes." }, 503);
             const customerStateById = new Map((customerStates || []).map((row) => [row.id, row.json]));
+            const customerStateUpdatedById = new Map((customerStates || []).map((row) => [row.id, row.updated_at]));
+            const recoveryByUser = new Map<string, { id: string; expires_at: string }>();
+            for (const snapshot of recoveryRows || []) {
+              if (snapshot.target_user_id && !recoveryByUser.has(snapshot.target_user_id))
+                recoveryByUser.set(snapshot.target_user_id, { id: snapshot.id, expires_at: snapshot.expires_at });
+            }
             const adminHistoryByUser = new Map<string, typeof adminEvents>();
             for (const event of adminEvents || []) {
               if (!event.target_user_id) continue;
@@ -256,7 +270,14 @@ export const Route = createFileRoute("/api/public/admin-users")({
               const isActive = Boolean(sub && ["active", "trialing"].includes(sub.status) && (!expiry || Date.parse(expiry) > Date.now()));
               const metadataLevel = Number(user.app_metadata?.["access_level"] || 0);
               const manualGrant = metadataLevel > defaultUserAccessLevel(user.created_at);
-              const effectiveExpiry = isActive ? expiry || user.app_metadata?.["expires_at"] || null : manualGrant ? user.app_metadata?.["expires_at"] || null : expiry;
+              const manualGrantExpiry = typeof user.app_metadata?.["expires_at"] === "string" ? user.app_metadata["expires_at"] : null;
+              const manualGrantActive = manualGrant && (!manualGrantExpiry || Date.parse(manualGrantExpiry) > Date.now());
+              const effectiveExpiry = isActive ? expiry || manualGrantExpiry : manualGrantActive ? manualGrantExpiry : expiry;
+              const accessLevel = isActive
+                ? Number(sub?.access_level_override || plan?.access_level || metadataLevel || defaultUserAccessLevel(user.created_at))
+                : Number(metadataLevel || defaultUserAccessLevel(user.created_at));
+              const aiLimit = Number(user.app_metadata?.["ai_monthly_limit"]);
+              const recovery = recoveryByUser.get(user.id);
               let profileType = "PF";
               try {
                 const savedJson = customerStateById.get(user.id);
@@ -269,9 +290,19 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 email: user.email || "",
                 name: typeof user.user_metadata?.["name"] === "string" ? user.user_metadata["name"] : "",
                 created_at: user.created_at,
+                last_sign_in_at: user.last_sign_in_at || null,
                 banned: Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now()),
+                suspended: Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now()),
                 status: sub?.status || "sem_assinatura",
                 active: isActive,
+                access_level: accessLevel,
+                access_expires_at: effectiveExpiry,
+                ai_enabled: aiPermissionByUser.get(user.id) ?? true,
+                ai_used: aiUsageByUser.get(user.id) || 0,
+                ai_limit: Number.isInteger(aiLimit) && aiLimit >= 0 && aiLimit <= 10000 ? aiLimit : MONTHLY_AI_LIMIT,
+                recovery_id: recovery?.id || null,
+                recovery_expires_at: recovery?.expires_at || null,
+                last_changed_at: customerStateUpdatedById.get(user.id) || user.created_at,
                 profile_type: profileType,
                 plan: plan ? { id: plan.id, name: plan.name, access_level: plan.access_level, duration_days: plan.duration_days, price_cents: plan.price_cents } : null,
                 pending_plan: sub?.pending_plan_id ? planById.get(sub.pending_plan_id) || null : null,
@@ -282,9 +313,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 total_payment_orders: history.length,
                 payment_history: history.slice(0, 30),
                 admin_history: adminHistoryByUser.get(user.id) || [],
-                ai_used: aiUsageByUser.get(user.id) || 0,
-                ai_limit: Number.isInteger(user.app_metadata?.["ai_monthly_limit"]) ? Number(user.app_metadata["ai_monthly_limit"]) : MONTHLY_AI_LIMIT,
-                access_origin: manualGrant && !isActive ? "Concessão administrativa (assinatura expirada)" : isActive ? "Assinatura ativa" : manualGrant ? "Concessão administrativa" : "Teste / nível básico",
+                access_origin: isActive ? "Assinatura ativa" : manualGrantActive ? "Concessão administrativa" : manualGrant ? "Concessão administrativa expirada" : "Teste / nível básico",
               };
             });
             return json({ clients, plans: plans || [] });
