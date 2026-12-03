@@ -155,3 +155,16 @@ body:not([data-theme="dark"]) .finance-table tbody td.select-column{background:#
   .finance-table tbody td[data-label="#"]{right:43px}
   .finance-table .row-actions{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Keep finance card selection controls on one compact line. */
+.finance-table tbody td.select-column{position:absolute;top:13px;left:13px;right:auto;grid-column:auto!important;width:max-content!important;min-width:0;max-width:calc(100% - 120px);display:flex!important;align-items:center;justify-content:flex-start;gap:7px;padding:0!important;border:0!important;border-radius:0;background:transparent!important;white-space:nowrap}
+.finance-table tbody td.select-column::before{content:"Selecionar";display:block;width:max-content;white-space:nowrap;font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.finance-table .select-column input[type="checkbox"]{color-scheme:dark}
+body:not([data-theme="dark"]) .finance-table .select-column input[type="checkbox"]{color-scheme:light}
+.finance-table tbody td[data-label="#"]{position:absolute;top:10px;left:91px;right:auto;width:30px}
+.finance-table tbody tr:has(td.select-column) td[data-label="Descrição"]{margin-top:29px}
+@media(max-width:380px){
+  .finance-table tbody td.select-column{max-width:calc(100% - 112px)}
+  .finance-table tbody td[data-label="#"]{left:86px}
+}
