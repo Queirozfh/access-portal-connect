@@ -10,6 +10,50 @@
 @media(max-width:420px){.subscription-intro-mark{width:46px;height:46px;border-radius:14px;font-size:20px}.subscription-intro h2{font-size:24px}.subscription-comparison-count{font-size:9px}.subscription-plan-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.subscription-plan-card{transition:none}}
 
+/* Compact Admin navigation and denser management rows. */
+.admin-tabbar{display:flex;align-items:end;width:100%;max-width:100%;margin:2px 0 12px;padding:8px 12px;border-radius:12px;gap:10px;}
+.admin-section-switch{display:grid;grid-template-columns:auto minmax(220px,340px);align-items:center;gap:10px;width:min(100%,520px);margin:0;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.03em}
+.admin-section-switch select{width:100%;min-width:0;height:36px;padding:7px 32px 7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:600 11px "DM Sans",sans-serif}
+.admin-tab-pane>.card{padding:16px}
+.admin-plan-toolbar{gap:10px;margin-bottom:12px}
+.admin-plan-toolbar p{line-height:1.4}
+.admin-access-filters{gap:6px!important;margin:8px 0!important;padding:9px!important}
+.admin-access-filters input,.admin-access-filters select{height:34px!important;padding:6px 8px!important;font-size:10px!important}
+.access-row{gap:10px;padding:9px 0}
+.access-info{min-width:180px}
+.access-info small{line-height:1.4;margin-top:3px}
+.access-actions{gap:5px;max-width:62%}
+.access-actions .mini-btn{padding:6px 8px;font-size:10px}
+.admin-plan-form{padding:14px;margin-bottom:14px}
+.admin-plan-fields{gap:9px}
+.admin-plan-row{padding:12px}
+.admin-plan-facts{gap:8px;margin:10px 0}
+.admin-plan-actions{gap:6px;margin-top:10px}
+.admin-customer-list,.admin-subscription-list{gap:8px}
+.admin-customer-row,.admin-subscription-row{padding:11px}
+.admin-customer-facts,.admin-subscription-facts{gap:7px;margin:9px 0}
+.admin-customer-facts>span,.admin-subscription-facts>div{padding:8px 9px}
+.admin-customer-actions{margin-top:8px}
+.admin-subscription-summary{gap:7px;margin-bottom:10px}
+.admin-subscription-summary>article{gap:4px;padding:10px 12px}
+.admin-subscription-summary strong{font-size:18px}
+.admin-subscription-filters{gap:8px;margin-bottom:10px}
+.admin-subscription-filters input,.admin-subscription-filters select{min-height:35px}
+.admin-store-payment-list{gap:8px}
+.admin-store-payment-row{padding:12px}
+.admin-store-payment-details{gap:8px;margin:9px 0}
+.admin-recovery-list,.admin-audit-list{gap:7px;margin:9px 0 14px}
+.admin-recovery-row,.admin-audit-row,.admin-plan-version-list article{padding:10px 12px}
+body[data-theme="dark"] .admin-section-switch select{background:#1a1f2c;border-color:rgba(170,185,208,.18);color:var(--ink)}
+@media(max-width:700px){
+  .admin-tabbar{padding:7px 9px}
+  .admin-section-switch{grid-template-columns:1fr;gap:4px;width:100%}
+  .admin-access-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .admin-access-search-field{grid-column:1/-1}
+  .access-actions{max-width:none}
+  .admin-tab-pane>.card{padding:12px}
+}
+
 /* Keep administrator plan cards readable in the app's dark theme. */
 body[data-theme="dark"] .admin-tabbar{background:#1a1f2c;border-color:rgba(170,185,208,.16)}
 
