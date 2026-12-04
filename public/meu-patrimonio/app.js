@@ -848,17 +848,59 @@ function installmentsPage() {
   })()}</tbody></table></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Itens e parcelas</h2><p>Uma compra aparece em cada mês de vencimento · ajuste a posição ou use ↑ ↓</p></div><div class="filters"><input id="searchRows" placeholder="Buscar descrição ou pessoa" value="${esc(filterText)}"></div></div><div class="subtabs installment-status-tabs" role="tablist" aria-label="Filtrar itens por situação"><button type="button" class="${installmentStatusFilter === "pending" ? "active" : ""}" data-action="installment-status" data-id="pending" role="tab" aria-selected="${installmentStatusFilter === "pending"}">Pendentes <span>${pendingCount}</span></button><button type="button" class="${installmentStatusFilter === "paid" ? "active" : ""}" data-action="installment-status" data-id="paid" role="tab" aria-selected="${installmentStatusFilter === "paid"}">Pagos <span>${paidCount}</span></button><button type="button" class="${installmentStatusFilter === "all" ? "active" : ""}" data-action="installment-status" data-id="all" role="tab" aria-selected="${installmentStatusFilter === "all"}">Todos <span>${candidates.length}</span></button></div>${itemsTable(arr, false, true, true)}</section>`;
 }
 function timelinePage() {
-  let months = monthsFrom(selected(), 12 + (db.settings.hiddenMonths || []).length)
-      .filter((m) => !(db.settings.hiddenMonths || []).includes(m))
-      .slice(0, 12),
-    rows = months.map((m) => {
-      let inc = typeItems("income", m).reduce((s, x) => s + Number(x.amount || 0), 0),
-        exp = typeItems("expense", m),
-        all = exp.reduce((s, x) => s + Number(x.amount || 0), 0),
-        third = exp.filter((x) => x.person && x.person !== ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0);
-      return { month: m, inc, all, third, mine: all - third, balance: inc - (all - third) };
-    });
-  return `${welcome("Linha do tempo financeira", null, "")}<div class="notice">Projeção dos próximos 12 meses, com receitas, compromissos, reembolsos esperados e resultado líquido.</div><section class="card"><div class="section-head"><div><h2>Meses lado a lado</h2><p>Valores previstos para cada período</p></div></div><div class="table-wrap"><table><thead><tr><th>Indicador</th>${rows.map((r) => `<th>${monthLabel(r.month)}</th>`).join("")}</tr></thead><tbody><tr><td>Receitas</td>${rows.map((r) => `<td class="positive">${money(r.inc)}</td>`).join("")}</tr><tr><td>Despesas totais</td>${rows.map((r) => `<td class="negative">${money(r.all)}</td>`).join("")}</tr><tr><td>Parte de terceiros</td>${rows.map((r) => `<td>${money(r.third)}</td>`).join("")}</tr><tr><td>Sua parte</td>${rows.map((r) => `<td>${money(r.mine)}</td>`).join("")}</tr><tr><td><strong>Resultado líquido</strong></td>${rows.map((r) => `<td class="${r.balance >= 0 ? "positive" : "negative"}"><strong>${money(r.balance)}</strong></td>`).join("")}</tr></tbody></table></div></section><div class="spacer"></div><section class="card installment-card"><div class="section-head"><div><h2>Até quando vai cada parcela</h2><p>Cada barra mostra os meses em que o item cobra. Listrado: recorrente. O número é a parcela do mês.</p></div></div>${installmentCalendar(months)}</section>`;
+  let targetMonth = selected(),
+    groups = new Map();
+  for (let item of db.items.filter((x) => x.kind === "expense" && (x.recurring || Number(x.installments || 0) > 1))) {
+    let key = item.seriesId || item.sourceId || item.id;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+
+  let series = [...groups.values()]
+    .map((items) => {
+      items.sort((a, b) => (a.month || a.due || "").localeCompare(b.month || b.due || "") || Number(a.part || 0) - Number(b.part || 0));
+      let first = items[0],
+        recurring = items.some((x) => x.recurring),
+        futureItems = recurring
+          ? []
+          : items.filter((x) => (x.due || x.month || "") > targetMonth),
+        endMonth = first.endMonth || items.reduce((latest, x) => (x.endMonth || "") > latest ? x.endMonth : latest, "");
+      // A fixed installment plan appears only when it continues beyond the selected month.
+      // An ongoing recurrence also qualifies because it has future occurrences by definition.
+      if (recurring ? (endMonth && endMonth <= targetMonth) : !futureItems.length) return null;
+
+      let visibleParts = recurring
+          ? monthsFrom(targetMonth, 12).filter((m) => (!first.month || m >= first.month) && (!endMonth || m <= endMonth)).map((month) => ({ item: first, month }))
+          : items.map((item) => ({ item, month: item.due || item.month }));
+      if (!visibleParts.some((part) => part.month > targetMonth)) return null;
+      return { items, first, recurring, visibleParts, targetMonth };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (a.first.person || ownerName()).localeCompare(b.first.person || ownerName(), "pt-BR") || a.first.name.localeCompare(b.first.name, "pt-BR"));
+
+  let futureParts = series.reduce((count, group) => count + group.visibleParts.filter((part) => part.month > targetMonth).length, 0),
+    futureAmount = series.reduce((sum, group) => sum + group.visibleParts.filter((part) => part.month > targetMonth).reduce((subtotal, part) => subtotal + remaining(part.item, part.month), 0), 0),
+    cards = series.map((group) => {
+      let { first, recurring, visibleParts } = group,
+        nextPart = visibleParts.find((part) => part.month >= targetMonth),
+        nextMonthItem = visibleParts.find((part) => part.month === targetMonth),
+        nextIndex = nextPart?.item.part || nextPart?.item.installments || 0,
+        installmentCount = Math.max(...group.items.map((x) => Number(x.installments || 0)), 0),
+        installmentLabel = recurring
+          ? "Recorrência mensal"
+          : `Parcela ${nextIndex || "—"} de ${installmentCount}`,
+        commitment = recurring
+          ? Number(first.amount || 0)
+          : visibleParts.filter((part) => part.month >= targetMonth).reduce((sum, part) => sum + remaining(part.item, part.month), 0),
+        detailRows = visibleParts.map(({ item, month }) => {
+          let isPaid = remaining(item, month) <= 0,
+            label = recurring ? "Mensal" : `Parcela ${item.part || 1}/${item.installments || installmentCount}`;
+          return `<div class="timeline-part-row"><span class="timeline-part-month">${monthLabel(month)}</span><span class="timeline-part-description">${label}</span><strong>${money(item.amount)}</strong><span class="badge ${isPaid ? "paid" : "pending"}">${isPaid ? "Paga" : "Pendente"}</span></div>`;
+        }).join("");
+      return `<details class="timeline-series"><summary class="timeline-series-summary"><span class="timeline-series-main"><strong>${esc(first.name)}</strong><small>${esc(first.category || "Sem categoria")} · ${esc(first.person || ownerName())}</small></span><span class="timeline-series-progress">${installmentLabel}${!recurring ? `<small>${group.items.filter((x) => (x.due || x.month || "") < targetMonth).length} anterior(es) · ${visibleParts.length} parcelas cadastradas</small>` : `<small>Ativa desde ${monthLabel(first.month)}</small>`}</span><span class="timeline-series-next"><small>${nextMonthItem ? "No mês consultado" : "Próxima ocorrência"}</small><strong>${monthLabel(nextPart?.month || targetMonth)}</strong></span><span class="timeline-series-value"><small>${recurring ? "Valor mensal" : "Saldo a partir deste mês"}</small><strong>${money(commitment)}</strong></span><span class="timeline-series-chevron" aria-hidden="true">⌄</span></summary><div class="timeline-series-details"><div class="timeline-details-heading"><strong>Parcelas e ocorrências</strong><span>${visibleParts.length} ${recurring ? "meses projetados" : visibleParts.length === 1 ? "parcela" : "parcelas"}</span></div>${detailRows}<p class="timeline-detail-note">${recurring ? "Exibindo a ocorrência do mês consultado e os próximos 11 meses." : `Exibindo o histórico cadastrado e as parcelas previstas. O grupo permanece visível porque há parcelas após ${monthLabel(targetMonth)}.`}</p></div></details>`;
+    }).join("");
+
+  return `${welcome("Linha do tempo financeira", null, "")}<div class="notice">Acompanhe compras parceladas e recorrências agrupadas. Compras únicas e parcelamentos encerrados até ${monthLabel(targetMonth)} não aparecem aqui.</div><div class="grid stats timeline-summary-stats">${statsCard("Parcelamentos ativos", series.filter((x) => !x.recurring).length, "Com parcelas após o mês consultado", "◷")}${statsCard("Parcelas futuras", futureParts, `Após ${monthLabel(targetMonth)}`, "▥")}${statsCard("Compromissos futuros", money(futureAmount), "Saldo projetado exibido", "↘")}</div><section class="card timeline-groups-card"><div class="section-head"><div><h2>Parcelamentos e recorrências</h2><p>Selecione um grupo para conferir cada parcela e sua situação.</p></div><span class="timeline-month-label">Referência: ${monthLabel(targetMonth)}</span></div>${cards || '<div class="empty">Não há parcelamentos com parcelas posteriores a este mês.</div>'}</section>`;
 }
 function installmentColor(person = "") {
   let palette = [
