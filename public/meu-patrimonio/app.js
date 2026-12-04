@@ -1355,10 +1355,12 @@ function categoryOptions(kind, sel = "") {
   let base = kind === "income" ? ["Salário", "Freelance", "Investimentos", "Benefícios", "Outros"] : db.categories;
   return `<option value="">Selecione</option>${base.map((c) => `<option ${c === sel ? "selected" : ""}>${esc(c)}</option>`).join("")}`;
 }
-function openItem(kind, id) {
+function openItem(kind, id, duplicateSource = null) {
   if (!kind) return;
-  let x = id ? db.items.find((a) => a.id === id) : null;
-  let title = x ? "Editar lançamento" : kind === "income" ? "Adicionar entrada" : "Adicionar despesa";
+  const editingItem = id ? db.items.find((a) => a.id === id) : null;
+  const isEditing = Boolean(editingItem);
+  const x = editingItem || duplicateSource;
+  let title = isEditing ? "Editar lançamento" : duplicateSource ? "Duplicar lançamento" : kind === "income" ? "Adicionar entrada" : "Adicionar despesa";
   showModal(
     title,
     `<div class="form-grid"><div class="field span2"><label>Descrição</label><input name="name" required value="${esc(x?.name || "")}" placeholder="Ex.: Salário, mercado, parcela do carro"></div><div class="field"><label>Valor por mês / parcela (R$)</label><input name="amount" required type="number" min="0.01" step="0.01" value="${x?.amount ?? ""}"></div><div class="field"><label>Categoria</label><select name="category">${categoryOptions(kind, x?.category)}</select></div><div class="field"><label>Mês da primeira ocorrência</label><input name="month" type="month" required value="${x?.month || selected()}"></div><div class="field"><label>${kind === "income" ? "Prazo (meses)" : "Quantidade de parcelas"}</label><input name="installments" type="number" min="${kind === "income" ? 0 : 1}" max="120" value="${kind === "income" && x?.recurring ? 0 : x?.installments || 1}"><small>${kind === "income" ? "Informe 0 para receber todo mês sem prazo final." : "1 para compra à vista."}</small></div>${kind === "expense" ? `<div class="field"><label>Parcela no mês inicial</label><input name="startPart" type="number" min="1" max="120" value="${x?.part || 1}"><small>Ex.: 8/10 inicia no mês escolhido; as parcelas 1 a 7 não são criadas.</small></div><div class="field"><label>Responsável pela compra</label><select name="person">${db.people.map((p) => `<option ${p === (x?.person || ownerName()) ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></div>${cardSelect(x)}<div class="field"><label>Observação</label><input name="notes" value="${esc(x?.notes || "")}" placeholder="Cartão, referência ou detalhe"></div><div class="field span2"><label><input style="width:auto" type="checkbox" name="recurring" ${x?.recurring ? "checked" : ""}> Repetir todo mês sem data final</label><small>Use para assinaturas e contas mensais. Cada mês mantém seu próprio pagamento.</small></div>` : ""}<div class="field span2"><label><input style="width:auto" type="checkbox" name="future" ${x?.future ? "checked" : ""}> Lançamento previsto/futuro ainda não debitado</label></div></div>`,
@@ -1381,13 +1383,13 @@ function openItem(kind, id) {
         toast("A parcela inicial deve ficar entre 1 e o total informado");
         return false;
       }
-      data.part = kind === "expense" ? Number(data.startPart || x?.part || 1) : 1;
+      data.part = kind === "expense" ? Number(data.startPart || (isEditing ? x?.part : 1) || 1) : 1;
       delete data.startPart;
       data.kind = kind;
-      data.paid = x?.paid || 0;
-      data.id = x?.id || crypto.randomUUID();
-      data.seriesId = x?.seriesId || x?.sourceId || crypto.randomUUID();
-      if (x) Object.assign(x, data);
+      data.paid = isEditing ? (x?.paid || 0) : 0;
+      data.id = isEditing ? x.id : crypto.randomUUID();
+      data.seriesId = isEditing ? (x?.seriesId || x?.sourceId || crypto.randomUUID()) : crypto.randomUUID();
+      if (isEditing) Object.assign(x, data);
       else if (kind === "expense") {
         let count = data.recurring ? 1 : Math.max(1, data.installments - data.part + 1);
         prioritizeNewExpenses(count);
