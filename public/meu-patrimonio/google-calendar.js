@@ -20,12 +20,12 @@ if (typeof googleCalendarBaseSettings === 'function') {
 
 const googleCalendarBaseOpenItem = window.openItem;
 if (typeof googleCalendarBaseOpenItem === 'function') {
-  window.openItem = function (kind, id) {
-    const result = googleCalendarBaseOpenItem.call(this, kind, id);
+  window.openItem = function (kind, id, cloneSource = null) {
+    const result = googleCalendarBaseOpenItem.call(this, kind, id, cloneSource);
     const form = document.querySelector('#modalForm');
     const monthField = form?.elements?.month?.closest('.field');
     if (!form || !monthField || form.querySelector('[name="calendarDay"]')) return result;
-    const item = id ? db.items.find(entry => String(entry.id) === String(id)) : null;
+    const item = cloneSource || (id ? db.items.find(entry => String(entry.id) === String(id)) : null);
     const field = document.createElement('div');
     field.className = 'field';
     field.innerHTML = `<label for="calendarDay">Dia previsto do vencimento</label><input id="calendarDay" name="calendarDay" type="number" min="1" max="31" inputmode="numeric" value="${Number(item?.calendarDay) || ''}" placeholder="1 a 31"><small>Opcional. Necessário para criar o lembrete no Google Agenda.</small>`;
