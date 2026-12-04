@@ -72,7 +72,7 @@ expensesPage = function () {
 
 const originalUserEnhancementsOpenItem = openItem;
 openItem = function (kind, id, cloneSource = null) {
-  originalUserEnhancementsOpenItem(kind, id);
+  originalUserEnhancementsOpenItem(kind, id, cloneSource);
   const form = document.querySelector("#modalForm");
   if (!form) return;
   if (cloneSource) {
