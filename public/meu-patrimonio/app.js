@@ -48,6 +48,7 @@ let db = emptyState(),
   expensePeriod = "month",
   expensePerson = "",
   expenseCategory = "",
+  timelinePerson = "",
   activeSub = "contas",
   backendSyncEnabled = false,
   backendWrites = Promise.resolve(),
@@ -849,7 +850,8 @@ function installmentsPage() {
 }
 function timelinePage() {
   let targetMonth = selected(),
-    groups = new Map();
+    groups = new Map(),
+    people = [...new Set([ownerName(), ...db.people, ...db.items.filter((x) => x.kind === "expense").map((x) => x.person).filter(Boolean)])];
   for (let item of db.items.filter((x) => x.kind === "expense" && (x.recurring || Number(x.installments || 0) > 1))) {
     let key = item.seriesId || item.sourceId || item.id;
     if (!groups.has(key)) groups.set(key, []);
@@ -857,6 +859,7 @@ function timelinePage() {
   }
 
   let series = [...groups.values()]
+    .filter((items) => !timelinePerson || (items[0].person || ownerName()) === timelinePerson)
     .map((items) => {
       items.sort((a, b) => (a.month || a.due || "").localeCompare(b.month || b.due || "") || Number(a.part || 0) - Number(b.part || 0));
       let first = items[0],
@@ -900,7 +903,7 @@ function timelinePage() {
       return `<details class="timeline-series"><summary class="timeline-series-summary"><span class="timeline-series-main"><strong>${esc(first.name)}</strong><small>${esc(first.category || "Sem categoria")} · ${esc(first.person || ownerName())}</small></span><span class="timeline-series-progress">${installmentLabel}${!recurring ? `<small>${group.items.filter((x) => (x.due || x.month || "") < targetMonth).length} anterior(es) · ${visibleParts.length} parcelas cadastradas</small>` : `<small>Ativa desde ${monthLabel(first.month)}</small>`}</span><span class="timeline-series-next"><small>${nextMonthItem ? "No mês consultado" : "Próxima ocorrência"}</small><strong>${monthLabel(nextPart?.month || targetMonth)}</strong></span><span class="timeline-series-value"><small>${recurring ? "Valor mensal" : "Saldo a partir deste mês"}</small><strong>${money(commitment)}</strong></span><span class="timeline-series-chevron" aria-hidden="true">⌄</span></summary><div class="timeline-series-details"><div class="timeline-details-heading"><strong>Parcelas e ocorrências</strong><span>${visibleParts.length} ${recurring ? "meses projetados" : visibleParts.length === 1 ? "parcela" : "parcelas"}</span></div>${detailRows}<p class="timeline-detail-note">${recurring ? "Exibindo a ocorrência do mês consultado e os próximos 11 meses." : `Exibindo o histórico cadastrado e as parcelas previstas. O grupo permanece visível porque há parcelas após ${monthLabel(targetMonth)}.`}</p></div></details>`;
     }).join("");
 
-  return `${welcome("Linha do tempo financeira", null, "")}<div class="notice">Acompanhe compras parceladas e recorrências agrupadas. Compras únicas e parcelamentos encerrados até ${monthLabel(targetMonth)} não aparecem aqui.</div><div class="grid stats timeline-summary-stats">${statsCard("Parcelamentos ativos", series.filter((x) => !x.recurring).length, "Com parcelas após o mês consultado", "◷")}${statsCard("Parcelas futuras", futureParts, `Após ${monthLabel(targetMonth)}`, "▥")}${statsCard("Compromissos futuros", money(futureAmount), "Saldo projetado exibido", "↘")}</div><section class="card timeline-groups-card"><div class="section-head"><div><h2>Parcelamentos e recorrências</h2><p>Selecione um grupo para conferir cada parcela e sua situação.</p></div><span class="timeline-month-label">Referência: ${monthLabel(targetMonth)}</span></div>${cards || '<div class="empty">Não há parcelamentos com parcelas posteriores a este mês.</div>'}</section>`;
+  return `${welcome("Linha do tempo financeira", null, "")}<div class="notice">Acompanhe compras parceladas e recorrências agrupadas. Compras únicas e parcelamentos encerrados até ${monthLabel(targetMonth)} não aparecem aqui.</div><div class="grid stats timeline-summary-stats">${statsCard("Parcelamentos ativos", series.filter((x) => !x.recurring).length, "Com parcelas após o mês consultado", "◷")}${statsCard("Parcelas futuras", futureParts, `Após ${monthLabel(targetMonth)}`, "▥")}${statsCard("Compromissos futuros", money(futureAmount), "Saldo projetado exibido", "↘")}</div><section class="card timeline-groups-card"><div class="section-head"><div><h2>Parcelamentos e recorrências</h2><p>Selecione uma pessoa para filtrar os grupos; expanda um item para ver cada parcela.</p></div><span class="timeline-month-label">Referência: ${monthLabel(targetMonth)}</span></div><div class="expense-filter-row timeline-person-filters" aria-label="Filtrar linha do tempo por pessoa">${people.map((person) => `<button type="button" class="expense-chip ${timelinePerson === person ? "active" : ""}" data-timeline-person="${esc(person)}" aria-pressed="${timelinePerson === person}">${esc(person)}</button>`).join("")}</div>${cards || `<div class="empty">${timelinePerson ? `Não há parcelamentos ou recorrências de ${esc(timelinePerson)} com parcelas posteriores a este mês.` : "Não há parcelamentos com parcelas posteriores a este mês."}</div>`}</section>`;
 }
 function installmentColor(person = "") {
   let palette = [
@@ -1194,6 +1197,14 @@ function bindPage() {
         if (t === "period") expensePeriod = v;
         if (t === "person") expensePerson = expensePerson === v ? "" : v;
         if (t === "category") expenseCategory = expenseCategory === v ? "" : v;
+        render();
+      }),
+  );
+  document.querySelectorAll("[data-timeline-person]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        let person = b.dataset.timelinePerson;
+        timelinePerson = timelinePerson === person ? "" : person;
         render();
       }),
   );
