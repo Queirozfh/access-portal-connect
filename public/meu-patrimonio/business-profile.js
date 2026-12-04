@@ -58,7 +58,7 @@ function addBusinessEntryFields(kind,item,form) {
   const details=document.createElement('details');details.className='business-entry-details';details.style.gridColumn='1 / -1';details.innerHTML=`<summary>Mais detalhes empresariais (opcional)</summary><div class="form-grid"><div class="field"><label for="businessCostCenter">Centro de custo</label><input id="businessCostCenter" name="costCenter" maxlength="80" value="${esc(item?.costCenter||'')}" placeholder="Ex.: Operações"></div><div class="field"><label for="businessDocumentReference">Documento de referência</label><input id="businessDocumentReference" name="documentReference" maxlength="120" value="${esc(item?.documentReference||'')}" placeholder="Ex.: contrato, pedido ou NF"></div></div>`;grid.append(details);
 }
 const baseBusinessOpenItem=openItem;
-openItem=function(kind,id){baseBusinessOpenItem(kind,id);if(!isBusinessProfile())return;const form=document.querySelector('#modalForm');addBusinessEntryFields(kind,id?db.items.find(item=>item.id===id):null,form)};
+openItem=function(kind,id,cloneSource=null){baseBusinessOpenItem(kind,id,cloneSource);if(!isBusinessProfile())return;const form=document.querySelector('#modalForm');addBusinessEntryFields(kind,cloneSource||(id?db.items.find(item=>item.id===id):null),form)};
 const baseBusinessOpenSettingEntry=openSettingEntry;
 openSettingEntry=function(type){baseBusinessOpenSettingEntry(type);if(!isBusinessProfile()||type!=='person')return;const title=document.querySelector('#modalTitle'),label=document.querySelector('#modalBody label');if(title)title.textContent='Adicionar cliente / fornecedor';if(label)label.textContent='Nome do cliente / fornecedor'};
 const baseBusinessQuickExpense=quickExpense;
