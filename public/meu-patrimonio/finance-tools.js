@@ -271,8 +271,8 @@ function addExpenseSplitControls() {
   };
 }
 const baseOpenItemFinanceTools = openItem;
-openItem = function(kind,id) {
-  baseOpenItemFinanceTools(kind,id);
+openItem = function(kind,id,cloneSource=null) {
+  baseOpenItemFinanceTools(kind,id,cloneSource);
   if (kind === 'expense' && !id) addExpenseSplitControls();
 };
 
