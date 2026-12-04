@@ -732,7 +732,8 @@ async function accessRequest(url, method = "GET", body = {}) {
           lastChangedAt: u.stats?.updated_at || u.created_at,
           monthCount: u.stats?.ativos || 0,
           totalCount: u.stats?.total || 0,
-          expiresAt: u.expires_at,
+          // Prefer the normalized deadline so summaries and the term dialog agree.
+          expiresAt: u.next_expiry_at || u.expires_at || null,
           suspended: u.suspended,
         })),
       pagination: result.pagination || { page: Number(params.get("page")) || 1, perPage: 50, hasMore: false },
