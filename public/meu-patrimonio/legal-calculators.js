@@ -47,16 +47,15 @@
     frame.dataset.loading = 'true';
     try {
       const response = await fetch('/api/public/labor-calculator', {
-        headers: { Authorization: 'Bearer ' + await cloudToken() },
+        headers: { Authorization: 'Bearer ' + await cloudToken(), Accept: 'application/json' },
         cache: 'no-store',
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
         throw Error(details.error || 'Não foi possível carregar a calculadora. Confirme sua permissão com o administrador.');
       }
-      const html = await response.text();
-      const contentType = response.headers.get('Content-Type') || '';
-      if (!contentType.startsWith('text/html') || !html.includes('<meta name="meu-patrimonio-calculator" content="labor-v6.5.1">')) {
+      const { html } = await response.json();
+      if (typeof html !== 'string' || !html.includes('<meta name="meu-patrimonio-calculator" content="labor-v6.5.1">')) {
         throw Error('A versão da calculadora ainda não está disponível no servidor.');
       }
       if (!entitled() || !frame.isConnected) return;

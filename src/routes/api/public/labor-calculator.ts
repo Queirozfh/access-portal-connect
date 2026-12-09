@@ -25,12 +25,8 @@ export const Route = createFileRoute('/api/public/labor-calculator')({
           }
         }
 
-        return new Response(laborCalculatorHtml, {
-          headers: {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'private, no-store, max-age=0',
-            'X-Content-Type-Options': 'nosniff',
-          },
+        return Response.json({ html: laborCalculatorHtml }, {
+          headers: { 'Cache-Control': 'private, no-store, max-age=0' },
         });
       },
     },
