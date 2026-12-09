@@ -56,6 +56,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
           notification_key?: string;
           name?: string;
           enabled?: boolean;
+          feature?: string;
           access_level?: number;
           policies?: Array<{ level: number; features: string[] }>;
           limit?: number;
@@ -470,7 +471,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const key = (id: string) => (id === adminId ? (stats[id] ? id : "main") : id);
             const users = pageUsers.map((u) => {
                 const metadata = u.app_metadata as
-                  { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
+                  { expires_at?: string; access_level?: number; ai_monthly_limit?: number; manual_feature_grants?: string[] } | undefined;
                 const subscription = subscriptionByUser.get(u.id);
                 const plan = subscription?.plan_id ? accessPlanById.get(subscription.plan_id) : null;
                 const userStateRow = rows?.find((row) => row.id === u.id);
@@ -538,6 +539,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                         ? Number(metadata?.ai_monthly_limit)
                         : MONTHLY_AI_LIMIT,
                   access_levels_ready: true,
+                  legal_calculators_enabled: Array.isArray(metadata?.manual_feature_grants) && metadata.manual_feature_grants.includes("legal.calculators"),
                 };
               });
             const requestUserById = new Map<string, { id: string; name: string; email: string }>(users.map((user) => [user.id, { id: user.id, name: user.name, email: user.email || "" }]));
@@ -693,6 +695,22 @@ export const Route = createFileRoute("/api/public/admin-users")({
             if (!(await recordAdminEvent("access.level_changed", id, { access_level: metadata["access_level"] ?? null, expires_at: metadata["expires_at"] ?? null }, { access_level: level, expires_at: nextMetadata["expires_at"] ?? null })))
               console.error("[admin] Failed to write access level audit event");
             return json({ ok: true, level });
+          }
+          case "manual-feature-grant": {
+            if (!/^[0-9a-f-]{36}$/i.test(id) || id === adminId || body.feature !== "legal.calculators" || typeof body.enabled !== "boolean")
+              return json({ error: "Usuário ou permissão manual inválida." }, 400);
+            const { data: target, error: lookupError } = await a.getUserById(id);
+            if (lookupError || !target.user) return json({ error: "Usuário não encontrado." }, 404);
+            const metadata = (target.user.app_metadata || {}) as Record<string, unknown>;
+            const previous = Array.isArray(metadata["manual_feature_grants"])
+              ? (metadata["manual_feature_grants"] as unknown[]).filter((feature): feature is string => feature === "legal.calculators")
+              : [];
+            const next = body.enabled ? ["legal.calculators"] : [];
+            const { error } = await a.updateUserById(id, { app_metadata: { ...metadata, manual_feature_grants: next } });
+            if (error) return json({ error: "Não foi possível atualizar a liberação individual." }, 500);
+            if (!(await recordAdminEvent("access.manual_feature_changed", id, { features: previous }, { features: next }, target.user.email || "")))
+              console.error("[admin] Failed to write manual feature audit event");
+            return json({ ok: true, enabled: body.enabled });
           }
           case "ai-permission": {
             if (!/^[0-9a-f-]{36}$/i.test(id) || typeof body.enabled !== "boolean" || id === adminId)

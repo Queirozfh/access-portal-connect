@@ -131,6 +131,7 @@ export async function accessPolicyForUser(userId: string) {
   if (adminError || !admin.user) throw adminError || new Error('Administrador principal não encontrado.');
   const metadata = target.user.app_metadata as {
     access_level?: number;
+    manual_feature_grants?: string[];
   } | undefined;
   let subscribedLevel: number | null = null;
   const { data: subscription } = await supabaseAdmin
@@ -170,5 +171,8 @@ export async function accessPolicyForUser(userId: string) {
     if (level >= 2 && !features.includes('budgets.manage')) features.push('budgets.manage');
   }
   if (level === 5 && !features.includes('profile.pj')) features.push('profile.pj');
-  return { level, features };
+  const manualFeatureGrants = Array.isArray(metadata?.manual_feature_grants)
+    ? metadata.manual_feature_grants.filter(feature => feature === 'legal.calculators')
+    : [];
+  return { level, features: [...new Set([...features, ...manualFeatureGrants])] };
 }

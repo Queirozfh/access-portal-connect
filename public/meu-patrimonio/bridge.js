@@ -726,6 +726,7 @@ async function accessRequest(url, method = "GET", body = {}) {
           recoveryId: u.recovery_id || null,
           recoveryExpiresAt: u.recovery_expires_at || null,
           aiEnabled: u.ai_enabled,
+          legal_calculators_enabled: Boolean(u.legal_calculators_enabled),
           aiUsed: u.ai_used,
           aiLimit: u.ai_limit ?? 4,
           aiMonth: billingMonth(),
