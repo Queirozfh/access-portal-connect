@@ -18,6 +18,7 @@ import { Route as ApiPublicFeatureAccessRouteImport } from './routes/api/public/
 import { Route as ApiPublicFinancialStateRouteImport } from './routes/api/public/financial-state'
 import { Route as ApiPublicGoogleCalendarConfigRouteImport } from './routes/api/public/google-calendar-config'
 import { Route as ApiPublicInfinitepayWebhookRouteImport } from './routes/api/public/infinitepay-webhook'
+import { Route as ApiPublicLaborCalculatorRouteImport } from './routes/api/public/labor-calculator'
 import { Route as ApiPublicLogoutRouteImport } from './routes/api/public/logout'
 import { Route as ApiPublicPlannedPurchaseRouteImport } from './routes/api/public/planned-purchase'
 import { Route as ApiPublicRegisterRouteImport } from './routes/api/public/register'
@@ -73,6 +74,12 @@ const ApiPublicInfinitepayWebhookRoute =
     path: '/api/public/infinitepay-webhook',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicLaborCalculatorRoute =
+  ApiPublicLaborCalculatorRouteImport.update({
+    id: '/api/public/labor-calculator',
+    path: '/api/public/labor-calculator',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicLogoutRoute = ApiPublicLogoutRouteImport.update({
   id: '/api/public/logout',
   path: '/api/public/logout',
@@ -115,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
+  '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -132,6 +140,7 @@ export interface FileRoutesByTo {
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
+  '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -150,6 +159,7 @@ export interface FileRoutesById {
   '/api/public/financial-state': typeof ApiPublicFinancialStateRoute
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
+  '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
+    | '/api/public/labor-calculator'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
+    | '/api/public/labor-calculator'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -203,6 +215,7 @@ export interface FileRouteTypes {
     | '/api/public/financial-state'
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
+    | '/api/public/labor-calculator'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -221,6 +234,7 @@ export interface RootRouteChildren {
   ApiPublicFinancialStateRoute: typeof ApiPublicFinancialStateRoute
   ApiPublicGoogleCalendarConfigRoute: typeof ApiPublicGoogleCalendarConfigRoute
   ApiPublicInfinitepayWebhookRoute: typeof ApiPublicInfinitepayWebhookRoute
+  ApiPublicLaborCalculatorRoute: typeof ApiPublicLaborCalculatorRoute
   ApiPublicLogoutRoute: typeof ApiPublicLogoutRoute
   ApiPublicPlannedPurchaseRoute: typeof ApiPublicPlannedPurchaseRoute
   ApiPublicRegisterRoute: typeof ApiPublicRegisterRoute
@@ -294,6 +308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicInfinitepayWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/labor-calculator': {
+      id: '/api/public/labor-calculator'
+      path: '/api/public/labor-calculator'
+      fullPath: '/api/public/labor-calculator'
+      preLoaderRoute: typeof ApiPublicLaborCalculatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/logout': {
       id: '/api/public/logout'
       path: '/api/public/logout'
@@ -349,6 +370,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFinancialStateRoute: ApiPublicFinancialStateRoute,
   ApiPublicGoogleCalendarConfigRoute: ApiPublicGoogleCalendarConfigRoute,
   ApiPublicInfinitepayWebhookRoute: ApiPublicInfinitepayWebhookRoute,
+  ApiPublicLaborCalculatorRoute: ApiPublicLaborCalculatorRoute,
   ApiPublicLogoutRoute: ApiPublicLogoutRoute,
   ApiPublicPlannedPurchaseRoute: ApiPublicPlannedPurchaseRoute,
   ApiPublicRegisterRoute: ApiPublicRegisterRoute,

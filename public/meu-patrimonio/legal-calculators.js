@@ -46,7 +46,7 @@
     if (!frame || frame.dataset.loading === 'true' || frame.dataset.loaded === 'true') return;
     frame.dataset.loading = 'true';
     try {
-      const response = await fetch('/api/public/feature-access?resource=labor-calculator', {
+      const response = await fetch('/api/public/labor-calculator', {
         headers: { Authorization: 'Bearer ' + await cloudToken() },
         cache: 'no-store',
       });
@@ -55,7 +55,11 @@
         throw Error(details.error || 'Não foi possível carregar a calculadora. Confirme sua permissão com o administrador.');
       }
       const html = await response.text();
-      if (!entitled() || !document.querySelector('[data-labor-calculator-frame]')) return;
+      const contentType = response.headers.get('Content-Type') || '';
+      if (!contentType.startsWith('text/html') || !html.includes('<meta name="meu-patrimonio-calculator" content="labor-v6.5.1">')) {
+        throw Error('A versão da calculadora ainda não está disponível no servidor.');
+      }
+      if (!entitled() || !frame.isConnected) return;
       activeLaborStorageNamespace = `meu-patrimonio-legal-calculator-${authUser.id}-`;
       const storageSeed = Object.fromEntries(laborStorageKeys.map(key => {
         try { return [key, localStorage.getItem(activeLaborStorageNamespace + key)]; }
