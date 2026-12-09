@@ -46,13 +46,16 @@
     if (!frame || frame.dataset.loading === 'true' || frame.dataset.loaded === 'true') return;
     frame.dataset.loading = 'true';
     try {
-      const response = await fetch('/api/public/labor-calculator', {
+      const response = await fetch('/api/public/labor-calculator?v=84', {
+        credentials: 'omit',
         headers: { Authorization: 'Bearer ' + await cloudToken(), Accept: 'application/json' },
         cache: 'no-store',
       });
       if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        throw Error(details.error || 'Não foi possível carregar a calculadora. Confirme sua permissão com o administrador.');
+        throw Error([403, 503].includes(response.status) && details.error
+          ? details.error
+          : 'Não foi possível carregar a calculadora trabalhista. Atualize a página e tente novamente.');
       }
       const { html } = await response.json();
       if (typeof html !== 'string' || !html.includes('<meta name="meu-patrimonio-calculator" content="labor-v6.5.1">')) {
