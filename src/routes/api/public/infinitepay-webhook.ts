@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { verifyAndActivateInfinitePayOrder } from "@/lib/infinitepay.server";
+import {
+  isInfinitePayWebhookTokenValid,
+  verifyAndActivateInfinitePayOrder,
+} from "@/lib/infinitepay.server";
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -36,8 +39,11 @@ export const Route = createFileRoute("/api/public/infinitepay-webhook")({
               : "";
         if (!/^[0-9a-f-]{36}$/i.test(orderNsu))
           return reply({ error: "Referência de pedido inválida." }, 400);
-        // InfinitePay's webhook is unsigned: these values are not trusted until
-        // payment_check confirms the exact order, transaction, invoice and amount.
+        const webhookToken = new URL(request.url).searchParams.get("token") || "";
+        if (!(await isInfinitePayWebhookTokenValid(orderNsu, webhookToken)))
+          return reply({ error: "Não autorizado." }, 401);
+        // The order-scoped token authenticates the callback before any privileged
+        // lookup. Its fields still require payment_check confirmation below.
         if (
           !transactionNsu ||
           transactionNsu.length > 200 ||

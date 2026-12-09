@@ -93,4 +93,12 @@ describe('paid entitlement boundaries', () => {
     mocks.metadata = { access_level: 5 };
     expect((await accessPolicyForUser('customer')).features).toContain('profile.pj');
   });
+
+  it('removes paid features when the administrator-granted access has expired', async () => {
+    mocks.metadata = { access_level: 5, expires_at: '2000-01-01T00:00:00Z' };
+    const policy = await accessPolicyForUser('customer');
+    expect(policy.level).toBe(1);
+    expect(policy.features).not.toContain('profile.pj');
+    expect(policy.features).not.toContain('assets.view');
+  });
 });
