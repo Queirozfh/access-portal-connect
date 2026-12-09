@@ -24,4 +24,3 @@
 - [ ] Testar regras de pagamento, isolamento, interface e build antes da publicação.
 
 - [x] Verificar somente os dois alertas selecionados: consulta de papéis isolada confirmada em sessão real; pedido não pago permanece no nível básico; 11 testes passam.
-- [x] Proteger o aviso InfinitePay com token exclusivo por pedido antes de consultas e remover recursos pagos de acessos vencidos; nove testes passam e o preview registra build OK.

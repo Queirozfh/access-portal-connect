@@ -3,7 +3,7 @@ import { portalAuth } from "@/lib/portal-auth.server";
 import { ACCESS_FEATURES, ACCESS_FEATURE_GROUPS, configuredAccessFeatures } from "@/lib/access-control";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { FREE_TRIAL_DAYS, FREE_TRIAL_DESCRIPTION } from "@/lib/subscription-plans";
-import { createInfinitePayWebhookToken, isInfinitePayReady, verifyAndActivateInfinitePayOrder } from "@/lib/infinitepay.server";
+import { isInfinitePayReady, verifyAndActivateInfinitePayOrder } from "@/lib/infinitepay.server";
 import { infinitePayStoreProduct } from "@/lib/infinitepay-store";
 
 const json = (body: unknown, status = 200) =>
@@ -63,8 +63,6 @@ async function createInfinitePayLink(input: {
   const apiKey = process.env["INFINITEPAY_API_KEY"]?.trim();
   if (!handle || !apiKey || !isInfinitePayReady()) throw new Error("InfinitePay checkout is not enabled");
   const base = publicAppBaseUrl();
-  const webhookUrl = new URL(`${base}/api/public/infinitepay-webhook`);
-  webhookUrl.searchParams.set("token", await createInfinitePayWebhookToken(input.orderNsu));
   const validUntil = new Date(new Date(input.createdAt).getTime() + 72 * 60 * 60 * 1000).toISOString();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
@@ -78,7 +76,7 @@ async function createInfinitePayLink(input: {
         order_nsu: input.orderNsu,
         redirect_url: `${base}/meu-patrimonio/index.html?infinitepay=return`,
         webhook: {
-          url: webhookUrl.toString(),
+          url: `${base}/api/public/infinitepay-webhook`,
           events: ["paid", "refunded", "canceled"],
         },
         ...(input.email ? { customer: { email: input.email, ...(input.name ? { name: input.name } : {}) } } : {}),

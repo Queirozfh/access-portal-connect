@@ -21,27 +21,6 @@ export function isInfinitePayReady() {
   );
 }
 
-// InfinitePay does not sign webhook requests. Authenticate each callback URL
-// with an order-scoped HMAC derived from the server-only API key instead.
-export async function createInfinitePayWebhookToken(orderNsu: string) {
-  const apiKey = process.env["INFINITEPAY_API_KEY"]?.trim();
-  if (!apiKey) throw new Error("InfinitePay server credentials are not configured");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(apiKey),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(orderNsu));
-  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-export async function isInfinitePayWebhookTokenValid(orderNsu: string, token: string) {
-  if (!/^[0-9a-f]{64}$/i.test(token) || !process.env["INFINITEPAY_API_KEY"]?.trim()) return false;
-  return token.toLowerCase() === await createInfinitePayWebhookToken(orderNsu);
-}
-
 /**
  * InfinitePay webhooks are unsigned. This function treats their fields only as
  * lookup hints, checks payment_check server-to-server, and activates access

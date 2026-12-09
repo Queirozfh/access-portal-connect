@@ -131,7 +131,6 @@ export async function accessPolicyForUser(userId: string) {
   if (adminError || !admin.user) throw adminError || new Error('Administrador principal não encontrado.');
   const metadata = target.user.app_metadata as {
     access_level?: number;
-    expires_at?: string;
   } | undefined;
   let subscribedLevel: number | null = null;
   const { data: subscription } = await supabaseAdmin
@@ -154,15 +153,12 @@ export async function accessPolicyForUser(userId: string) {
       if (plan) subscribedLevel = plan.access_level;
     }
   }
-  // Accounts predating self-service registration retain their legacy full access
-  // only while their explicitly granted access period remains active.
+  // Accounts predating self-service registration retain their legacy full access.
   const fallbackLevel = defaultUserAccessLevel(target.user.created_at);
-  const metadataExpiry = typeof metadata?.expires_at === 'string' ? Date.parse(metadata.expires_at) : null;
-  const metadataExpired = metadataExpiry !== null && Number.isFinite(metadataExpiry) && metadataExpiry <= Date.now();
-  // Pending orders, historical provisional metadata and expired grants never
-  // confer entitlement. An active confirmed subscription still takes priority.
-  const grantedLevel = metadataExpired ? 1 : Number(metadata?.access_level) || fallbackLevel;
-  const level = Math.max(1, Math.min(5, subscribedLevel || grantedLevel));
+  // Pending orders and historical provisional metadata never confer entitlement.
+  const level = Math.max(1, Math.min(5,
+    subscribedLevel || Number(metadata?.access_level) || fallbackLevel,
+  ));
   const adminMetadata = admin.user.app_metadata as { access_policies?: Array<{ level: number; features: string[] }>; access_policy_version?: number } | undefined;
   const policy = adminMetadata?.access_policies?.find(item => Number(item.level) === level);
   const features = Array.isArray(policy?.features)
