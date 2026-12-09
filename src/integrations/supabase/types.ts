@@ -14,6 +14,86 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_audit_log: {
+        Row: {
+          action: string
+          actor_email: string
+          actor_user_id: string | null
+          after_data: Json | null
+          before_data: Json | null
+          created_at: string
+          id: number
+          reason: string
+          target_email: string
+          target_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_email?: string
+          actor_user_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          created_at?: string
+          id?: never
+          reason?: string
+          target_email?: string
+          target_user_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string
+          actor_user_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          created_at?: string
+          id?: never
+          reason?: string
+          target_email?: string
+          target_user_id?: string | null
+        }
+        Relationships: []
+      }
+      admin_recovery_snapshots: {
+        Row: {
+          action: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          reason: string
+          restored_at: string | null
+          state_snapshot: NonNullable<Json>
+          target_email: string
+          target_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          reason?: string
+          restored_at?: string | null
+          state_snapshot: NonNullable<Json>
+          target_email?: string
+          target_user_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          reason?: string
+          restored_at?: string | null
+          state_snapshot?: NonNullable<Json>
+          target_email?: string
+          target_user_id?: string
+        }
+        Relationships: []
+      }
       ai_account_access: {
         Row: {
           enabled: boolean
@@ -144,6 +224,54 @@ export type Database = {
           window_started?: string
         }
         Relationships: []
+      }
+      business_workspace_admin_audit: {
+        Row: {
+          actor_email: string
+          actor_user_id: string | null
+          after_data: Json | null
+          before_data: Json | null
+          event: string
+          id: number
+          occurred_at: string
+          reason: string
+          target_email: string
+          workspace_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_email?: string
+          actor_user_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          event: string
+          id?: never
+          occurred_at?: string
+          reason?: string
+          target_email?: string
+          workspace_id: string
+        }
+        Update: {
+          actor_email?: string
+          actor_user_id?: string | null
+          after_data?: Json | null
+          before_data?: Json | null
+          event?: string
+          id?: never
+          occurred_at?: string
+          reason?: string
+          target_email?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_workspace_admin_audit_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "business_workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       business_workspace_change_log: {
         Row: {
@@ -374,6 +502,95 @@ export type Database = {
         }
         Relationships: []
       }
+      financial_entries: {
+        Row: {
+          amount: number | null
+          category: string | null
+          entry_data: NonNullable<Json>
+          entry_id: string
+          entry_kind: string
+          month_key: string | null
+          paid_amount: number | null
+          person: string | null
+          profile: string
+          projected_at: string
+          scope_id: string
+          scope_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category?: string | null
+          entry_data: NonNullable<Json>
+          entry_id: string
+          entry_kind?: string
+          month_key?: string | null
+          paid_amount?: number | null
+          person?: string | null
+          profile: string
+          projected_at?: string
+          scope_id: string
+          scope_type: string
+        }
+        Update: {
+          amount?: number | null
+          category?: string | null
+          entry_data?: NonNullable<Json>
+          entry_id?: string
+          entry_kind?: string
+          month_key?: string | null
+          paid_amount?: number | null
+          person?: string | null
+          profile?: string
+          projected_at?: string
+          scope_id?: string
+          scope_type?: string
+        }
+        Relationships: []
+      }
+      financial_payment_events: {
+        Row: {
+          amount: number | null
+          entry_id: string | null
+          happened_at: string | null
+          month_key: string | null
+          payment_data: NonNullable<Json>
+          payment_id: string
+          payment_kind: string
+          profile: string
+          projected_at: string
+          scope_id: string
+          scope_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          entry_id?: string | null
+          happened_at?: string | null
+          month_key?: string | null
+          payment_data: NonNullable<Json>
+          payment_id: string
+          payment_kind: string
+          profile: string
+          projected_at?: string
+          scope_id: string
+          scope_type: string
+        }
+        Update: {
+          amount?: number | null
+          entry_id?: string | null
+          happened_at?: string | null
+          month_key?: string | null
+          payment_data?: NonNullable<Json>
+          payment_id?: string
+          payment_kind?: string
+          profile?: string
+          projected_at?: string
+          scope_id?: string
+          scope_type?: string
+        }
+        Relationships: []
+      }
       payment_orders: {
         Row: {
           access_level: number
@@ -481,6 +698,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      subscription_plan_versions: {
+        Row: {
+          change_type: string
+          changed_by: string | null
+          created_at: string
+          id: number
+          plan_id: string
+          snapshot: NonNullable<Json>
+          version_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          change_type: string
+          changed_by?: string | null
+          created_at?: string
+          id?: never
+          plan_id: string
+          snapshot: NonNullable<Json>
+          version_number: number
+        }
+        Update: {
+          change_type?: string
+          changed_by?: string | null
+          created_at?: string
+          id?: never
+          plan_id?: string
+          snapshot?: NonNullable<Json>
+          version_number?: number
+        }
+        Relationships: []
       }
       subscription_plans: {
         Row: {
@@ -611,6 +859,18 @@ export type Database = {
         Args: { p_email: string; p_invitation_id: string; p_user_id: string }
         Returns: string
       }
+      backfill_financial_projection: {
+        Args: {
+          p_after_id?: string
+          p_batch_size?: number
+          p_scope_type: string
+        }
+        Returns: {
+          has_more: boolean
+          next_cursor: string
+          processed: number
+        }[]
+      }
       business_owner_has_active_level_five: {
         Args: { p_owner: string }
         Returns: boolean
@@ -684,6 +944,15 @@ export type Database = {
           created_at: string
         }[]
       }
+      project_financial_state: {
+        Args: {
+          p_profile: string
+          p_scope_id: string
+          p_scope_type: string
+          p_state: Json
+        }
+        Returns: undefined
+      }
       reserve_ai_use: { Args: { p_user_id: string }; Returns: Json }
       reset_auth_attempt: {
         Args: { p_ip_hash: string; p_kind: string }
@@ -709,6 +978,23 @@ export type Database = {
         Returns: {
           saved: boolean
           updated_at: string
+        }[]
+      }
+      search_admin_access_users: {
+        Args: {
+          p_access_level?: number
+          p_access_status?: string
+          p_expires_from?: string
+          p_expires_to?: string
+          p_page?: number
+          p_per_page?: number
+          p_plan_id?: string
+          p_profile?: string
+          p_search?: string
+        }
+        Returns: {
+          total_count: number
+          user_data: Json
         }[]
       }
       try_grant_provisional_access: {
