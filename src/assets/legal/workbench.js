@@ -84,10 +84,99 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       </div><button class="btn primary" type="submit">Calcular estimativa</button></form><div data-legal-result="remission">${legalState.results.remission||""}</div>
       <p class="notice legal-disclaimer">Regra-base da LEP, art. 126: 1 dia por 3 dias de trabalho ou por 12 horas de estudo distribuídas em pelo menos 3 dias. A leitura usa a referência informada no formulário (4 dias por obra, até 12 por 12 meses) e pode depender de regulamentação e validação do juízo. A remição é declarada judicialmente; faltas graves e outras hipóteses podem alterar o saldo.</p>`);
   }
+  // Entries with a simple UAD floor and, where stated, a percentage of one economic base.
+  // Conditional and compound formulas in the PDF need dedicated inputs before inclusion.
+  const feeCatalog = [
+    ["Avulsas e extrajudiciais",[
+      ["1.1","Consulta",5],["1.1e","Consulta em condições excepcionais",10],["1.2","Hora técnica",5],["1.3","Hora intelectual",8],
+      ["1.4","Acompanhamento ou exame de documentos em órgão público",15,10],["1.5","Acompanhamento de citação, notificação ou perícia",10],
+      ["1.6","Acompanhamento de depoimento ou testemunha, por ato",10],["1.7","Cobrança amigável",6,10],["1.8","Consignação extrajudicial",20,10],
+      ["1.9","Exame e visto em constituição de pessoa jurídica",20],["1.11","Notificação extrajudicial",8],["1.12","Minuta de contrato ou documento",32,3],
+      ["1.13","Parecer ou memorial escrito",20],["1.14","Parecer ou memorial complexo",40],["1.15","Participação em assembleia",16],["1.16","Petição à autoridade",12]
+    ]],
+    ["Administrativo e juizados especiais",[
+      ["2.1","Sindicância ou processo administrativo: defesa",30,10],["2.2","Recurso administrativo",60,5],["2.3","Ação ou defesa em Direito Administrativo",100,20],
+      ["3.1","Juizado especial: inicial ou contestação e audiência",15,20],["3.2","Juizado especial: segunda instância",10,10],["3.3","Sustentação oral na turma recursal",8,5]
+    ]],
+    ["Cível",[
+      ["4.1","Procedimento ordinário: proposição ou defesa",60,20],["4.2","Procedimento sumário: proposição ou defesa",36,20],
+      ["4.3","Cumprimento de sentença",30,20],["4.4","Impugnação ao cumprimento de sentença",30,20],["4.5","Execução extrajudicial",30,20],
+      ["4.6","Embargos à execução extrajudicial",30,20],["4.8","Cautelar específica",30,10],["4.9","Cautelar inominada",40,20],
+      ["4.10.1.1","Consignação em pagamento",40,20],["4.10.4","Prestação de contas",100],["4.10.5.1","Ação possessória de bem móvel",30,20],
+      ["4.10.5.2","Ação possessória de imóvel",50,20],["4.10.7","Usucapião",60,20],["4.10.8","Divisão e demarcação",120,20],
+      ["4.10.9","Embargos de terceiro",60,20],["4.10.14","Ação monitória",20,10],["4.11.1","Retificação de registro público",30],
+      ["4.11.2","Alvará judicial",20,10],["4.13","Despejo contestado",60,20],["4.14","Despejo não contestado",30,10],
+      ["4.19","Revisão ou arbitramento de aluguel",40,20],["4.20","Consignação de aluguel",40,20],["4.24","Cancelamento de protesto",40,10],
+      ["4.25","Mandado de injunção",80],["4.26","Habeas data",40]
+    ]],
+    ["Família e sucessões",[
+      ["6.1.10a","Ação negatória de paternidade",160],["6.1.10b","Ação rescisória de paternidade",140],
+      ["6.1.13","Execução de alimentos",20],["6.1.14","Curatela",100],["6.1.15","Tutela",100],["6.1.16","Emancipação",40],
+      ["6.1.17","Suprimento de outorga",60],["6.1.18a","Adoção por nacional",80],["6.1.18b","Adoção por estrangeiro",160],
+      ["6.1.20","Regulamentação de visitas",80],["6.1.21","Busca e apreensão de criança ou adolescente",60],
+      ["6.1.22","Interdição ou levantamento",80],["6.1.23","Alteração de guarda",60],["6.1.24","Habeas corpus em prisão civil",160],
+      ["6.2.3","Inventário negativo",50],["6.2.6","Remoção de inventariante",100],["6.2.10","Nulidade de testamento",120],
+      ["6.2.11","Anulação de testamento",120],["6.2.18","Retificação de partilha",40],["6.2.19","Abertura de testamento",60]
+    ]],
+    ["Previdenciário e trabalhista",[
+      ["7.1.3","Certidão de tempo de contribuição",45],["7.1.4","Justificativa de tempo de serviço",60],["7.1.5","Recurso administrativo previdenciário",60],
+      ["7.2.4","Reconhecimento judicial de tempo de contribuição",60],["8.2.1","Patrocínio do reclamado",40,20],
+      ["8.2.2","Recurso ordinário do reclamado",30,5],["8.2.4a","Execução ou embargos como mandatário específico",40,20],
+      ["8.6.1","Dissídio: empresa até 100 empregados",100],["8.6.2","Dissídio: empresa de 101 a 300 empregados",200],
+      ["8.9","Consultoria: empresa com menos de 50 empregados",80],["8.10","Consultoria: empresa com mais de 50 empregados",120],
+      ["8.11","Habilitação de crédito trabalhista",20,10]
+    ]],
+    ["Tributário, consumidor e ambiental",[
+      ["9.1","Defesa tributária administrativa: 1ª instância",40,10],["9.1.1","Defesa tributária administrativa: 2ª instância",40,10],
+      ["9.2","Parecer ou planejamento tributário",80,10],["9.3","Anulação de débito tributário",100,15],
+      ["9.4","Defesa em execução fiscal",100,15],["9.5","Repetição de indébito",80,15],["9.6","Liberação de mercadorias",40,10],
+      ["10.1","Defesa administrativa de fornecedor",60,20],["10.2","Parecer sobre relação de consumo",40,20],
+      ["10.3","Responsabilidade por fato do produto ou serviço",60,20],["10.4","Responsabilidade por vício do produto ou serviço",60,20],
+      ["10.7","Defesa judicial do fornecedor",100,20],["10.8","Audiência isolada de prova oral",24],
+      ["11.1","Análise ambiental de contrato",24,3],["11.2","Defesa ambiental administrativa",48,10],
+      ["11.3","Licenciamento ou certificação ambiental",100,3],["11.9","Processo criminal ambiental",200]
+    ]],
+    ["Eleitoral, penal e trânsito",[
+      ["12.1","Queixa ou representação eleitoral",100],["12.2","Defesa em processo eleitoral",160],["12.3","Defesa por crime eleitoral",240],
+      ["12.5","Requerimento ao juiz eleitoral",20],["12.6","Defesa junto ao juiz eleitoral",60],["12.7","Defesa junto ao TRE",90],
+      ["12.8","Recurso ao TRE ou TSE",150],["12.9","Sustentação oral eleitoral",30],
+      ["13.1","Diligência em termo circunstanciado",20],["13.2","Diligência noturna em termo circunstanciado",40],
+      ["13.3","Atuação em inquérito policial",100],["13.4","Ato judicial penal",50],["13.5","Ato policial diurno",20],
+      ["13.6","Ato policial noturno",50],["13.7","Exame penal com parecer verbal",20],["13.8","Exame penal com parecer escrito",60],
+      ["13.9","Defesa em procedimento sumário",120],["13.10","Defesa em procedimento comum",160],
+      ["13.11","Defesa em procedimento especial",240],["13.12","Defesa em procedimento especial com foro privilegiado",360],
+      ["13.13","Júri até a pronúncia",360],["13.14","Júri em plenário",360],["13.16.1","Queixa-crime: representação",60],
+      ["13.16.2","Queixa-crime: acompanhamento",90],["13.17","Defesa em execução penal",120],
+      ["13.18","Relaxamento de flagrante ou fiança",80],["13.19","Benefício incidental em execução penal",80],
+      ["13.20","Acompanhamento de busca e apreensão",50],["13.22","Habeas corpus autônomo",160],
+      ["13.23","Habeas corpus autônomo em plantão",240],["13.24","Habeas corpus para trancamento",160],
+      ["13.25","Mandado de segurança penal",160],["13.26","Revisão criminal",160],
+      ["15.1","Defesa prévia de infração de trânsito",5,20],["15.2","Suspensão do direito de dirigir por pontuação",10,20]
+    ]],
+    ["Tribunais e correspondência",[
+      ["16.1a","Agravo de instrumento",60],["16.1b","Apelação ou contrarrazões",80],["16.1c","Embargos declaratórios ou infringentes",60],
+      ["16.2a","Recurso especial ou extraordinário",160],["16.2b","Outros recursos aos tribunais superiores",120],
+      ["16.4","Mandado de injunção perante tribunal",120],["16.5","Mandado de segurança perante tribunal",120],
+      ["16.6","Tribunal de contas",160],["16.7","Conselho profissional",100],["16.8","Conselho administrativo",120],
+      ["17.1","Obtenção de até 200 cópias",1.5],["17.2","Obtenção de mais de 200 cópias",3],
+      ["17.3","Protocolo em órgão público",1.5],["17.7","Despacho de petição",3],
+      ["17.8","Diligência de impulso processual",2.5],["17.9","Diligência em delegacia",3],
+      ["17.10","Audiência preliminar",3.5],["17.11","Audiência de conciliação",3.5],
+      ["17.12","Audiência de instrução cível ou trabalhista",5.5],["17.14","Audiência criminal de instrução",6],
+      ["17.19","Monitoramento processual mensal",2],["17.20","Acompanhamento de cliente a órgão",5],
+      ["17.21","Petição avulsa",5.5]
+    ]]
+  ];
+  const feeItem = item => item.replace(/^(1\.1|6\.1\.10|8\.2\.4)[a-z]$/, "$1");
+  const feeRules = Object.fromEntries(feeCatalog.flatMap(([, entries]) => entries.map(([item, label, uads, percent = 0]) => [item, { item:feeItem(item), label, uads, percent: percent / 100 }])));
+  feeRules.custom = { item:"Personalizado", uads:0, percent:0 };
+  function feeOptions() {
+    return feeCatalog.map(([group, entries]) => `<optgroup label="${group}">${entries.map(([item, label, uads, percent = 0]) => `<option value="${item}">${feeItem(item)} ${label} · ${uads} UAD${percent ? ` ou ${percent}%` : ""}</option>`).join("")}</optgroup>`).join("") + '<option value="custom">Valor fixo personalizado (informado pelo profissional)</option>';
+  }
   function feesForm() {
     return shell(`<p class="legal-intro">Referência dos serviços: tabela OAB-CE indicada abaixo. UAD aplicada: R$ 173,80, conforme valor informado pelo administrador. Confira o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
-        <label class="field"><span>Serviço de referência</span><select name="service"><option value="consult">1.1 Consulta · 5 UAD</option><option value="technical">1.2 Hora técnica · 5 UAD</option><option value="admin">2.1 Acompanhamento/defesa em processo administrativo · 30 UAD ou 10%</option><option value="civil">4.1 Procedimento civil ordinário · 60 UAD ou 20%</option><option value="labor">3.1 Juizado especial cível · 15 UAD ou 20%</option><option value="criminal-summary">13.9 Defesa criminal · procedimento sumário · 120 UAD</option><option value="criminal-common">13.10 Defesa criminal · procedimento comum · 160 UAD</option><option value="criminal-special">13.11 Defesa criminal · procedimento especial · 240 UAD</option><option value="criminal-execution">13.17 Defesa em execução penal · 120 UAD</option><option value="habeas">13.22 Habeas Corpus autônomo · 160 UAD</option><option value="custom">Valor fixo personalizado (informado pelo profissional)</option></select></label>
+        <label class="field"><span>Serviço de referência</span><select name="service">${feeOptions()}</select></label>
         <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
       <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
@@ -122,17 +211,6 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     const projected = new Date(base); projected.setDate(projected.getDate()-total);
     legalState.results.remission = resultCard("Estimativa de remição", [["Trabalho · 1 dia a cada 3 trabalhados",`${workDays} dia(s)`],["Estudo · 1 dia a cada 12 horas",`${Math.floor(studyDays)} dia(s)`],["Leitura · referência de 4 dias por obra",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data projetada após subtração",dateBR(projected.toISOString().slice(0,10))]], `${total} dia(s)`, `Data-base: ${dateBR(f.get("baseDate"))}. A projeção aritmética não equivale à declaração judicial da remição.`);
   }
-  const feeRules = {
-    consult:{ item:"1.1", uads:5, percent:0 }, technical:{ item:"1.2", uads:5, percent:0 },
-    admin:{ item:"2.1", uads:30, percent:.1 }, civil:{ item:"4.1", uads:60, percent:.2 },
-    labor:{ item:"3.1", uads:15, percent:.2 },
-    "criminal-summary":{ item:"13.9", uads:120, percent:0 },
-    "criminal-common":{ item:"13.10", uads:160, percent:0 },
-    "criminal-special":{ item:"13.11", uads:240, percent:0 },
-    "criminal-execution":{ item:"13.17", uads:120, percent:0 },
-    habeas:{ item:"13.22", uads:160, percent:0 },
-    custom:{ item:"Personalizado", uads:0, percent:0 },
-  };
   function calculateFees(form) {
     const f = new FormData(form), rule = feeRules[f.get("service")];
     if (!rule) throw Error("Selecione um serviço da tabela.");
