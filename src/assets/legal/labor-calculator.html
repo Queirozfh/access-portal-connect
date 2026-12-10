@@ -635,6 +635,8 @@ body{
   .t tr.zero { opacity: .72; }
   #sol-grid, #sol-grid-extra { grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)) !important; }
   .sol-item, .alert { border-radius: 9px; }
+  .alert { display: block; overflow-wrap: anywhere; }
+  .alert[style*="display:flex"] { flex-wrap: wrap; }
   .sol-item { min-width: 0; overflow-wrap: anywhere; }
   .sol-item.checked { background: var(--bo-faint2); }
   .alert-info { --alert-color: var(--info); }
