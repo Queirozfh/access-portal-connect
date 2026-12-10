@@ -65,15 +65,20 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
 
   function dosimetryForm() {
-    return shell(`<p class="legal-intro">Registre os parâmetros que serão ponderados pelo profissional. O simulador não atribui peso automático a vetores ou circunstâncias.</p>
-      <form class="legal-form" data-legal-form="dosimetry"><div class="legal-form-grid">
-        <label class="field"><span>Pena mínima legal (dias)</span><input name="minimum" type="number" min="0" step="1" required></label><label class="field"><span>Pena máxima legal (dias)</span><input name="maximum" type="number" min="1" step="1" required></label>
-        <label class="field"><span>Pena-base fixada (dias)</span><input name="base" type="number" min="0" step="1" required></label><label class="field"><span>Agravantes na 2ª fase (dias a somar)</span><input name="aggravating" type="number" min="0" step="1" value="0"></label>
-        <label class="field"><span>Atenuantes na 2ª fase (dias a reduzir)</span><input name="mitigating" type="number" min="0" step="1" value="0"></label><label class="field"><span>Aplicar piso mínimo na 2ª fase (Súmula 231/STJ)</span><select name="floor"><option value="yes" selected>Sim</option><option value="no">Não</option></select></label>
-        <label class="field legal-full-row"><span>Causas da 3ª fase (em ordem de aplicação; use + e −, ex.: +1/3, -1/6)</span><input name="factors" placeholder="+1/3, -1/6"></label>
-        <label class="field"><span>Detração informada pelo usuário (dias)</span><input name="credit" type="number" min="0" step="1" value="0"></label>
-      </div><button class="btn primary" type="submit">Calcular as três fases</button></form><div data-legal-result="dosimetry">${legalState.results.dosimetry||""}</div>
-      <div class="legal-phase-strip"><div><b>1ª fase</b><span>Pena-base · art. 59 do CP</span></div><div><b>2ª fase</b><span>Agravantes e atenuantes · arts. 61–67 do CP</span></div><div><b>3ª fase</b><span>Causas de aumento e diminuição · art. 68 do CP</span></div></div><p class="notice legal-disclaimer">O critério de incremento na 2ª fase e a ordem/concurso de causas variam conforme o caso e a fundamentação judicial. A detração informada é exibida à parte, sem fixar regime inicial ou substituir a análise do art. 387, §2º, do CPP.</p>`);
+    const groups = [
+      ["judicial", "Circunstâncias judiciais · art. 59", ["Culpabilidade — reprovação da conduta no caso concreto", "Antecedentes — condenações definitivas que não configuram reincidência", "Conduta social — família, trabalho e comunidade", "Personalidade do agente", "Motivos do crime", "Circunstâncias do crime — modo, tempo, lugar e meios", "Consequências do crime além das próprias do tipo", "Comportamento da vítima"]],
+      ["aggravating", "Agravantes · arts. 61 e 62", ["61, I · Reincidência", "61, II, a · Motivo fútil ou torpe", "61, II, b · Facilitar ou assegurar outro crime", "61, II, c · Traição, emboscada ou dissimulação", "61, II, d · Meio insidioso ou cruel, ou perigo comum", "61, II, e · Contra ascendente, descendente, irmão ou cônjuge", "61, II, f · Abuso de autoridade, relações domésticas ou violência contra a mulher", "61, II, g · Abuso de poder ou violação de dever profissional", "61, II, h · Contra criança, maior de 60 anos, enfermo ou gestante", "61, II, i · Ofendido sob proteção imediata da autoridade", "61, II, j · Calamidade pública ou desgraça da vítima", "61, II, l · Embriaguez preordenada", "61, II, m · Nas dependências de instituição de ensino", "62, I · Promove ou organiza cooperação; dirige os agentes", "62, II · Coage ou induz outrem à execução", "62, III · Instiga ou determina pessoa sob autoridade ou não punível", "62, IV · Participa mediante paga ou promessa de recompensa"]],
+      ["mitigating", "Atenuantes · arts. 65 e 66", ["65, I · Menor de 21 anos no fato ou maior de 70 na sentença (ressalva legal para violência sexual contra a mulher)", "65, II · Desconhecimento da lei", "65, III, a · Relevante valor social ou moral", "65, III, b · Evitou/minorou consequências ou reparou o dano", "65, III, c · Coação resistível, ordem superior ou violenta emoção", "65, III, d · Confissão espontânea", "65, III, e · Influência de multidão em tumulto não provocado", "66 · Circunstância relevante não prevista expressamente"]],
+    ];
+    const checklist = ([name, title, items]) => `<fieldset class="legal-dosimetry-options"><legend>${title}</legend><div class="legal-dosimetry-checklist">${items.map((label, index) => `<label class="legal-dosimetry-choice"><input type="checkbox" name="${name}" value="${index}"><span>${label}</span></label>`).join("")}</div></fieldset>`;
+    const duration = (name, title) => `<fieldset class="legal-dosimetry-duration"><legend>${title}</legend><div class="legal-dosimetry-units">${[["years","Anos"],["months","Meses"],["days","Dias"]].map(([unit,label]) => `<label class="field"><span>${label}</span><input name="${name}_${unit}" type="number" min="0" step="1" value="0" inputmode="numeric" required></label>`).join("")}</div></fieldset>`;
+    return shell(`<p class="legal-intro">Simule as três fases em anos, meses e dias. Marque apenas circunstâncias fundamentadas e não utilizadas como elementares, qualificadoras ou em outra fase.</p>
+      <form class="legal-form" data-legal-form="dosimetry">
+        <section class="legal-dosimetry-section"><span class="eyebrow">01 · PENA-BASE</span><h3>Limites legais e circunstâncias judiciais</h3><div class="legal-dosimetry-limits">${duration("minimum","Pena mínima")}${duration("maximum","Pena máxima")}</div><p class="legal-intro">Critério da simulação: cada marcação soma 1/8 do intervalo entre o mínimo e o máximo. A pena-base começa no mínimo legal.</p>${checklist(groups[0])}</section>
+        <section class="legal-dosimetry-section"><span class="eyebrow">02 · PENA INTERMEDIÁRIA</span><h3>Agravantes e atenuantes</h3><p class="legal-intro">Cada marcação altera em 1/6 a pena-base da 1ª fase. A soma é aplicada sobre a mesma base, sem juros compostos. Confira a preponderância do art. 67.</p><div class="legal-dosimetry-limits">${checklist(groups[1])}${checklist(groups[2])}</div><label class="field"><span>Observar o mínimo legal na 2ª fase (Súmula 231/STJ)</span><select name="floor"><option value="yes" selected>Sim</option><option value="no">Não · apenas simulação comparativa</option></select></label></section>
+        <section class="legal-dosimetry-section"><span class="eyebrow">03 · PENA DEFINITIVA</span><h3>Causas legais de aumento e diminuição</h3><label class="field"><span>Frações aplicáveis, na ordem informada (ex.: +1/3, -1/6)</span><input name="factors" placeholder="+1/3, -1/6" autocomplete="off"></label><p class="legal-intro">Informe somente causas previstas para o delito. Em concurso de causas, confira o art. 68, parágrafo único.</p></section>
+        <button class="btn primary" type="submit">Calcular as três fases</button></form><div data-legal-result="dosimetry">${legalState.results.dosimetry||""}</div>
+        <p class="notice legal-disclaimer">As frações de 1/8 e 1/6 são parâmetros didáticos, não valores obrigatórios. A valoração concreta, a compensação/preponderância do art. 67, os limites da 2ª fase e o concurso de causas exigem conferência profissional. Conversão aritmética desta tela: 1 ano = 12 meses; 1 mês = 30 dias, sem cálculo de data de cumprimento.</p>`);
   }
   function remissionForm() {
     const today = new Date(), localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0,10);
@@ -204,14 +209,24 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     return `<section class="legal-result-card"><div class="section-head"><div><span class="eyebrow">RESULTADO ESTIMADO</span><h3>${title}</h3></div></div><div class="legal-result-list">${items.map(([label,value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join("")}</div><div class="legal-result-total"><span>Total estimado</span><strong>${total}</strong></div>${detail ? `<p>${detail}</p>` : ""}</section>`;
   }
   function calculateDosimetry(form) {
-    const f = new FormData(form), min = num(form,"minimum"), max = num(form,"maximum"), base = num(form,"base"), agrav = num(form,"aggravating"), mitig = num(form,"mitigating"), credit = num(form,"credit");
-    if (!(max >= min && base >= min && base <= max)) throw Error("A pena-base e os limites legais precisam estar coerentes.");
-    let second = base + agrav - mitig; if (f.get("floor") === "yes") second = Math.max(min, second); second = Math.min(max, second);
+    const f = new FormData(form);
+    const duration = prefix => {
+      const parts = ["years","months","days"].map(unit => Number(f.get(`${prefix}_${unit}`)));
+      if (parts.some(value => !Number.isSafeInteger(value) || value < 0) || parts[1] > 11 || parts[2] > 29) throw Error("Informe anos, meses de 0 a 11 e dias de 0 a 29 nos limites legais.");
+      return parts[0] * 360 + parts[1] * 30 + parts[2];
+    };
+    const sentence = value => { const days = Math.max(0,Math.round(value)); return `${Math.floor(days/360)} ano(s), ${Math.floor(days%360/30)} mês(es) e ${days%30} dia(s)`; };
+    const min = duration("minimum"), max = duration("maximum");
+    if (!(min > 0 && max >= min)) throw Error("Informe uma pena mínima positiva e um máximo igual ou superior ao mínimo.");
+    const judicial = f.getAll("judicial").length, aggravating = f.getAll("aggravating").length, mitigating = f.getAll("mitigating").length;
+    const increment = (max-min)/8, base = Math.min(max,min + judicial*increment);
+    const rawSecond = base * (1 + (aggravating-mitigating)/6);
+    const second = Math.min(max, f.get("floor") === "yes" ? Math.max(min,rawSecond) : Math.max(0,rawSecond));
     const factors = fraction(f.get("factors"));
-    if (factors.some(x => !Number.isFinite(x) || Math.abs(x) >= 1)) throw Error("Informe frações válidas, como +1/3 ou -1/6.");
-    let third = second; for(const x of factors) third *= (1+x);
-    const final = Math.max(0,Math.round(third)), afterCredit = Math.max(0,final-credit);
-    legalState.results.dosimetry = resultCard("Memória de dosimetria", [["1ª fase · pena-base",daysAsSentence(base)],["2ª fase · após agravantes/atenuantes",daysAsSentence(Math.max(0,second))],["3ª fase · pena provisória",daysAsSentence(final)],["Detração informada (exibida à parte)",`${credit} dia(s)`],["Saldo aritmético após crédito informado",daysAsSentence(afterCredit)]], daysAsSentence(final), `Fatores da 3ª fase aplicados na ordem informada: ${factors.join(", ") || "nenhum"}. Conversão meramente ilustrativa: 365 dias/ano e 30 dias/mês.`);
+    if (factors.some(x => !Number.isFinite(x) || x <= -1 || x > 10)) throw Error("Informe frações válidas. A redução deve ser inferior a 1 e o aumento não pode ultrapassar 10 vezes nesta simulação.");
+    let third = second; for (const factor of factors) third *= 1+factor;
+    if (!Number.isFinite(third)) throw Error("O resultado excede o limite desta simulação.");
+    legalState.results.dosimetry = resultCard("Memória de dosimetria", [["Pena mínima legal",sentence(min)],["Pena máxima legal",sentence(max)],[`1ª fase · ${judicial} circunstância(s) × 1/8 do intervalo`,sentence(base)],[`2ª fase · ${aggravating} agravante(s) e ${mitigating} atenuante(s) × 1/6 da pena-base`,sentence(second)],["3ª fase · após causas legais",sentence(third)]],sentence(third),`Incremento da 1ª fase por marcação: ${sentence(increment)}. 2ª fase antes dos limites: ${sentence(rawSecond)}. Frações da 3ª fase, na ordem: ${factors.join(", ") || "nenhuma"}. Arredondamento somente na exibição final de cada etapa.`);
   }
   function calculateRemission(form) {
     const f = new FormData(form), today = String(f.get("today") || ""), progression = String(f.get("progression") || "");

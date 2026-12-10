@@ -176,6 +176,21 @@
 }
 .legal-admin-status[data-enabled="true"] { border-color: var(--gold); color: var(--gold); }
 .legal-admin-pagination { justify-content: center; }
+.legal-dosimetry-section{display:grid;gap:13px;padding:clamp(14px,2vw,20px);border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--gold,#c39d60) 3%,var(--paper))}
+.legal-dosimetry-section h3{margin:0;font:750 16px Manrope,sans-serif}
+.legal-dosimetry-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.legal-dosimetry-duration,.legal-dosimetry-options{min-width:0;margin:0;padding:13px;border:1px solid var(--line);border-radius:12px}
+.legal-dosimetry-duration legend,.legal-dosimetry-options legend{padding:0 5px;color:var(--gold,#c39d60);font-size:11px;font-weight:750}
+.legal-dosimetry-units{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.legal-dosimetry-checklist{display:grid;gap:6px}
+.legal-dosimetry-choice{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:11px;line-height:1.45;cursor:pointer}
+.legal-dosimetry-choice:has(input:checked){border-color:var(--gold,#c39d60);background:color-mix(in srgb,var(--gold,#c39d60) 12%,var(--paper))}
+.legal-dosimetry-choice input{appearance:none;flex:none;width:17px;min-width:17px;min-height:17px;height:17px;margin:0;padding:0;border:1px solid var(--gold,#c39d60);border-radius:5px;background:var(--paper)}
+.legal-dosimetry-choice input:checked{background:var(--gold,#c39d60)}
+.legal-portal[data-theme="dark"] .legal-form .legal-dosimetry-choice input:checked{background:var(--gold,#c39d60);border-color:var(--gold,#c39d60)}
+.legal-dosimetry-choice input:checked:after{content:"✓";display:block;text-align:center;color:#171b26;font-size:12px;font-weight:900;line-height:15px}
+.legal-dosimetry-choice input:focus-visible{outline:2px solid var(--gold,#c39d60);outline-offset:2px}
+@media(max-width:700px){.legal-dosimetry-limits{grid-template-columns:1fr}}
 .legal-remission-section {
   display: grid;
   gap: 12px;
