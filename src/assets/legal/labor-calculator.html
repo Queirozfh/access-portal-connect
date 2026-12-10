@@ -96,6 +96,8 @@ body{
 .hdr-sub{font-size:.62rem;color:var(--sb-text2);letter-spacing:.1em;text-transform:uppercase}
 .hdr-btns{display:flex;gap:7px;align-items:center}
 .labor-back-link{white-space:nowrap;text-decoration:none;text-transform:none;letter-spacing:0}
+.embedded .labor-back-link{display:none}
+.embedded #app.show{min-height:0}
 
 .btn{
   padding:7px 16px;border-radius:3px;border:1px solid transparent;
@@ -736,11 +738,30 @@ body{
 <body>
 <script>
 const cvtOfficePrefix='meu-patrimonio-legal-calculator-__LEGAL_USER_ID__-';
-const cvtMemoryStorage=(()=>{const allowed=new Set(['cvt_escritorio','cvt_logo']);const values=new Map();for(const key of allowed){try{const value=localStorage.getItem(cvtOfficePrefix+key);if(value)values.set(key,value);}catch(e){}}return{seed:entries=>{for(const key of allowed){if(typeof entries[key]==='string')values.set(key,entries[key]);}},getItem:key=>values.has(String(key))?values.get(String(key)):null,setItem:(key,value)=>{key=String(key);value=String(value);values.set(key,value);try{if(allowed.has(key))localStorage.setItem(cvtOfficePrefix+key,value);}catch(e){}},removeItem:key=>{key=String(key);values.delete(key);try{if(allowed.has(key))localStorage.removeItem(cvtOfficePrefix+key);}catch(e){}},clear:()=>{for(const key of allowed){values.delete(key);try{localStorage.removeItem(cvtOfficePrefix+key);}catch(e){}}}}})();
+const cvtEmbedded=window.parent!==window;
+if(cvtEmbedded)document.documentElement.classList.add('embedded');
+const cvtMemoryStorage=(()=>{const allowed=new Set(['cvt_escritorio','cvt_logo']);const values=new Map();for(const key of allowed){try{const value=localStorage.getItem(cvtOfficePrefix+key);if(value)values.set(key,value);}catch(e){}}return{seed:entries=>{for(const key of allowed){if(typeof entries[key]==='string')values.set(key,entries[key]);}},getItem:key=>values.has(String(key))?values.get(String(key)):null,setItem:(key,value)=>{key=String(key);value=String(value);values.set(key,value);try{if(allowed.has(key))localStorage.setItem(cvtOfficePrefix+key,value);}catch(e){}if(cvtEmbedded&&allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'set',key,value},'*');},removeItem:key=>{key=String(key);values.delete(key);try{if(allowed.has(key))localStorage.removeItem(cvtOfficePrefix+key);}catch(e){}if(cvtEmbedded&&allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*');},clear:()=>{for(const key of allowed){values.delete(key);try{localStorage.removeItem(cvtOfficePrefix+key);}catch(e){}if(cvtEmbedded)window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*');}}}})();
 function cvtSetTheme(theme) {
   document.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
 }
 cvtSetTheme("__LEGAL_THEME__");
+if(cvtEmbedded){
+  window.addEventListener('message',event=>{
+    if(event.source!==window.parent)return;
+    if(event.data?.type==='meu-patrimonio-legal-theme')cvtSetTheme(event.data.theme);
+    if(event.data?.type==='hub-legal-preferences'){
+      cvtSetTheme(event.data.theme);
+      if(event.data.office&&typeof event.data.office==='object')cvtMemoryStorage.seed(event.data.office);
+      const logo=cvtMemoryStorage.getItem('cvt_logo');
+      if(logo)aplicarLogo(logo);
+      carregarBotaoEscritorio();syncAssinatura();
+    }
+  });
+}
+function cvtReportHeight(){
+  if(!cvtEmbedded)return;
+  requestAnimationFrame(()=>window.parent.postMessage({type:'hub-legal-labor-height',height:Math.ceil(document.getElementById('app')?.scrollHeight||document.body.scrollHeight)},'*'));
+}
 document.addEventListener("DOMContentLoaded", () => {
   const toggle = document.getElementById("cvt-steps-toggle");
   toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")));
@@ -752,6 +773,12 @@ document.addEventListener("DOMContentLoaded", () => {
   syncAssinatura();
   const logo = cvtMemoryStorage.getItem('cvt_logo');
   if (logo) aplicarLogo(logo);
+  if(cvtEmbedded){
+    window.parent.postMessage({type:'hub-legal-labor-ready'},'*');
+    new ResizeObserver(cvtReportHeight).observe(document.getElementById('app'));
+    window.addEventListener('resize',cvtReportHeight);
+    cvtReportHeight();
+  }
 });
 </script>
 

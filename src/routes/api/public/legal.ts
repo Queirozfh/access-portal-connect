@@ -89,6 +89,9 @@ export const Route = createFileRoute("/api/public/legal")({
                 headers: { ...privateHeaders(cookie), "Content-Type": "text/javascript; charset=utf-8" },
               });
             case "labor":
+              if (url.searchParams.get("embed") !== "1") {
+                return new Response(null, { status: 302, headers: { ...privateHeaders(cookie), Location: "/calculadoras-juridicas/index.html" } });
+              }
               return new Response(laborCalculatorHtml
                 .replace("__LEGAL_USER_ID__", user.id)
                 .replace("__LEGAL_THEME__", url.searchParams.get("theme") === "light" ? "light" : "dark"), {

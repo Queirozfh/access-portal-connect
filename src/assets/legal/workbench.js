@@ -1,8 +1,48 @@
 /* Carregado somente após autorização na sessão jurídica. */
 window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) {
   const legalState = { tool: "dashboard", results: {} };
+  const storageKeys = ["cvt_escritorio", "cvt_logo"];
+  const storagePrefix = `meu-patrimonio-legal-calculator-${userId}-`;
+  const portal = root.closest(".legal-portal");
+  let frame = null;
+  let preferencesSent = false;
   let opening = false;
   let disposed = false;
+  function sendFramePreferences() {
+    frame?.contentWindow?.postMessage({
+      type: "hub-legal-preferences",
+      theme: portal.dataset.theme,
+      office: Object.fromEntries(storageKeys.map(key => {
+        try { return [key, localStorage.getItem(storagePrefix + key)]; }
+        catch { return [key, null]; }
+      })),
+    }, "*");
+  }
+  const themeObserver = new MutationObserver(() => {
+    frame?.contentWindow?.postMessage({ type: "meu-patrimonio-legal-theme", theme: portal.dataset.theme }, "*");
+  });
+  themeObserver.observe(portal, { attributes: true, attributeFilter: ["data-theme"] });
+  function rememberLaborMessage(event) {
+    if (!frame || event.source !== frame.contentWindow) return;
+    const data = event.data;
+    if (data?.type === "hub-legal-labor-ready" && !preferencesSent) {
+      preferencesSent = true;
+      sendFramePreferences();
+      return;
+    }
+    if (data?.type === "hub-legal-labor-height" && Number.isFinite(data.height)) {
+      const height = Math.min(30000, Math.max(550, Math.ceil(data.height) + 4));
+      if (Math.abs(frame.offsetHeight - height) > 4) frame.style.height = `${height}px`;
+      return;
+    }
+    if (!data || data.type !== "meu-patrimonio-legal-storage" || !storageKeys.includes(data.key)) return;
+    try {
+      const key = storagePrefix + data.key;
+      if (data.action === "remove") localStorage.removeItem(key);
+      if (data.action === "set" && typeof data.value === "string" && data.value.length <= 5_000_000) localStorage.setItem(key, data.value);
+    } catch { /* O armazenamento local pode estar indisponível. */ }
+  }
+  window.addEventListener("message", rememberLaborMessage);
   const moneyBR = value => Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const num = (form, name) => Number(new FormData(form).get(name) || 0);
   const dateBR = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "—";
@@ -20,6 +60,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function shell(content) {
     const selected = tiles.find(x => x[0] === legalState.tool);
     return `<section class="card legal-workbench"><div class="legal-workbench-head"><button class="btn secondary" type="button" data-legal-back>← Todas as calculadoras</button><div><span class="eyebrow">CALCULADORA JURÍDICA</span><h2>${selected?.[1] || "Calculadora Jurídica"}</h2></div></div>${content}</section>`;
+  }
+  function laborForm() {
+    return `<div class="legal-labor-view"><button class="btn secondary" type="button" data-legal-back>← Todas as calculadoras</button><iframe class="labor-calculator-frame" data-labor-calculator-frame title="Calculadora Trabalhista" sandbox="allow-scripts allow-forms allow-modals allow-downloads" referrerpolicy="no-referrer" scrolling="no" src="/api/public/legal?resource=labor&embed=1"></iframe><p class="notice legal-disclaimer">Ferramenta de apoio. Confira os parâmetros e resultados com os documentos do caso e a legislação vigente antes de usar em cálculos ou decisões.</p></div>`;
   }
 
   function dosimetryForm() {
@@ -236,6 +279,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     legalState.results.fees = resultCard("Referência de honorários", details, moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. Nos itens com percentual e valor econômico informado, foi considerada a maior referência entre UAD e percentual. A redução simulada pode ficar abaixo da referência da tabela.`);
   }
   function toolMarkup(tool) {
+    if (tool === "labor") return laborForm();
     if (tool === "dosimetry") return dosimetryForm();
     if (tool === "remission") return remissionForm();
     if (tool === "fees") return feesForm();
@@ -251,6 +295,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
 
   function render(focus = false) {
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
+    frame = root.querySelector("[data-labor-calculator-frame]");
+    preferencesSent = false;
     if (focus) root.querySelector("[data-legal-back], [data-legal-tool]")?.focus();
   }
 
@@ -275,11 +321,6 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     try {
       await verify();
       if (disposed) return;
-      if (tile.dataset.legalTool === "labor") {
-        const theme = root.closest(".legal-portal")?.dataset.theme === "light" ? "light" : "dark";
-        window.location.assign(`/api/public/legal?resource=labor&theme=${theme}`);
-        return;
-      }
       legalState.tool = tile.dataset.legalTool;
       render(true);
     } catch (error) {
@@ -319,6 +360,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
 
   return () => {
     disposed = true;
+    frame = null;
+    themeObserver.disconnect();
+    window.removeEventListener("message", rememberLaborMessage);
     root.removeEventListener("click", handleClick);
     root.removeEventListener("change", handleChange);
     root.removeEventListener("submit", handleSubmit);
