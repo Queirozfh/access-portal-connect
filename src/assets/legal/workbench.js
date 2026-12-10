@@ -85,10 +85,10 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       <p class="notice legal-disclaimer">Regra-base da LEP, art. 126: 1 dia por 3 dias de trabalho ou por 12 horas de estudo distribuídas em pelo menos 3 dias. A leitura usa a referência informada no formulário (4 dias por obra, até 12 por 12 meses) e pode depender de regulamentação e validação do juízo. A remição é declarada judicialmente; faltas graves e outras hipóteses podem alterar o saldo.</p>`);
   }
   function feesForm() {
-    return shell(`<p class="legal-intro">Referência OAB-CE. A tabela anexada traz os serviços em UAD; a ferramenta aplica a UAD atual informada pela OAB-CE (R$ 173,80) e permite simular desconto comercial.</p>
+    return shell(`<p class="legal-intro">Referência da tabela OAB-CE indicada abaixo. O PDF informa UAD de R$ 159,21. Confira o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
-        <label class="field"><span>Serviço de referência</span><select name="service"><option value="consult">Consulta · 5 UAD</option><option value="technical">Hora técnica · 5 UAD</option><option value="admin">Acompanhamento/defesa em processo administrativo · 30 UAD ou 10%</option><option value="civil">Procedimento civil ordinário · 60 UAD ou 20%</option><option value="labor">Juizado especial cível · 15 UAD ou 20%</option><option value="criminal-summary">Defesa criminal · procedimento sumário · 120 UAD</option><option value="criminal-common">Defesa criminal · procedimento comum · 160 UAD</option><option value="criminal-special">Defesa criminal · procedimento especial · 240 UAD</option><option value="criminal-execution">Defesa em execução penal · 120 UAD</option><option value="habeas">Habeas Corpus autônomo · 160 UAD</option><option value="custom">Valor fixo personalizado (informado pelo profissional)</option></select></label>
-        <label class="field"><span>Valor econômico de referência (R$), se houver</span><input name="base" type="number" min="0" step="0.01" value="0"></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
+        <label class="field"><span>Serviço de referência</span><select name="service"><option value="consult">1.1 Consulta · 5 UAD</option><option value="technical">1.2 Hora técnica · 5 UAD</option><option value="admin">2.1 Acompanhamento/defesa em processo administrativo · 30 UAD ou 10%</option><option value="civil">4.1 Procedimento civil ordinário · 60 UAD ou 20%</option><option value="labor">3.1 Juizado especial cível · 15 UAD ou 20%</option><option value="criminal-summary">13.9 Defesa criminal · procedimento sumário · 120 UAD</option><option value="criminal-common">13.10 Defesa criminal · procedimento comum · 160 UAD</option><option value="criminal-special">13.11 Defesa criminal · procedimento especial · 240 UAD</option><option value="criminal-execution">13.17 Defesa em execução penal · 120 UAD</option><option value="habeas">13.22 Habeas Corpus autônomo · 160 UAD</option><option value="custom">Valor fixo personalizado (informado pelo profissional)</option></select></label>
+        <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="159.21" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
       <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
   }
@@ -123,14 +123,32 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     legalState.results.remission = resultCard("Estimativa de remição", [["Trabalho · 1 dia a cada 3 trabalhados",`${workDays} dia(s)`],["Estudo · 1 dia a cada 12 horas",`${Math.floor(studyDays)} dia(s)`],["Leitura · referência de 4 dias por obra",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data projetada após subtração",dateBR(projected.toISOString().slice(0,10))]], `${total} dia(s)`, `Data-base: ${dateBR(f.get("baseDate"))}. A projeção aritmética não equivale à declaração judicial da remição.`);
   }
   const feeRules = {
-    consult:[5,0], technical:[5,0], admin:[30,.1], civil:[60,.2], labor:[15,.2],
-    "criminal-summary":[120,0], "criminal-common":[160,0], "criminal-special":[240,0], "criminal-execution":[120,0], habeas:[160,0], custom:[0,0],
+    consult:{ item:"1.1", uads:5, percent:0 }, technical:{ item:"1.2", uads:5, percent:0 },
+    admin:{ item:"2.1", uads:30, percent:.1 }, civil:{ item:"4.1", uads:60, percent:.2 },
+    labor:{ item:"3.1", uads:15, percent:.2 },
+    "criminal-summary":{ item:"13.9", uads:120, percent:0 },
+    "criminal-common":{ item:"13.10", uads:160, percent:0 },
+    "criminal-special":{ item:"13.11", uads:240, percent:0 },
+    "criminal-execution":{ item:"13.17", uads:120, percent:0 },
+    habeas:{ item:"13.22", uads:160, percent:0 },
+    custom:{ item:"Personalizado", uads:0, percent:0 },
   };
   function calculateFees(form) {
-    const f = new FormData(form), [uads,percent] = feeRules[f.get("service")] || [0,0], uad = num(form,"uad"), base = num(form,"base"), discount = num(form,"discount");
+    const f = new FormData(form), rule = feeRules[f.get("service")];
+    if (!rule) throw Error("Selecione um serviço da tabela.");
+    const { item, uads, percent } = rule, uad = num(form,"uad"), discount = num(form,"discount");
     if (uad<=0 || discount<0 || discount>100) throw Error("Confira o valor da UAD e o desconto informado.");
-    const floor = f.get("service")==="custom" ? num(form,"custom") : uads*uad, percentAmount=base*percent, recommended=Math.max(floor,percentAmount), discountValue=recommended*discount/100, final=recommended-discountValue;
-    legalState.results.fees = resultCard("Referência de honorários", [["Piso da tabela usado",moneyBR(floor)],[`Percentual ${percent*100}% sobre a base`,moneyBR(percentAmount)],["Valor de referência considerado",moneyBR(recommended)],[`Desconto simulado (${discount}%)`,moneyBR(discountValue)],["Valor após desconto simulado",moneyBR(final)]], moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. O simulador compara piso e percentual somente nos itens parametrizados com ambos.`);
+    const rawBase = String(f.get("base") || "").trim();
+    if (percent && rawBase && (!Number.isFinite(Number(rawBase)) || Number(rawBase) < 0)) throw Error("Informe um valor econômico válido.");
+    const base = percent && rawBase ? Number(rawBase) : null;
+    const floor = f.get("service")==="custom" ? num(form,"custom") : uads*uad;
+    if (!Number.isFinite(floor) || floor < 0) throw Error("Informe um honorário válido.");
+    const percentAmount = base === null ? null : base*percent;
+    const recommended = Math.max(floor,percentAmount ?? 0), discountValue=recommended*discount/100, final=recommended-discountValue;
+    const details = [["Item da tabela OAB-CE",item],["Referência em UAD",moneyBR(floor)]];
+    if (percentAmount !== null) details.push([`Percentual ${percent*100}% sobre ${moneyBR(base)}`,moneyBR(percentAmount)]);
+    details.push(["Valor de referência considerado",moneyBR(recommended)],[`Desconto simulado (${discount}%)`,moneyBR(discountValue)],["Valor após desconto simulado",moneyBR(final)]);
+    legalState.results.fees = resultCard("Referência de honorários", details, moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. Nos itens com percentual e valor econômico informado, foi considerada a maior referência entre UAD e percentual. A redução simulada pode ficar abaixo da referência da tabela.`);
   }
   function toolMarkup(tool) {
     if (tool === "labor") return laborForm();
@@ -182,6 +200,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function handleChange(event) {
     if (event.target.name === "service" && event.target.form?.dataset.legalForm === "fees") {
       event.target.form.querySelector(".legal-custom-fee").hidden = event.target.value !== "custom";
+      event.target.form.querySelector(".legal-economic-base").hidden = !feeRules[event.target.value]?.percent;
     }
   }
 
