@@ -76,13 +76,24 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       <div class="legal-phase-strip"><div><b>1ª fase</b><span>Pena-base · art. 59 do CP</span></div><div><b>2ª fase</b><span>Agravantes e atenuantes · arts. 61–67 do CP</span></div><div><b>3ª fase</b><span>Causas de aumento e diminuição · art. 68 do CP</span></div></div><p class="notice legal-disclaimer">O critério de incremento na 2ª fase e a ordem/concurso de causas variam conforme o caso e a fundamentação judicial. A detração informada é exibida à parte, sem fixar regime inicial ou substituir a análise do art. 387, §2º, do CPP.</p>`);
   }
   function remissionForm() {
-    return shell(`<p class="legal-intro">Informe os registros certificados de trabalho e estudo e, quando aplicável, a leitura reconhecível no procedimento local.</p>
-      <form class="legal-form" data-legal-form="remission"><div class="legal-form-grid">
-        <label class="field"><span>Data-base para projeção</span><input name="baseDate" type="date" required></label><label class="field"><span>Dias de trabalho</span><input name="workDays" type="number" min="0" step="1" value="0"></label>
-        <label class="field"><span>Horas de estudo certificadas</span><input name="studyHours" type="number" min="0" step="1" value="0"></label><label class="field"><span>Livros reconhecíveis no período de 12 meses (máx. 12)</span><input name="books" type="number" min="0" max="12" step="1" value="0"></label>
-        <label class="field"><span>Conclusão certificada de etapa de ensino durante a execução</span><select name="completion"><option value="no">Não</option><option value="yes">Sim · acréscimo de 1/3 sobre estudo</option></select></label>
-      </div><button class="btn primary" type="submit">Calcular estimativa</button></form><div data-legal-result="remission">${legalState.results.remission||""}</div>
-      <p class="notice legal-disclaimer">Regra-base da LEP, art. 126: 1 dia por 3 dias de trabalho ou por 12 horas de estudo distribuídas em pelo menos 3 dias. A leitura usa a referência informada no formulário (4 dias por obra, até 12 por 12 meses) e pode depender de regulamentação e validação do juízo. A remição é declarada judicialmente; faltas graves e outras hipóteses podem alterar o saldo.</p>`);
+    const today = new Date(), localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+    return shell(`<p class="legal-intro">Registre os períodos anuais de trabalho, estudo e leitura, depois informe a data prevista para progressão. O cálculo segue a estrutura da calculadora fornecida, com conferência separada por ano.</p>
+      <form class="legal-form" data-legal-form="remission">
+        <div class="legal-remission-section"><div class="legal-remission-heading"><div><span class="eyebrow">01 · REGISTROS</span><h3>Remições por ano</h3></div><button class="btn secondary" type="button" data-remission-add>+ Adicionar ano</button></div>
+          <p class="legal-intro">Informe cada ano uma vez. Até 12 livros por ano; os períodos certificados devem ser conferidos nos autos.</p>
+          <div class="legal-remission-rows" data-remission-rows>${remissionRow(today.getFullYear())}</div>
+        </div>
+        <div class="legal-remission-section"><span class="eyebrow">02 · DATAS E CRITÉRIOS</span><h3>Projeção da progressão</h3><div class="legal-form-grid">
+          <label class="field"><span>Data de hoje</span><input name="today" type="date" value="${localToday}" required></label>
+          <label class="field"><span>Data prevista para progressão</span><input name="progression" type="date" value="${localToday}" required></label>
+          <label class="field legal-full-row"><span>Conclusão certificada de etapa de ensino durante a execução</span><select name="completion"><option value="no">Não</option><option value="yes">Sim · acréscimo de 1/3 sobre os dias de estudo</option></select></label>
+        </div></div>
+        <div class="legal-remission-actions"><button class="btn primary" type="submit">Calcular atualização</button><button class="btn secondary" type="button" data-remission-clear>Limpar</button></div>
+      </form><div data-legal-result="remission">${legalState.results.remission||""}</div>
+      <p class="notice legal-disclaimer">Fórmula-base: ⌊dias de trabalho ÷ 3⌋ + ⌊horas de estudo ÷ 12⌋ + (livros × 4), somados por ano. Estudo exige horas distribuídas em pelo menos três dias. Leitura depende de reconhecimento e da regra aplicável ao período. A subtração da data prevista é uma simulação aritmética: remição, data-base, progressão e efeitos de faltas exigem análise do caso e decisão judicial.</p>`);
+  }
+  function remissionRow(year) {
+    return `<div class="legal-remission-row" data-remission-row><label class="field"><span>Ano</span><input name="year" type="number" min="1900" max="2200" step="1" value="${year}" required></label><label class="field"><span>Dias de trabalho</span><input name="workDays" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Horas de estudo</span><input name="studyHours" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Livros avaliados</span><input name="books" type="number" min="0" max="12" step="1" value="0" required></label><button class="btn secondary legal-remission-remove" type="button" data-remission-remove aria-label="Remover ano">Remover</button></div>`;
   }
   // Entries with a simple UAD floor and, where stated, a percentage of one economic base.
   // Conditional and compound formulas in the PDF need dedicated inputs before inclusion.
@@ -204,12 +215,28 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     legalState.results.dosimetry = resultCard("Memória de dosimetria", [["1ª fase · pena-base",daysAsSentence(base)],["2ª fase · após agravantes/atenuantes",daysAsSentence(Math.max(0,second))],["3ª fase · pena provisória",daysAsSentence(final)],["Detração informada (exibida à parte)",`${credit} dia(s)`],["Saldo aritmético após crédito informado",daysAsSentence(afterCredit)]], daysAsSentence(final), `Fatores da 3ª fase aplicados na ordem informada: ${factors.join(", ") || "nenhum"}. Conversão meramente ilustrativa: 365 dias/ano e 30 dias/mês.`);
   }
   function calculateRemission(form) {
-    const f = new FormData(form), work = num(form,"workDays"), hours = num(form,"studyHours"), books = num(form,"books");
-    if (books > 12) throw Error("O campo de leitura aceita até 12 obras em cada período de 12 meses.");
-    const workDays = Math.floor(work/3), studyBase = Math.floor(hours/12), studyDays = studyBase * (f.get("completion")==="yes" ? 4/3 : 1), reading = books*4, total = Math.floor(workDays + studyDays + reading);
-    const base = new Date(`${f.get("baseDate")}T12:00:00`); if (!Number.isFinite(base.getTime())) throw Error("Informe a data-base.");
-    const projected = new Date(base); projected.setDate(projected.getDate()-total);
-    legalState.results.remission = resultCard("Estimativa de remição", [["Trabalho · 1 dia a cada 3 trabalhados",`${workDays} dia(s)`],["Estudo · 1 dia a cada 12 horas",`${Math.floor(studyDays)} dia(s)`],["Leitura · referência de 4 dias por obra",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data projetada após subtração",dateBR(projected.toISOString().slice(0,10))]], `${total} dia(s)`, `Data-base: ${dateBR(f.get("baseDate"))}. A projeção aritmética não equivale à declaração judicial da remição.`);
+    const f = new FormData(form), today = String(f.get("today") || ""), progression = String(f.get("progression") || "");
+    if (!today || !progression || progression < today) throw Error("Informe as duas datas. A data prevista para progressão deve ser igual ou posterior à data de hoje.");
+    const rows = [...form.querySelectorAll("[data-remission-row]")], years = new Set();
+    if (!rows.length) throw Error("Adicione ao menos um ano de registros.");
+    let workDays = 0, studyBase = 0, reading = 0;
+    for (const row of rows) {
+      const values = ["year","workDays","studyHours","books"].map(name => Number(row.querySelector(`[name="${name}"]`).value));
+      const [year, work, hours, books] = values;
+      if (values.some(value => !Number.isInteger(value) || value < 0) || year < 1900 || year > 2200 || books > 12) throw Error("Confira os anos e as quantidades inteiras. São aceitos até 12 livros por ano.");
+      if (years.has(year)) throw Error(`O ano ${year} está repetido. Reúna os registros desse ano para não duplicar o limite de leitura.`);
+      years.add(year);
+      workDays += Math.floor(work / 3);
+      studyBase += Math.floor(hours / 12);
+      reading += books * 4;
+    }
+    const studyDays = Math.floor(studyBase * (f.get("completion") === "yes" ? 4 / 3 : 1));
+    const total = workDays + studyDays + reading;
+    const projected = new Date(`${progression}T12:00:00`);
+    if (!Number.isFinite(projected.getTime())) throw Error("Informe uma data prevista válida.");
+    projected.setDate(projected.getDate() - total);
+    const resultDate = `${projected.getFullYear()}-${String(projected.getMonth()+1).padStart(2,"0")}-${String(projected.getDate()).padStart(2,"0")}`;
+    legalState.results.remission = resultCard("Atualização estimada da progressão", [["Trabalho",`${workDays} dia(s)`],["Estudo",`${studyDays} dia(s)`],["Leitura",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data prevista informada",dateBR(progression)],["Data após subtração",dateBR(resultDate)]], `${total} dia(s)`, `${years.size} ano(s) de registros. Data de hoje: ${dateBR(today)}. A data calculada não representa homologação judicial nem comprova os requisitos de progressão.`);
   }
   function calculateFees(form) {
     const f = new FormData(form), rule = feeRules[f.get("service")];
@@ -251,6 +278,12 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
 
   async function handleClick(event) {
+    const add = event.target.closest("[data-remission-add]");
+    if (add) { const rows = root.querySelector("[data-remission-rows]"); rows.insertAdjacentHTML("beforeend", remissionRow(new Date().getFullYear())); rows.lastElementChild.querySelector('[name="year"]').focus(); return; }
+    const remove = event.target.closest("[data-remission-remove]");
+    if (remove) { const rows = remove.closest("[data-remission-rows]"); remove.closest("[data-remission-row]").remove(); if (!rows.children.length) rows.innerHTML = remissionRow(new Date().getFullYear()); return; }
+    const clear = event.target.closest("[data-remission-clear]");
+    if (clear) { legalState.results.remission = ""; render(); return; }
     const back = event.target.closest("[data-legal-back]");
     if (back) {
       legalState.tool = "dashboard";

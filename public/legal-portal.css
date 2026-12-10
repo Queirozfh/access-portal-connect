@@ -176,6 +176,38 @@
 }
 .legal-admin-status[data-enabled="true"] { border-color: var(--gold); color: var(--gold); }
 .legal-admin-pagination { justify-content: center; }
+.legal-remission-section {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.legal-remission-section h3 { margin: 3px 0 0; font-size: 17px; }
+.legal-remission-heading, .legal-remission-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.legal-remission-rows { display: grid; gap: 10px; }
+.legal-remission-row {
+  display: grid;
+  grid-template-columns: minmax(85px, .85fr) repeat(3, minmax(100px, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+}
+.legal-remission-row .field { min-width: 0; }
+.legal-remission-remove { color: var(--error-text) !important; }
+.legal-remission-actions { justify-content: flex-start; }
+@media (max-width: 760px) {
+  .legal-remission-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .legal-remission-remove { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 460px) {
+  .legal-remission-heading .btn { width: 100%; }
+  .legal-remission-actions .btn { flex: 1 1 100%; }
+}
 @media (max-width: 560px) {
   .legal-admin-user { grid-template-columns: minmax(0, 1fr) auto; }
   .legal-admin-identity { grid-column: 1 / -1; }
