@@ -706,6 +706,32 @@ body{
 @media (prefers-reduced-motion: reduce) {
   .section.active { animation: none; }
 }
+@media print {
+  /* Papel claro, tipografia e acentos do Hub Centralizado. */
+  html,body,#section-resumo{color:#1d2433!important;background:#fff!important}
+  .logo-print-area:not(.has-logo){display:none!important}
+  .logo-print-area.has-logo{display:flex!important;justify-content:flex-start!important;max-height:48px!important;margin-bottom:7px!important}
+  .logo-print-area.has-logo img{display:block!important;max-height:44px!important}
+  .ph-hdr{display:block!important;text-align:left!important;border-top:3px solid #b89251!important;border-bottom:1px solid #d7c8aa!important;padding:8px 0!important;margin-bottom:9px!important}
+  .ph-brand{font:800 7.5pt Manrope,Arial,sans-serif!important;color:#9a7435!important;letter-spacing:.11em!important;margin-bottom:5px!important}
+  .ph-brand span{color:#1d2433!important}
+  .ph-hdr-title{font:800 15pt Manrope,Arial,sans-serif!important;color:#1d2433!important;letter-spacing:0!important}
+  .ph-hdr-sub{font:500 8pt "DM Sans",Arial,sans-serif!important;color:#56627a!important;margin-top:3px!important}
+  #section-resumo .card{border:1px solid #dce1e9!important;border-top:2px solid #b89251!important;border-radius:7px!important;padding:9px 11px!important;margin-bottom:7px!important;break-inside:avoid-page!important}
+  #section-resumo .r-hdr-card .r-titulo{display:none!important}
+  #section-resumo .card-title{color:#8a672e!important;border-bottom:1px solid #d7c8aa!important;background:transparent!important;font:800 8pt Manrope,Arial,sans-serif!important;padding:5px 10px!important}
+  #section-resumo .r-field-lbl,#section-resumo .rbox-label{color:#56627a!important}
+  #section-resumo #r-salario,#section-resumo .rbox-val,#section-resumo .t td.val,#section-resumo .t tr.tfoot td,#section-resumo .r-causa-val{color:#926b2f!important}
+  #section-resumo .t th{color:#1d2433!important;border-bottom:2px solid #b89251!important;background:transparent!important}
+  #section-resumo .t td{border-bottom:1px solid #e2e6ec!important;color:#1d2433!important}
+  #section-resumo .t tr.tfoot td{border-top:2px solid #b89251!important;background:transparent!important}
+  #section-resumo .rbox,#section-resumo .r-causa-box{border-color:#d7c8aa!important;border-left:3px solid #b89251!important;background:transparent!important}
+  #obs-print-area{border-color:#dce1e9!important;border-left:3px solid #b89251!important;background:transparent!important}
+  #obs-print-area>div:first-child{color:#8a672e!important}
+  #section-resumo table thead{display:table-header-group!important}
+  #section-resumo table tr{break-inside:avoid-page!important}
+  @page{size:A4;margin:14mm 12mm}
+}
 </style></head>
 <body>
 <script>
@@ -1718,12 +1744,13 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="sec-hdr print-hide"><h2>Resumo Final</h2><p>Demonstrativo consolidado — pronto para imprimir</p></div>
 
   <!-- Logo para impressão -->
-  <div class="logo-print-area"><img id="logo-print" src="" alt="Logo Escritório"></div>
+  <div class="logo-print-area"><img id="logo-print" alt="Logo do escritório"></div>
 
   <!-- Cabeçalho de impressão -->
   <div class="ph-hdr">
+    <div class="ph-brand">HUB CENTRALIZADO <span>·</span> CALCULADORAS JURÍDICAS</div>
     <div class="ph-hdr-title">CÁLCULO DE VERBAS TRABALHISTAS</div>
-    <div class="ph-hdr-sub">Documento gerado em <span id="ph-data"></span></div>
+    <div class="ph-hdr-sub">Memória de cálculo · Documento gerado em <span id="ph-data"></span></div>
   </div>
 
   <!-- Card de identificação -->
@@ -2113,7 +2140,7 @@ function aplicarLogo(src){
   if(btns) btns.style.display='flex';
   // Print
   const lp=document.getElementById('logo-print');
-  if(lp){ lp.src=src; lp.style.display='block'; }
+  if(lp){ lp.src=src; lp.closest('.logo-print-area')?.classList.add('has-logo'); }
 }
 
 function carregarLogo(e){
@@ -2135,7 +2162,7 @@ function removerLogo(){
   if(btns) btns.style.display='none';
   // Print
   const lp=document.getElementById('logo-print');
-  if(lp){ lp.src=''; lp.style.display='none'; }
+  if(lp){ lp.removeAttribute('src'); lp.closest('.logo-print-area')?.classList.remove('has-logo'); }
 }
 
 // ============================================================
