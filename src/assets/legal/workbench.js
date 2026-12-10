@@ -237,7 +237,13 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (!Number.isFinite(projected.getTime())) throw Error("Informe uma data prevista válida.");
     projected.setDate(projected.getDate() - total);
     const resultDate = `${projected.getFullYear()}-${String(projected.getMonth()+1).padStart(2,"0")}-${String(projected.getDate()).padStart(2,"0")}`;
-    legalState.results.remission = resultCard("Atualização estimada da progressão", [["Trabalho",`${workDays} dia(s)`],["Estudo pelas horas totais",`${studyBase} dia(s)`],["Bônus de 1/3 apenas pelas horas de diploma",`${studyBonus} dia(s)`],["Estudo com bônus",`${studyDays} dia(s)`],["Leitura",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data prevista informada",dateBR(progression)],["Data após subtração",dateBR(resultDate)]], `${total} dia(s)`, `${years.size} ano(s) de registros. Data de hoje: ${dateBR(today)}. As horas do diploma já integram o total de estudo; somente o bônus é acrescido. A data calculada não representa homologação judicial nem comprova os requisitos de progressão.`);
+    const [todayYear, todayMonth, todayDay] = today.split("-").map(Number);
+    const [resultYear, resultMonth, resultDay] = resultDate.split("-").map(Number);
+    const daysUntil = Math.round((Date.UTC(resultYear,resultMonth-1,resultDay) - Date.UTC(todayYear,todayMonth-1,todayDay)) / 86400000);
+    const status = daysUntil > 0 ? `Faltam ${daysUntil} dia(s) a partir da data de hoje informada.` : daysUntil === 0 ? "A data projetada é hoje." : `A data projetada antecede a data de hoje informada em ${Math.abs(daysUntil)} dia(s).`;
+    const longDate = new Intl.DateTimeFormat("pt-BR", { dateStyle:"long", timeZone:"UTC" }).format(new Date(`${resultDate}T12:00:00Z`));
+    const outcome = `<section class="legal-remission-outcome" role="status"><span class="eyebrow">DATA PROJETADA DA PROGRESSÃO</span><strong><time datetime="${resultDate}">${longDate}</time></strong><p>${status}</p><small>Resultado aritmético do requisito temporal, sujeito à homologação da remição e à verificação judicial dos demais requisitos.</small></section>`;
+    legalState.results.remission = outcome + resultCard("Memória do cálculo", [["Trabalho",`${workDays} dia(s)`],["Estudo pelas horas totais",`${studyBase} dia(s)`],["Bônus de 1/3 apenas pelas horas de diploma",`${studyBonus} dia(s)`],["Estudo com bônus",`${studyDays} dia(s)`],["Leitura",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data prevista antes da remição",dateBR(progression)]], `${total} dia(s)`, `${years.size} ano(s) de registros. Data de hoje: ${dateBR(today)}. Subtraímos os ${total} dia(s) remidos da data prevista de ${dateBR(progression)}. As horas do diploma já integram o total de estudo; somente o bônus é acrescido.`);
   }
   function calculateFees(form) {
     const f = new FormData(form), rule = feeRules[f.get("service")];
