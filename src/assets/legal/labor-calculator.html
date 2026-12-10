@@ -633,7 +633,9 @@ body{
   .t td.val { font-family: inherit; }
   .t tr:hover td { background: var(--bo-faint); }
   .t tr.zero { opacity: .72; }
+  #sol-grid, #sol-grid-extra { grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)) !important; }
   .sol-item, .alert { border-radius: 9px; }
+  .sol-item { min-width: 0; overflow-wrap: anywhere; }
   .sol-item.checked { background: var(--bo-faint2); }
   .alert-info { --alert-color: var(--info); }
   .alert-warn { --alert-color: var(--warn); }
@@ -3829,6 +3831,107 @@ function toggleDeclaracao(){
 }
 
 // ── SINCRONIZA NOME/CPF, DATA E QUALIFICAÇÃO ─────────────────
+const CIDADES_BR = {
+  AC:['Rio Branco','Cruzeiro do Sul','Sena Madureira','Tarauacá','Feijó'],
+  AL:['Maceió','Arapiraca','Rio Largo','Palmeira dos Índios','União dos Palmares','Penedo','São Miguel dos Campos'],
+  AP:['Macapá','Santana','Laranjal do Jari','Oiapoque','Mazagão'],
+  AM:['Manaus','Parintins','Itacoatiara','Manacapuru','Coari','Tefé','Tabatinga'],
+  BA:['Salvador','Feira de Santana','Vitória da Conquista','Camaçari','Juazeiro','Ilhéus','Itabuna','Lauro de Freitas','Barreiras','Jequié','Teixeira de Freitas','Alagoinhas'],
+  CE:['Fortaleza','Caucaia','Juazeiro do Norte','Maracanaú','Sobral','Crato','Itapipoca','Maranguape','Iguatu','Quixadá','Pacatuba','Russas','Cascavel','Canindé','Icó'],
+  DF:['Brasília','Ceilândia','Taguatinga','Samambaia','Planaltina','Gama','Sobradinho'],
+  ES:['Vitória','Vila Velha','Serra','Cariacica','Cachoeiro de Itapemirim','Linhares','São Mateus'],
+  GO:['Goiânia','Aparecida de Goiânia','Anápolis','Rio Verde','Luziânia','Águas Lindas de Goiás','Valparaíso de Goiás','Trindade','Formosa'],
+  MA:['São Luís','Imperatriz','São José de Ribamar','Timon','Caxias','Codó','Paço do Lumiar','Açailândia','Bacabal'],
+  MT:['Cuiabá','Várzea Grande','Rondonópolis','Sinop','Tangará da Serra','Cáceres','Sorriso','Lucas do Rio Verde'],
+  MS:['Campo Grande','Dourados','Três Lagoas','Corumbá','Grande Dourados','Ponta Porã','Naviraí'],
+  MG:['Belo Horizonte','Uberlândia','Contagem','Juiz de Fora','Betim','Montes Claros','Ribeirão das Neves','Uberaba','Governador Valadares','Ipatinga','Sete Lagoas','Divinópolis','Santa Luzia','Ibirité','Poços de Caldas'],
+  PA:['Belém','Ananindeua','Santarém','Marabá','Parauapebas','Castanhal','Abaetetuba','Cametá','Altamira'],
+  PB:['João Pessoa','Campina Grande','Santa Rita','Patos','Bayeux','Sousa','Cajazeiras','Cabedelo'],
+  PR:['Curitiba','Londrina','Maringá','Ponta Grossa','Cascavel','São José dos Pinhais','Foz do Iguaçu','Colombo','Guarapuava','Paranaguá','Araucária'],
+  PE:['Recife','Caruaru','Olinda','Petrolina','Jaboatão dos Guararapes','Paulista','Cabo de Santo Agostinho','Camaragibe','Garanhuns','Vitória de Santo Antão','Igarassu'],
+  PI:['Teresina','Parnaíba','Picos','Piripiri','Floriano','Campo Maior'],
+  RJ:['Rio de Janeiro','São Gonçalo','Duque de Caxias','Nova Iguaçu','Niterói','Belford Roxo','São João de Meriti','Petrópolis','Volta Redonda','Magé','Macaé','Campos dos Goytacazes','Itaboraí','Mesquita'],
+  RN:['Natal','Mossoró','Parnamirim','São Gonçalo do Amarante','Macaíba','Caicó','Ceará-Mirim','Assu'],
+  RS:['Porto Alegre','Caxias do Sul','Pelotas','Canoas','Santa Maria','Gravataí','Viamão','Novo Hamburgo','São Leopoldo','Rio Grande','Alvorada','Passo Fundo','Sapucaia do Sul','Uruguaiana'],
+  RO:['Porto Velho','Ji-Paraná','Ariquemes','Cacoal','Vilhena','Rolim de Moura','Jaru'],
+  RR:['Boa Vista','Rorainópolis','Caracaraí'],
+  SC:['Florianópolis','Joinville','Blumenau','São José','Criciúma','Chapecó','Itajaí','Lages','Jaraguá do Sul','Palhoça'],
+  SP:['São Paulo','Guarulhos','Campinas','São Bernardo do Campo','Santo André','Osasco','São José dos Campos','Ribeirão Preto','Sorocaba','Mauá','Santos','Mogi das Cruzes','São José do Rio Preto','Diadema','Jundiaí','Piracicaba','Bauru','São Vicente','Carapicuíba','Franca','Guarujá','Taubaté','Itaquaquecetuba','Praia Grande','Limeira','Suzano','Taboão da Serra','Sumaré','Barueri','Embu das Artes'],
+  SE:['Aracaju','Nossa Senhora do Socorro','Lagarto','Itabaiana','São Cristóvão','Estância'],
+  TO:['Palmas','Araguaína','Gurupi','Porto Nacional','Paraíso do Tocantins','Colinas do Tocantins'],
+};
+
+function popularCidades(){
+  const estado=document.getElementById('esc-estado')?.value||'';
+  const selCidade=document.getElementById('esc-cidade');
+  if(!selCidade) return;
+  selCidade.innerHTML='<option value="">Selecione a cidade...</option>';
+  if(!estado||!CIDADES_BR[estado]) return;
+  CIDADES_BR[estado].sort().forEach(c=>{
+    const opt=document.createElement('option');
+    opt.value=c; opt.textContent=c;
+    selCidade.appendChild(opt);
+  });
+}
+
+function abrirModalEscritorio(){
+  const esc=getEscritorio();
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el&&v) el.value=v; };
+  set('esc-nome',       esc.nomeEscritorio);
+  set('esc-cnpj',       esc.cnpj);
+  set('esc-responsavel',esc.responsavel);
+  set('esc-endereco',   esc.endereco);
+  set('esc-telefone',   esc.telefone);
+  set('esc-email',      esc.email);
+  // Restaurar estado e cidade
+  if(esc.estado){
+    const selE=document.getElementById('esc-estado');
+    if(selE){ selE.value=esc.estado; popularCidades(); }
+    setTimeout(()=>{
+      const selC=document.getElementById('esc-cidade');
+      if(selC&&esc.cidade) selC.value=esc.cidade;
+    },50);
+  }
+  const erroEl=document.getElementById('esc-erro');
+  if(erroEl) erroEl.style.display='none';
+  document.getElementById('modal-escritorio').style.display='flex';
+}
+
+function fecharModalEscritorio(){
+  document.getElementById('modal-escritorio').style.display='none';
+}
+
+function salvarEscritorio(){
+  const nome=(document.getElementById('esc-nome')?.value||'').trim();
+  const erroEl=document.getElementById('esc-erro');
+  if(!nome){ erroEl.style.display='block'; erroEl.textContent='Informe o nome do escritório.'; return; }
+  const estado=document.getElementById('esc-estado')?.value||'';
+  const cidade=document.getElementById('esc-cidade')?.value||'';
+  const cidadeEstado=cidade&&estado ? `${cidade}/${estado}` : (cidade||estado||'');
+  const esc={
+    nomeEscritorio: nome,
+    cnpj:           (document.getElementById('esc-cnpj')?.value||'').trim(),
+    responsavel:    (document.getElementById('esc-responsavel')?.value||'').trim(),
+    endereco:       (document.getElementById('esc-endereco')?.value||'').trim(),
+    estado, cidade, cidadeEstado,
+    telefone:       (document.getElementById('esc-telefone')?.value||'').trim(),
+    email:          (document.getElementById('esc-email')?.value||'').trim(),
+  };
+  cvtMemoryStorage.setItem('cvt_escritorio', JSON.stringify(esc));
+  fecharModalEscritorio();
+  syncAssinatura();
+  carregarBotaoEscritorio();
+}
+
+// Carrega nome do escritório no botão da sidebar ao iniciar
+function carregarBotaoEscritorio(){
+  const esc=getEscritorio();
+  if(esc.nomeEscritorio){
+    const btns=document.querySelectorAll('[onclick="abrirModalEscritorio()"]');
+    btns.forEach(b=>b.textContent='✅ '+esc.nomeEscritorio.substring(0,28)+(esc.nomeEscritorio.length>28?'…':''));
+  }
+}
+
 function getEscritorio(){
   try{ return JSON.parse(cvtMemoryStorage.getItem('cvt_escritorio')||'{}'); }catch(e){ return {}; }
 }
@@ -4113,7 +4216,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 </div>
 
 <!-- ═══ MODAL: DADOS DO ESCRITÓRIO ═══ -->
-<div id="modal-escritorio" style="display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+<div id="modal-escritorio" role="dialog" aria-modal="true" aria-label="Dados do escritório" style="display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);align-items:center;justify-content:center">
   <div style="background:var(--card);border:1px solid var(--ch2);border-top:3px solid var(--bo);border-radius:3px;padding:28px 36px;width:560px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
       <div style="font-family:Manrope,system-ui,sans-serif;font-size:1.2rem;font-weight:700;color:var(--ch7)">🏛️ Dados do Escritório</div>

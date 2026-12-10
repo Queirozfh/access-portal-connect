@@ -50,7 +50,7 @@
     if (!frame || frame.dataset.loading === 'true' || frame.dataset.loaded === 'true') return;
     frame.dataset.loading = 'true';
     try {
-      const response = await fetch('/api/public/labor-calculator?v=85', {
+      const response = await fetch('/api/public/labor-calculator?v=86', {
         credentials: 'omit',
         headers: { Authorization: 'Bearer ' + await cloudToken(), Accept: 'application/json' },
         cache: 'no-store',
