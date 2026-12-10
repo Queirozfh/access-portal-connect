@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculadorasJuridicasRouteImport } from './routes/calculadoras-juridicas'
+import { Route as CalculadorasJuridicasIndexDothtmlRouteImport } from './routes/calculadoras-juridicas_.index[.]html'
 import { Route as ApiPublicAdminUsersRouteImport } from './routes/api/public/admin-users'
 import { Route as ApiPublicAiUsageRouteImport } from './routes/api/public/ai-usage'
 import { Route as ApiPublicBusinessWorkspacesRouteImport } from './routes/api/public/business-workspaces'
@@ -38,6 +39,12 @@ const CalculadorasJuridicasRoute = CalculadorasJuridicasRouteImport.update({
   path: '/calculadoras-juridicas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CalculadorasJuridicasIndexDothtmlRoute =
+  CalculadorasJuridicasIndexDothtmlRouteImport.update({
+    id: '/calculadoras-juridicas_/index.html',
+    path: '/calculadoras-juridicas/index.html',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicAdminUsersRoute = ApiPublicAdminUsersRouteImport.update({
   id: '/api/public/admin-users',
   path: '/api/public/admin-users',
@@ -127,6 +134,7 @@ const ApiPublicTutorialRoute = ApiPublicTutorialRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
+  '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -147,6 +155,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
+  '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -168,6 +177,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
+  '/calculadoras-juridicas_/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -190,6 +200,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/calculadoras-juridicas'
+    | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/calculadoras-juridicas'
+    | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -230,6 +242,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/calculadoras-juridicas'
+    | '/calculadoras-juridicas_/index.html'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -251,6 +264,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalculadorasJuridicasRoute: typeof CalculadorasJuridicasRoute
+  CalculadorasJuridicasIndexDothtmlRoute: typeof CalculadorasJuridicasIndexDothtmlRoute
   ApiPublicAdminUsersRoute: typeof ApiPublicAdminUsersRoute
   ApiPublicAiUsageRoute: typeof ApiPublicAiUsageRoute
   ApiPublicBusinessWorkspacesRoute: typeof ApiPublicBusinessWorkspacesRoute
@@ -283,6 +297,13 @@ declare module '@tanstack/react-router' {
       path: '/calculadoras-juridicas'
       fullPath: '/calculadoras-juridicas'
       preLoaderRoute: typeof CalculadorasJuridicasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calculadoras-juridicas_/index.html': {
+      id: '/calculadoras-juridicas_/index.html'
+      path: '/calculadoras-juridicas/index.html'
+      fullPath: '/calculadoras-juridicas/index.html'
+      preLoaderRoute: typeof CalculadorasJuridicasIndexDothtmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/admin-users': {
@@ -403,6 +424,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalculadorasJuridicasRoute: CalculadorasJuridicasRoute,
+  CalculadorasJuridicasIndexDothtmlRoute:
+    CalculadorasJuridicasIndexDothtmlRoute,
   ApiPublicAdminUsersRoute: ApiPublicAdminUsersRoute,
   ApiPublicAiUsageRoute: ApiPublicAiUsageRoute,
   ApiPublicBusinessWorkspacesRoute: ApiPublicBusinessWorkspacesRoute,

@@ -701,18 +701,11 @@ export const Route = createFileRoute("/api/public/admin-users")({
           case "manual-feature-grant": {
             if (!/^[0-9a-f-]{36}$/i.test(id) || id === adminId || body.feature !== "legal.calculators" || typeof body.enabled !== "boolean")
               return json({ error: "Usuário ou permissão manual inválida." }, 400);
-            const { data: target, error: lookupError } = await a.getUserById(id);
-            if (lookupError || !target.user) return json({ error: "Usuário não encontrado." }, 404);
-            const metadata = (target.user.app_metadata || {}) as Record<string, unknown>;
-            const previous = Array.isArray(metadata["manual_feature_grants"])
-              ? (metadata["manual_feature_grants"] as unknown[]).filter((feature): feature is string => feature === "legal.calculators")
-              : [];
-            const next = body.enabled ? ["legal.calculators"] : [];
-            const { error } = await a.updateUserById(id, { app_metadata: { ...metadata, manual_feature_grants: next } });
-            if (error) return json({ error: "Não foi possível atualizar a liberação individual." }, 500);
-            if (!(await recordAdminEvent("access.manual_feature_changed", id, { features: previous }, { features: next }, target.user.email || "")))
-              console.error("[admin] Failed to write manual feature audit event");
-            return json({ ok: true, enabled: body.enabled });
+            const { updateLegalGrant } = await import("@/lib/legal-grants.server");
+            const actor = (await a.getUserById(adminId)).data.user;
+            const result = await updateLegalGrant({ id: adminId, email: actor?.email || "" }, id, body.enabled,
+              String(body.reason || "Ação administrativa pelo painel").trim().slice(0, 500));
+            return result.error ? json({ error: result.error }, result.status) : json({ ok: true, enabled: result.enabled });
           }
           case "ai-permission": {
             if (!/^[0-9a-f-]{36}$/i.test(id) || typeof body.enabled !== "boolean" || id === adminId)

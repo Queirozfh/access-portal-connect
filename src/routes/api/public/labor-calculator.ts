@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/labor-calculator")({
     handlers: {
       GET: () => Response.json({
         error: "A Calculadora Trabalhista agora fica no sistema Calculadoras Jurídicas do Hub Centralizado.",
-        url: "/calculadoras-juridicas",
+        url: "/calculadoras-juridicas/index.html",
       }, { status: 410 }),
     },
   },

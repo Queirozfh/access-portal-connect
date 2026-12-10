@@ -178,16 +178,18 @@ render = function () {
   return result;
 };
 
-function enhancementApplyShortcut() {
+async function enhancementApplyShortcut() {
   const url = new URL(window.location.href), shortcut = url.searchParams.get("shortcut");
-  if (!shortcut) return;
+  if (!shortcut || !authUser) return;
   url.searchParams.delete("shortcut"); history.replaceState({}, "", url);
   if (shortcut === "new-expense") { setPage("despesas"); openItem("expense"); }
   else if (shortcut === "view-invoice") setPage("faturas");
+  else if (shortcut === "business-profile") await switchFinanceProfile("PJ");
+  else if (shortcut === "financial-calculators") setPage("calculadoras");
 }
 
 const originalUserEnhancementsStart = startAuthenticatedApp;
 startAuthenticatedApp = async function () {
   await originalUserEnhancementsStart();
-  enhancementApplyShortcut();
+  await enhancementApplyShortcut();
 };

@@ -170,18 +170,19 @@ export const Route = createFileRoute("/api/public/register")({
           resetLocalAuthAttempts("login", ipHash);
           if (supabaseAdmin) await resetPersistentAuthAttempt(supabaseAdmin, "login", ipHash);
           if (isLegalLogin) {
-            let permitted: boolean;
+            if (!data.user) return json({ error: "Não foi possível iniciar a sessão jurídica." }, 401);
+            let access;
             try {
-              permitted = Boolean(data.user && await checkLegalAccess(authClient, data.user));
+              access = await checkLegalAccess(authClient, data.user);
             } catch {
               await authClient.auth.signOut({ scope: "local" });
               return json({ error: "Não foi possível conferir a liberação desta conta." }, 503);
             }
-            if (!permitted) {
+            if (!access.allowed) {
               await authClient.auth.signOut({ scope: "local" });
               return json({ error: "Esta conta precisa de liberação individual do administrador." }, 403);
             }
-            return json({ ok: true, userId: data.user.id }, 200, {
+            return json({ ok: true, userId: data.user.id, isAdmin: access.isAdmin }, 200, {
               "Set-Cookie": legalSessionCookie(data.session.refresh_token),
             });
           }

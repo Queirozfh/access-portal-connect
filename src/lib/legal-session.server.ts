@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { isSuspended, LEGAL_FEATURE, manualFeatures } from "./legal-grants.server";
 
 const LEGAL_COOKIE = "__Secure-hub_legal_refresh";
 const LEGAL_PATH = "/api/public/legal";
@@ -32,11 +33,10 @@ export function legalAuthClient() {
 }
 
 export async function checkLegalAccess(client: SupabaseClient<Database>, user: User) {
-  if (user.banned_until && Date.parse(user.banned_until) > Date.now()) return false;
-  const grants: unknown = user.app_metadata?.["manual_feature_grants"];
-  if (Array.isArray(grants) && grants.includes("legal.calculators")) return true;
+  if (isSuspended(user)) return { allowed: false, isAdmin: false };
 
   const { data, error } = await client.rpc("has_role", { _user_id: user.id, _role: "admin" });
   if (error) throw Error("Não foi possível confirmar a permissão da conta.");
-  return data === true;
+  const isAdmin = data === true;
+  return { allowed: isAdmin || manualFeatures(user).includes(LEGAL_FEATURE), isAdmin };
 }

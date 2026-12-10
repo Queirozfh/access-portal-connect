@@ -14,4 +14,13 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches the canonical legal login separately from its legacy redirect", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    expect(router.matchRoutes("/calculadoras-juridicas/index.html").at(-1)?.routeId)
+      .toBe("/calculadoras-juridicas_/index.html");
+    expect(router.matchRoutes("/calculadoras-juridicas").at(-1)?.routeId)
+      .toBe("/calculadoras-juridicas");
+  });
 });
