@@ -1,6 +1,6 @@
 /* Carregado somente após autorização na sessão jurídica. */
 window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) {
-  const legalState = { tool: "dashboard", results: {} };
+  const legalState = { tool: "dashboard", results: {}, feePickerOpen: false };
   const storageKeys = ["cvt_escritorio", "cvt_logo"];
   const storagePrefix = `meu-patrimonio-legal-calculator-${userId}-`;
   const portal = root.closest(".legal-portal");
@@ -196,7 +196,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     const [firstItem, firstLabel, firstUads, firstPercent = 0] = feeCatalog[0][1][0];
     return shell(`<p class="legal-intro">Referência dos serviços: tabela OAB-CE indicada abaixo. UAD aplicada: R$ 173,80, conforme valor informado pelo administrador. Confira o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
-        <div class="field legal-fee-field"><label id="legal-fee-label">Serviço de referência</label><input name="service" type="hidden" value="${firstItem}"><details class="legal-fee-picker"><summary aria-labelledby="legal-fee-label legal-fee-selection"><span id="legal-fee-selection" data-fee-selection>${feeOptionLabel(firstItem, firstLabel, firstUads, firstPercent)}</span><span aria-hidden="true">⌄</span></summary><div class="legal-fee-menu"><input type="search" data-fee-search aria-label="Buscar serviço de referência" placeholder="Buscar por serviço, código ou área" autocomplete="off"><div class="legal-fee-options" role="listbox" aria-label="Serviços de referência">${feeOptions()}</div><p class="legal-fee-empty" hidden>Nenhum serviço encontrado.</p></div></details></div>
+        <div class="field legal-fee-field"><span id="legal-fee-label">Serviço de referência</span><input name="service" type="hidden" value="${firstItem}"><div class="legal-fee-picker" data-open="${legalState.feePickerOpen}"><button class="legal-fee-toggle" data-fee-toggle type="button" aria-labelledby="legal-fee-label legal-fee-selection" aria-expanded="${legalState.feePickerOpen}" aria-controls="legal-fee-menu"><span id="legal-fee-selection" data-fee-selection>${feeOptionLabel(firstItem, firstLabel, firstUads, firstPercent)}</span><span aria-hidden="true">⌄</span></button><div class="legal-fee-menu" id="legal-fee-menu" ${legalState.feePickerOpen ? "" : "hidden"}><input type="search" data-fee-search aria-label="Buscar serviço de referência" placeholder="Buscar por serviço, código ou área" autocomplete="off"><div class="legal-fee-options" role="listbox" aria-label="Serviços de referência">${feeOptions()}</div><p class="legal-fee-empty" hidden>Nenhum serviço encontrado.</p></div></div></div>
         <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
       <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
@@ -311,13 +311,26 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   window.addEventListener("hub-legal-show-all", showAllTools);
 
   async function handleClick(event) {
+    const feeToggle = event.target.closest("[data-fee-toggle]");
+    if (feeToggle) {
+      const picker = feeToggle.closest(".legal-fee-picker");
+      legalState.feePickerOpen = !legalState.feePickerOpen;
+      picker.dataset.open = String(legalState.feePickerOpen);
+      feeToggle.setAttribute("aria-expanded", String(legalState.feePickerOpen));
+      picker.querySelector(".legal-fee-menu").hidden = !legalState.feePickerOpen;
+      if (legalState.feePickerOpen) picker.querySelector("[data-fee-search]").focus();
+      return;
+    }
     const feeOption = event.target.closest("[data-fee-option]");
     if (feeOption) {
       const form = feeOption.closest('form[data-legal-form="fees"]');
       const service = form.querySelector('[name="service"]');
       service.value = feeOption.dataset.feeOption;
       form.querySelector("[data-fee-selection]").textContent = feeOption.textContent;
-      form.querySelector(".legal-fee-picker").open = false;
+      legalState.feePickerOpen = false;
+      form.querySelector(".legal-fee-picker").dataset.open = "false";
+      form.querySelector("[data-fee-toggle]").setAttribute("aria-expanded", "false");
+      form.querySelector(".legal-fee-menu").hidden = true;
       form.querySelector(".legal-custom-fee").hidden = service.value !== "custom";
       form.querySelector(".legal-economic-base").hidden = !feeRules[service.value]?.percent;
       return;

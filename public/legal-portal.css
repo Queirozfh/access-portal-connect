@@ -235,13 +235,13 @@
 @media(max-width:600px){.legal-topbar{align-items:flex-start;margin-bottom:18px}.legal-topbar-actions{width:100%}.legal-topbar-actions .btn{flex:1}.legal-portal-heading{align-items:center}.legal-all-tools{width:100%;margin-left:0}}
 
 .legal-fee-field{position:relative}
-.legal-fee-field>label{display:block;margin-bottom:5px;font-size:11px;font-weight:700}
+.legal-fee-field>span{display:block;margin-bottom:5px;font-size:11px;font-weight:700}
 .legal-fee-picker{position:relative}
-.legal-fee-picker summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:39px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-size:12px;cursor:pointer;list-style:none}
-.legal-fee-picker summary::-webkit-details-marker{display:none}
-.legal-fee-picker summary span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.legal-fee-picker[open] summary{border-color:var(--gold);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.legal-fee-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:39px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:500 12px "DM Sans",sans-serif;text-align:left;cursor:pointer}
+.legal-fee-toggle span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legal-fee-picker[data-open="true"] .legal-fee-toggle{border-color:var(--gold);border-bottom-left-radius:0;border-bottom-right-radius:0}
 .legal-fee-menu{position:absolute;z-index:20;top:100%;left:0;right:0;display:grid;gap:8px;padding:10px;border:1px solid var(--gold);border-top:0;border-radius:0 0 10px 10px;background:var(--paper);box-shadow:0 14px 30px rgb(0 0 0 / 25%)}
+.legal-fee-menu[hidden]{display:none}
 .legal-fee-options{max-height:min(50vh,390px);overflow-y:auto;overscroll-behavior:contain}
 .legal-fee-group{display:grid;gap:2px;margin-bottom:8px}
 .legal-fee-group>strong{padding:8px 9px 3px;color:var(--gold);font-size:11px}

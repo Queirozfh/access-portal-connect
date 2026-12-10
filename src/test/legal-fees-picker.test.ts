@@ -11,17 +11,21 @@ describe("seletor de serviços OAB-CE", () => {
     root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    const picker = root.querySelector<HTMLDetailsElement>(".legal-fee-picker")!;
-    picker.open = true;
+    const toggle = root.querySelector<HTMLButtonElement>("[data-fee-toggle]")!;
+    const menu = root.querySelector<HTMLElement>(".legal-fee-menu")!;
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(menu.hidden).toBe(false);
     const search = root.querySelector<HTMLInputElement>("[data-fee-search]")!;
     search.value = "habeas corpus";
     search.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(picker.open).toBe(true);
+    expect(menu.hidden).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-fee-option="13.22"]')?.hidden).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-fee-option="1.1"]')?.hidden).toBe(true);
 
     root.querySelector<HTMLButtonElement>('[data-fee-option="13.22"]')!.click();
-    expect(picker.open).toBe(false);
+    expect(menu.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
     expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
     dispose();
