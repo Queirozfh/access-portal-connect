@@ -1107,45 +1107,57 @@ document.addEventListener(
 function sourceAdminPage() {
   return `${welcome("Administração de acessos", null, "")}<section class="card access-panel"><div class="section-head"><div><h2>Acessos a outras pessoas</h2><p>Cada e-mail tem conta própria, com dados separados da sua conta.</p></div><button class="btn primary" data-action="access-add">＋ Conceder acesso</button></div><div id="accessRows"><div class="empty">Carregando acessos…</div></div></section><div class="spacer"></div><div class="grid admin-grid"><section class="card"><div class="section-head"><h2>Perfil</h2></div><div class="field"><label>Nome de exibição</label><input value="${esc(ownerName())}" disabled></div><div class="field"><label>Moeda padrão</label><select disabled><option>Real brasileiro (BRL)</option></select></div><p class="metric">Conta autenticada: ${esc(authUser?.email || "")}. Os dados dos acessos são separados no backend.</p></section><section class="card"><div class="section-head"><h2>Dados e privacidade</h2></div><p style="font-size:11px;line-height:1.6;color:#707789">Os dados de cada conta ficam em arquivos separados no backend local. Este servidor atende apenas neste computador; faça cópias de segurança periódicas.</p><button class="btn secondary" data-action="export-data">Baixar cópia JSON</button><div class="field"><label>Importar backup JSON ou CSV de lançamentos</label><input type="file" id="importFile" accept="application/json,.json,.csv,text/csv"><small>CSV precisa ter colunas de descrição, valor e mês. Também aceita pessoa, categoria, tipo, parcelas e valor pago/recebido. Também aceita a cópia completa JSON do sistema antigo.</small></div><button class="btn danger" data-action="reset-data">Apagar todos os dados</button></section></div><div class="notice">A autenticação usa sessão local, senhas com hash e bloqueio de prazo no servidor. Para permitir acesso de outras pessoas pela internet, hospede com HTTPS e configure backups protegidos.</div>`;
 }
+function adminLegalAccessControl(id, enabled) {
+  const value = String(Boolean(enabled));
+  return `<label class="field admin-legal-access">
+    <span>Permitir Acesso às Calculadoras Jurídicas</span>
+    <select data-legal-access-user="${esc(id)}" data-saved-access="${value}">
+      <option value="false" ${enabled ? "" : "selected"}>Não</option>
+      <option value="true" ${enabled ? "selected" : ""}>Sim</option>
+    </select>
+  </label>`;
+}
+
+const pendingLegalAccessUpdates = new Set();
+
+document.addEventListener("change", async (event) => {
+  const select = event.target.closest("select[data-legal-access-user]");
+  if (!select || authUser?.role !== "admin") return;
+  const id = select.dataset.legalAccessUser;
+  const saved = select.dataset.savedAccess;
+  const enabled = select.value === "true";
+  if (pendingLegalAccessUpdates.has(id) || select.value === saved) {
+    select.value = saved;
+    return;
+  }
+  pendingLegalAccessUpdates.add(id);
+  select.disabled = true;
+  try {
+    const result = await adminCall({ action: "manual-feature-grant", id, enabled, feature: "legal.calculators" });
+    if (result.ok !== true || result.enabled !== enabled) throw Error("O servidor ainda não confirmou a permissão.");
+    const cached = accessCache.find((entry) => entry.id === id);
+    if (cached) cached.legal_calculators_enabled = enabled;
+    document.dispatchEvent(new CustomEvent("admin-legal-access-saved", { detail: { id, enabled } }));
+    for (const control of document.querySelectorAll("select[data-legal-access-user]")) {
+      if (control.dataset.legalAccessUser !== id) continue;
+      control.dataset.savedAccess = String(enabled);
+      control.value = String(enabled);
+    }
+    toast(enabled ? "Calculadoras Jurídicas liberadas para o usuário." : "Acesso às Calculadoras Jurídicas revogado.");
+  } catch (error) {
+    select.value = saved;
+    toast(error.message || "Não foi possível salvar a permissão.");
+  } finally {
+    pendingLegalAccessUpdates.delete(id);
+    select.disabled = false;
+  }
+});
+
 function bindPage() {
   document.querySelectorAll("[data-person-phone]").forEach(
     (input) =>
       (input.oninput = () => {
         input.value = formatWhatsAppPhone(input.value);
-      }),
-  );
-  document.querySelectorAll("[data-ai-user]").forEach(
-    (input) =>
-      (input.onchange = async () => {
-        input.disabled = true;
-        try {
-          await adminCall({ action: "ai-permission", id: input.dataset.aiUser, enabled: input.value === "true" });
-          toast("Permissão de IA atualizada");
-        } catch (error) {
-          toast(error.message);
-          input.value = input.value === "true" ? "false" : "true";
-        } finally {
-          input.disabled = false;
-        }
-      }),
-  );
-  document.querySelectorAll("[data-ai-limit]").forEach(
-    (input) =>
-      (input.onchange = async () => {
-        const limit = Number(input.value);
-        if (!Number.isInteger(limit) || limit < 0 || limit > 10000) {
-          toast("Informe um limite inteiro entre 0 e 10000");
-          return;
-        }
-        input.disabled = true;
-        try {
-          await adminCall({ action: "ai-limit", id: input.dataset.aiLimit, limit });
-          toast("Limite mensal de IA atualizado");
-        } catch (error) {
-          toast(error.message);
-        } finally {
-          input.disabled = false;
-        }
       }),
   );
   document
@@ -2301,7 +2313,7 @@ async function loadAccesses() {
           .map((a) => {
             let expired = a.expiresAt && new Date(a.expiresAt).getTime() <= Date.now(),
               expiry = a.expiresAt ? new Date(a.expiresAt).toLocaleString("pt-BR") : "Sem prazo";
-            return `<div class="access-row"><div class="access-info"><strong>${esc(a.name)} — ${esc(a.email)}</strong>${expired ? '<span class="access-expired">Prazo encerrado</span>' : a.suspended ? '<span class="access-expired">Suspenso</span>' : `<span class="access-valid">${a.expiresAt ? "Ativo" : "Permanente"}</span>`}<small>Criado em ${new Date(a.createdAt).toLocaleDateString("pt-BR")} · ${a.lastAccessAt ? `último acesso ${new Date(a.lastAccessAt).toLocaleString("pt-BR")}` : "ainda não entrou"}<br>${a.monthCount} lançamento(s) neste mês · ${a.totalCount} no total · última alteração ${new Date(a.lastChangedAt || a.createdAt).toLocaleString("pt-BR")}<br>IA: ${a.aiUsed} de ${a.aiLimit ?? 4} usos em ${monthLabel(a.aiMonth)} · renova dia 1º (Fortaleza)<br>${a.expiresAt ? `Válido até ${expiry}` : "Sem prazo de expiração"}</small></div><div class="access-actions"><label class="bill-toggle">Permitir IA: <select data-ai-user="${a.id}" aria-label="Permitir IA para ${esc(a.email)}"><option value="true" ${a.aiEnabled ? "selected" : ""}>Sim</option><option value="false" ${!a.aiEnabled ? "selected" : ""}>Não</option></select></label><label class="bill-toggle">Limite IA: <input class="ai-limit-input" type="number" min="0" max="10000" step="1" data-ai-limit="${a.id}" value="${Number(a.aiLimit ?? 4)}" aria-label="Limite mensal de IA para ${esc(a.email)}"></label><button class="mini-btn" data-action="access-name" data-id="${a.id}">Editar nome</button><button class="mini-btn" data-action="access-clear" data-id="${a.id}">Apagar dados</button>${a.recoveryId ? `<button class="mini-btn" data-action="access-restore" data-id="${a.id}" title="Disponível até ${esc(new Date(a.recoveryExpiresAt).toLocaleString("pt-BR"))}">Restaurar cópia</button>` : ""}<button class="mini-btn" data-action="access-toggle" data-id="${a.id}">${expired ? "Prazo" : a.suspended ? "Reativar" : "Suspender"}</button><button class="mini-btn" data-action="access-term" data-id="${a.id}">Prazo</button><button class="mini-btn" data-action="access-password" data-id="${a.id}">Nova senha</button><button class="mini-btn" data-action="access-delete" data-id="${a.id}" aria-label="Excluir acesso">🗑</button></div></div>`;
+            return `<div class="access-row"><div class="access-info"><strong>${esc(a.name)} — ${esc(a.email)}</strong>${expired ? '<span class="access-expired">Prazo encerrado</span>' : a.suspended ? '<span class="access-expired">Suspenso</span>' : `<span class="access-valid">${a.expiresAt ? "Ativo" : "Permanente"}</span>`}<small>Criado em ${new Date(a.createdAt).toLocaleDateString("pt-BR")} · ${a.lastAccessAt ? `último acesso ${new Date(a.lastAccessAt).toLocaleString("pt-BR")}` : "ainda não entrou"}<br>${a.monthCount} lançamento(s) neste mês · ${a.totalCount} no total · última alteração ${new Date(a.lastChangedAt || a.createdAt).toLocaleString("pt-BR")}<br>${a.expiresAt ? `Válido até ${expiry}` : "Sem prazo de expiração"}</small></div><div class="access-actions">${adminLegalAccessControl(a.id, a.legal_calculators_enabled)}<button class="mini-btn" data-action="access-name" data-id="${a.id}">Editar nome</button><button class="mini-btn" data-action="access-clear" data-id="${a.id}">Apagar dados</button>${a.recoveryId ? `<button class="mini-btn" data-action="access-restore" data-id="${a.id}" title="Disponível até ${esc(new Date(a.recoveryExpiresAt).toLocaleString("pt-BR"))}">Restaurar cópia</button>` : ""}<button class="mini-btn" data-action="access-toggle" data-id="${a.id}">${expired ? "Prazo" : a.suspended ? "Reativar" : "Suspender"}</button><button class="mini-btn" data-action="access-term" data-id="${a.id}">Prazo</button><button class="mini-btn" data-action="access-password" data-id="${a.id}">Nova senha</button><button class="mini-btn" data-action="access-delete" data-id="${a.id}" aria-label="Excluir acesso">🗑</button></div></div>`;
           })
           .join("")
       : '<div class="empty">Nenhum acesso concedido ainda.</div>';

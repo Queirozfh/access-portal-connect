@@ -4,6 +4,10 @@
   const laborStorageKeys = ["cvt_escritorio", "cvt_logo"];
   let activeLaborFrame = null;
   let activeLaborStorageNamespace = "";
+  const laborTheme = () => document.body.dataset.theme === "dark" ? "dark" : "light";
+  new MutationObserver(() => {
+    activeLaborFrame?.contentWindow?.postMessage({ type: "meu-patrimonio-legal-theme", theme: laborTheme() }, "*");
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-theme"] });
   window.addEventListener("message", event => {
     if (!activeLaborFrame || event.source !== activeLaborFrame.contentWindow) return;
     const data = event.data;
@@ -46,7 +50,7 @@
     if (!frame || frame.dataset.loading === 'true' || frame.dataset.loaded === 'true') return;
     frame.dataset.loading = 'true';
     try {
-      const response = await fetch('/api/public/labor-calculator?v=84', {
+      const response = await fetch('/api/public/labor-calculator?v=85', {
         credentials: 'omit',
         headers: { Authorization: 'Bearer ' + await cloudToken(), Accept: 'application/json' },
         cache: 'no-store',
@@ -68,7 +72,7 @@
         catch { return [key, null]; }
       }).filter(([, value]) => value !== null));
       const safeSeed = JSON.stringify(storageSeed).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-      const bootstrap = `<script>window.__MP_LEGAL_STORAGE_SEED__=${safeSeed};</script>`;
+      const bootstrap = `<script>window.__MP_LEGAL_STORAGE_SEED__=${safeSeed};window.__MP_LEGAL_THEME__=${JSON.stringify(laborTheme())};</script>`;
       activeLaborFrame = frame;
       frame.srcdoc = html.replace("</head>", `${bootstrap}</head>`);
       frame.hidden = false;

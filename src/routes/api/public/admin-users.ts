@@ -278,6 +278,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 ? Number(sub?.access_level_override || plan?.access_level || metadataLevel || defaultUserAccessLevel(user.created_at))
                 : Number(metadataLevel || defaultUserAccessLevel(user.created_at));
               const aiLimit = Number(user.app_metadata?.["ai_monthly_limit"]);
+              const manualFeatures: unknown = user.app_metadata?.["manual_feature_grants"];
               const recovery = recoveryByUser.get(user.id);
               let profileType = "PF";
               try {
@@ -298,6 +299,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 active: isActive,
                 access_level: accessLevel,
                 access_expires_at: effectiveExpiry,
+                legal_calculators_enabled: Array.isArray(manualFeatures) && manualFeatures.includes("legal.calculators"),
                 ai_enabled: aiPermissionByUser.get(user.id) ?? true,
                 ai_used: aiUsageByUser.get(user.id) || 0,
                 ai_limit: Number.isInteger(aiLimit) && aiLimit >= 0 && aiLimit <= 10000 ? aiLimit : MONTHLY_AI_LIMIT,

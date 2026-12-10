@@ -12,7 +12,7 @@
    VERBAS TRABALHISTAS — Design Jurídico Profissional
    Paleta: Chumbo + Bordô + Creme
 ═══════════════════════════════════════════════════════════ */
-@import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
 
 *{box-sizing:border-box;margin:0;padding:0}
 
@@ -426,12 +426,296 @@ body{
 </style>
 
 <style>
-:root{--ch0:#171b25;--ch1:#1d2230;--ch2:#303749;--ch3:#40485b;--ch4:#9da8bd;--ch5:#c3cada;--ch6:#e8ecf5;--ch7:#f6f7fb;--sb-bg:#1d2230;--sb-border:#343a4d;--sb-text:#c3cada;--sb-text2:#9da8bd;--sb-hover:rgba(255,255,255,.06);--sb-active:rgba(195,157,96,.15);--hdr-bg:#1d2230;--bo:#c39d60;--bo2:#d3b577;--bo3:#e0c88f;--bo-light:#e0c88f;--bo-faint:rgba(195,157,96,.08);--bo-faint2:rgba(195,157,96,.14);--card:#252a3a;--card2:#202635;--input-bg:#1d2230;--input-border:#41485c;--input-focus:#c39d60;--success:#71c49a;--warn:#d5ad69;--danger:#e47b8d;--info:#88b7ee}
-html,body{min-height:100%;background:#171b25!important;color:#e8ecf5!important;font-family:'DM Sans',Inter,system-ui,sans-serif!important}body{font-size:14px!important}#app.show{min-height:100vh;background:#171b25}.hdr{background:#1d2230!important;border-bottom:1px solid #343a4d!important;box-shadow:0 6px 22px rgba(0,0,0,.22)!important}.hdr-title,.section-title,.sec-title{color:#f4f5fb!important}.hdr-sub,.muted,.desc,.hint{color:#aab4c8!important}.sidebar{background:#1d2230!important;border-color:#343a4d!important}.nav-item:hover,.nav-item.active{background:rgba(195,157,96,.13)!important;color:#e3c785!important;border-color:#c39d60!important}.card,.section,.panel,.box,.result-card{background:#222838!important;color:#e8ecf5!important;border-color:#343a4d!important;border-radius:15px!important;box-shadow:0 8px 24px rgba(0,0,0,.16)}.btn,.button,button{border-radius:10px!important}.btn-bo,.btn-primary,.btn-primary-action{background:linear-gradient(135deg,#d2b370,#b78f4e)!important;color:#171b25!important;border-color:#c39d60!important}.btn-outline,.btn-ghost,.btn-secondary{background:#252a3a!important;color:#e8ecf5!important;border-color:#3b4357!important}.btn:hover,button:hover{filter:brightness(1.08)}input,select,textarea{background:#1d2230!important;color:#e8ecf5!important;border-color:#41485c!important;border-radius:9px!important}input:focus,select:focus,textarea:focus{border-color:#c39d60!important;outline:2px solid rgba(195,157,96,.2)!important}table{color:#e8ecf5!important}th{color:#d4bb83!important}td,th{border-color:#343a4d!important}a{color:#d2b370}.modal,.modal-content{background:#222838!important;color:#e8ecf5!important;border-color:#343a4d!important;border-radius:16px!important}.hdr-crest{color:#d2b370!important}.form-section,.sec-hdr,.section-header{border-color:#343a4d!important;color:#d2b370!important}.tag,.badge{border-radius:999px!important}@media(max-width:760px){.hdr{height:auto!important;min-height:58px;padding:10px 14px!important;align-items:flex-start!important;gap:10px}.hdr-left{min-width:0}.hdr-title{font-size:13px!important}.hdr-btns{justify-content:flex-end;flex-wrap:wrap}.layout{min-width:0!important}.sidebar{width:190px!important}.content,.main-content{min-width:0!important;padding:12px!important}.card{padding:14px!important}}
+@media screen {
+  :root, :root[data-theme="light"] {
+    color-scheme: light;
+    --ch0: #f6f7fb;
+    --ch1: #eef0f7;
+    --ch2: #e0e4ee;
+    --ch3: #c2cadb;
+    --ch4: #566077;
+    --ch5: #3d475e;
+    --ch6: #263148;
+    --ch7: #202534;
+    --card: #fff;
+    --card2: #f9f9fe;
+    --input-bg: #f9f9fe;
+    --input-border: #c6cfdf;
+    --bo: #694fc5;
+    --bo2: #5b43ad;
+    --bo3: #5340a4;
+    --bo-light: #694fc5;
+    --accent-on: #fff;
+    --success: #176448;
+    --warn: #795013;
+    --danger: #a42744;
+    --info: #285887;
+    --danger-solid: #a42744;
+    --shadow: 0 8px 22px rgb(46 52 80 / 7%);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ch0: #181c28;
+    --ch1: #1e2331;
+    --ch2: #343a4d;
+    --ch3: #465069;
+    --ch4: #a9b3ca;
+    --ch5: #c3cada;
+    --ch6: #e7eaf2;
+    --ch7: #f6f7fb;
+    --card: #252a3a;
+    --card2: #222838;
+    --input-bg: #1b202e;
+    --input-border: #475069;
+    --bo: #dfbf7d;
+    --bo2: #eccf96;
+    --bo3: #f1dbaa;
+    --bo-light: #dfbf7d;
+    --accent-on: #1b202a;
+    --success: #85d4a9;
+    --warn: #f1c981;
+    --danger: #ff9baa;
+    --info: #a0c9f8;
+    --danger-solid: #9e2c45;
+    --shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  }
+
+  :root {
+    --sb-bg: var(--ch1);
+    --sb-border: var(--ch2);
+    --sb-text: var(--ch5);
+    --sb-text2: var(--ch4);
+    --sb-hover: color-mix(in srgb, var(--bo) 7%, var(--ch1));
+    --sb-active: color-mix(in srgb, var(--bo) 15%, var(--ch1));
+    --hdr-bg: var(--card);
+    --input-focus: var(--bo);
+    --bo-faint: color-mix(in srgb, var(--bo) 8%, var(--card));
+    --bo-faint2: color-mix(in srgb, var(--bo) 14%, var(--card));
+    --accent-border: color-mix(in srgb, var(--bo) 40%, var(--ch2));
+    --text: var(--ch6);
+    --text3: var(--ch4);
+    --border: var(--ch3);
+    --mg: var(--bo);
+    --mg3: var(--bo3);
+    --mg-light: var(--bo-light);
+    scrollbar-color: var(--ch3) var(--ch0);
+    background: var(--ch0);
+  }
+
+  body { font: 400 14px/1.5 "DM Sans", Inter, system-ui, sans-serif; }
+  .hdr, .sidebar, .content, .section { min-width: 0; }
+  .hdr {
+    height: auto;
+    min-height: 64px;
+    padding: 12px 18px;
+    gap: 12px;
+    border: 0;
+    border-bottom: 1px solid var(--ch2);
+    box-shadow: var(--shadow);
+  }
+  .hdr-left, .hdr-btns { flex-wrap: wrap; gap: 7px; }
+  .hdr-title, .sec-hdr h2 { font-family: Manrope, "DM Sans", system-ui, sans-serif; color: var(--ch7); }
+  .hdr-title { font-size: 1rem; }
+  .hdr-sub, .sec-hdr p { color: var(--ch4); font-style: normal; }
+  .hdr-crest { color: var(--bo); background: var(--bo-faint); }
+  .hdr-divider { display: none; }
+  .layout { grid-template-columns: clamp(172px, 24%, 222px) minmax(0, 1fr); }
+  .content { padding: clamp(14px, 3vw, 32px); background: var(--ch0); overflow: visible; }
+  .section { margin-inline: auto; max-width: 1120px; }
+  .sec-hdr { margin-bottom: 14px; padding-bottom: 11px; }
+  .sec-hdr h2 { font-size: clamp(1.17rem, 2.6vw, 1.55rem); line-height: 1.25; }
+
+  .sb-nav { display: grid; align-content: start; gap: 3px; padding: 10px; }
+  .sb-section-label { margin: 12px 7px 4px; color: var(--bo); opacity: 1; }
+  .nav-item {
+    width: 100%;
+    min-height: 34px;
+    padding: 7px 9px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    font-family: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .nav-item:hover, .nav-item.active { color: var(--ch7); border-color: var(--accent-border); }
+  .nav-item.active {
+    border-left: 3px solid var(--bo);
+    padding-left: 7px;
+  }
+  .sb-logo-box {
+    width: 100%;
+    border-color: var(--ch3);
+    border-radius: 10px;
+    background: var(--card2);
+  }
+  .sb-logo-box:hover { border-color: var(--bo); background: var(--bo-faint); }
+  .sb-total {
+    margin: 0 10px 12px;
+    border: 1px solid var(--accent-border);
+    border-radius: 12px;
+    background: var(--bo-faint);
+  }
+  .sb-total-val { color: var(--bo); overflow-wrap: anywhere; }
+  .cvt-steps-toggle { display: none; }
+
+  .card {
+    padding: clamp(13px, 2vw, 20px);
+    margin-bottom: 12px;
+    border: 1px solid var(--ch2);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+  .card-title { color: var(--ch5); flex-wrap: wrap; margin-bottom: 12px; }
+  .fg { gap: 12px; }
+  .fg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fg-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .field { min-width: 0; }
+  .field label { color: var(--ch4); line-height: 1.4; overflow-wrap: anywhere; }
+  input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
+    min-width: 0;
+    min-height: 38px;
+    max-width: 100%;
+    border: 1px solid var(--input-border) !important;
+    border-radius: 9px !important;
+    background-color: var(--input-bg) !important;
+    color: var(--ch7) !important;
+    font: inherit;
+  }
+  input::placeholder, textarea::placeholder { color: var(--ch4); opacity: 1; }
+  input[readonly] { background-color: var(--ch1) !important; color: var(--ch5) !important; }
+  input:disabled, select:disabled, textarea:disabled { opacity: .68; cursor: not-allowed; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--bo); flex: none; }
+  select option { background: var(--card); color: var(--ch7); }
+  :focus-visible { outline: 2px solid var(--input-focus); outline-offset: 2px; }
+
+  .btn {
+    min-height: 34px;
+    justify-content: center;
+    text-align: center;
+    border-radius: 9px;
+    font-family: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+    padding: 7px 12px;
+  }
+  .btn-outline, .btn-ghost {
+    background: var(--card2);
+    border-color: var(--ch3);
+    color: var(--ch6);
+  }
+  .btn-outline:hover, .btn-ghost:hover { background: var(--bo-faint); color: var(--ch7); }
+  .btn-bo { background: var(--bo); color: var(--accent-on); }
+  .btn-bo:hover { background: var(--bo2); box-shadow: var(--shadow); }
+  .rbox {
+    min-width: 0;
+    flex-wrap: wrap;
+    border-color: var(--accent-border);
+    border-left-color: var(--bo);
+    border-radius: 10px;
+    background: var(--bo-faint);
+  }
+  .rbox-val {
+    margin-left: auto;
+    font: 700 1.05rem Manrope, "DM Sans", system-ui, sans-serif;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rbox-label { color: var(--ch5); }
+  .r-causa-box { background: var(--bo-faint2); border-color: var(--accent-border); border-radius: 12px; }
+
+  .card:has(> table) { overflow-x: auto; }
+  .t th, .t td { overflow-wrap: anywhere; }
+  .t th { background: var(--ch1); color: var(--ch5); }
+  .t td.val { font-family: inherit; }
+  .t tr:hover td { background: var(--bo-faint); }
+  .t tr.zero { opacity: .72; }
+  .sol-item, .alert { border-radius: 9px; }
+  .sol-item.checked { background: var(--bo-faint2); }
+  .alert-info { --alert-color: var(--info); }
+  .alert-warn { --alert-color: var(--warn); }
+  .alert-ok { --alert-color: var(--success); }
+  .alert-info, .alert-warn, .alert-ok {
+    color: var(--alert-color);
+    border-color: var(--alert-color);
+    background: color-mix(in srgb, var(--alert-color) 10%, var(--card));
+  }
+  #modal-confirmar-finalizar > div, #modal-escritorio > div, #overlay-bienal > div {
+    max-width: min(94vw, 560px) !important;
+    max-height: 90dvh;
+    padding: clamp(16px, 4vw, 32px) !important;
+    overflow: auto;
+    color: var(--ch6);
+    border-radius: 15px !important;
+    box-shadow: var(--shadow) !important;
+  }
+  #modal-confirmar-finalizar button, #modal-escritorio button { border-radius: 9px !important; }
+  #modal-escritorio label { color: var(--ch5) !important; }
+  #modal-confirmar-finalizar button[onclick="confirmarFinalizar()"],
+  #modal-escritorio button[onclick="salvarEscritorio()"] {
+    background: var(--bo) !important;
+    color: var(--accent-on) !important;
+    box-shadow: none !important;
+  }
+  #modal-confirmar-finalizar button[onclick="confirmarFinalizar()"]:hover,
+  #modal-escritorio button[onclick="salvarEscritorio()"]:hover {
+    background: var(--bo2) !important;
+  }
+  #alerta-bienal > div { border-radius: 12px !important; }
+  [id$="-resumo"], #obs-print-area { overflow-wrap: anywhere; }
+  a { color: var(--bo); }
+}
+
+@media screen and (max-width: 820px) {
+  .fg-3, .fg-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media screen and (max-width: 660px) {
+  .hdr { position: static; padding: 10px 12px; }
+  .layout { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--ch2); overflow: visible; }
+  .cvt-steps-toggle { display: flex; margin: 9px 12px; justify-content: space-between; }
+  .cvt-steps-toggle[aria-expanded="false"] ~ .sb-nav,
+  .cvt-steps-toggle[aria-expanded="false"] ~ .sb-logo-area { display: none; }
+  .sb-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sb-section-label { grid-column: 1 / -1; }
+  .sb-total { display: none; }
+  .content { padding: 13px 12px; }
+  .card { margin-bottom: 10px; }
+  .card:has(> table) > table { min-width: 420px; }
+}
+
+@media screen and (max-width: 430px) {
+  .fg-2, .fg-3, .fg-4 { grid-template-columns: minmax(0, 1fr); }
+  .hdr { align-items: flex-start; flex-direction: column; }
+  .hdr-btns { width: 100%; }
+  .hdr-btns .btn { flex: 1 0 auto; min-height: 38px; }
+  .field input, .field select, .field textarea { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section.active { animation: none; }
+}
 </style></head>
 <body>
 <script>
 const cvtMemoryStorage=(()=>{const allowed=new Set(['cvt_escritorio','cvt_logo']);const values=new Map(Object.entries(window.__MP_LEGAL_STORAGE_SEED__||{}));return{getItem:key=>values.has(String(key))?values.get(String(key)):null,setItem:(key,value)=>{key=String(key);value=String(value);values.set(key,value);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'set',key,value},'*')},removeItem:key=>{key=String(key);values.delete(key);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*')},clear:()=>{for(const key of allowed)if(values.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*');values.clear()}}})();
+function cvtSetTheme(theme) {
+  document.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
+}
+cvtSetTheme(window.__MP_LEGAL_THEME__);
+window.addEventListener("message", (event) => {
+  if (event.source === window.parent && event.data?.type === "meu-patrimonio-legal-theme") {
+    cvtSetTheme(event.data.theme);
+  }
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const toggle = document.getElementById("cvt-steps-toggle");
+  toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")));
+});
 document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')?.classList.add('show');carregarCidadeEstado();carregarBotaoEscritorio();syncAssinatura();});
 </script>
 
@@ -462,8 +746,9 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
 
 <!-- SIDEBAR -->
 <div class="sidebar">
+  <button type="button" class="btn btn-outline cvt-steps-toggle" id="cvt-steps-toggle" aria-controls="cvt-steps cvt-office" aria-expanded="false">Etapas do cálculo <span aria-hidden="true">▾</span></button>
   <!-- LOGO ESCRITÓRIO -->
-  <div class="sb-logo-area">
+  <div class="sb-logo-area" id="cvt-office">
     <div style="font-size:.62rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mg);margin-bottom:7px">Logotipo do Escritório</div>
     <div class="sb-logo-box" onclick="document.getElementById('logo-input').click()" title="Clique para inserir o logo">
       <img id="logo-preview" class="sb-logo-img" src="" alt="Logo">
@@ -473,46 +758,46 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       </div>
     </div>
     <input type="file" id="logo-input" accept="image/*" onchange="carregarLogo(event)">
-    <div style="display:flex;gap:5px;margin-top:5px" id="logo-btns" style="display:none">
+    <div id="logo-btns" style="display:none;gap:5px;margin-top:5px">
       <button class="btn btn-ghost" style="font-size:.68rem;padding:4px 8px" onclick="removerLogo()">✕ Remover</button>
     </div>
     <!-- Botão configurações do escritório -->
     <div style="margin-top:10px">
-      <button onclick="abrirModalEscritorio()" style="width:100%;padding:7px 10px;background:rgba(139,20,50,.12);border:1px solid rgba(139,20,50,.3);border-radius:2px;color:#e8b4c0;font-size:.72rem;font-weight:700;cursor:pointer;text-align:left;letter-spacing:.05em">
+      <button onclick="abrirModalEscritorio()" style="width:100%;padding:7px 10px;background:color-mix(in srgb, var(--bo) 12%, transparent);border:1px solid color-mix(in srgb, var(--bo) 30%, transparent);border-radius:9px;color:var(--bo);font-size:.72rem;font-weight:700;cursor:pointer;text-align:left;letter-spacing:.05em">
         ⚙️ Dados do Escritório
       </button>
     </div>
   </div>
 
-  <div class="sb-nav">
+  <nav class="sb-nav" id="cvt-steps" aria-label="Etapas do cálculo">
     <div class="sb-section-label">Etapas</div>
-    <div class="nav-item active" onclick="ir('premissas',this)"><span class="nav-icon">📋</span>1. Dados do Caso</div>
-    <div class="nav-item" onclick="ir('saldo',this)"><span class="nav-icon">💳</span>2. Saldo de Salário</div>
-    <div class="nav-item" onclick="ir('aviso',this)"><span class="nav-icon">📢</span>3. Aviso Prévio</div>
-    <div class="nav-item" onclick="ir('ferias',this)"><span class="nav-icon">🏖</span>4. Férias</div>
-    <div class="nav-item" onclick="ir('decimo',this)"><span class="nav-icon">🎄</span>5. 13º Salário</div>
-    <div class="nav-item" onclick="ir('fgts',this)"><span class="nav-icon">🏦</span>6. FGTS + Multa 40%</div>
+    <button type="button" class="nav-item active" onclick="ir('premissas',this)"><span class="nav-icon">📋</span>1. Dados do Caso</button>
+    <button type="button" class="nav-item" onclick="ir('saldo',this)"><span class="nav-icon">💳</span>2. Saldo de Salário</button>
+    <button type="button" class="nav-item" onclick="ir('aviso',this)"><span class="nav-icon">📢</span>3. Aviso Prévio</button>
+    <button type="button" class="nav-item" onclick="ir('ferias',this)"><span class="nav-icon">🏖</span>4. Férias</button>
+    <button type="button" class="nav-item" onclick="ir('decimo',this)"><span class="nav-icon">🎄</span>5. 13º Salário</button>
+    <button type="button" class="nav-item" onclick="ir('fgts',this)"><span class="nav-icon">🏦</span>6. FGTS + Multa 40%</button>
     <div class="sb-section-label">Adicionais</div>
-    <div class="nav-item" onclick="ir('horas',this)"><span class="nav-icon">⏰</span>Horas Extras</div>
-    <div class="nav-item" onclick="ir('insalub',this)"><span class="nav-icon">🧪</span>Insalubridade</div>
-    <div class="nav-item" onclick="ir('perigo',this)"><span class="nav-icon">⚠️</span>Periculosidade</div>
-    <div class="nav-item" onclick="ir('noturno',this)"><span class="nav-icon">🌙</span>Adic. Noturno</div>
-    <div class="nav-item" onclick="ir('intrajornada',this)"><span class="nav-icon">🍽</span>Intrajornada</div>
-    <div class="nav-item" onclick="ir('acumulo',this)"><span class="nav-icon">📚</span>Acúmulo de Função</div>
-    <div class="nav-item" onclick="ir('difsal',this)"><span class="nav-icon">📈</span>Dif. Salarial</div>
+    <button type="button" class="nav-item" onclick="ir('horas',this)"><span class="nav-icon">⏰</span>Horas Extras</button>
+    <button type="button" class="nav-item" onclick="ir('insalub',this)"><span class="nav-icon">🧪</span>Insalubridade</button>
+    <button type="button" class="nav-item" onclick="ir('perigo',this)"><span class="nav-icon">⚠️</span>Periculosidade</button>
+    <button type="button" class="nav-item" onclick="ir('noturno',this)"><span class="nav-icon">🌙</span>Adic. Noturno</button>
+    <button type="button" class="nav-item" onclick="ir('intrajornada',this)"><span class="nav-icon">🍽</span>Intrajornada</button>
+    <button type="button" class="nav-item" onclick="ir('acumulo',this)"><span class="nav-icon">📚</span>Acúmulo de Função</button>
+    <button type="button" class="nav-item" onclick="ir('difsal',this)"><span class="nav-icon">📈</span>Dif. Salarial</button>
     <div class="sb-section-label">Outros</div>
-    <div class="nav-item" onclick="ir('estabilidade',this)"><span class="nav-icon">🛡</span>Estabilidade</div>
-    <div class="nav-item" onclick="ir('maternidade',this)"><span class="nav-icon">🤱</span>Lic. Maternidade</div>
-    <div class="nav-item" onclick="ir('danomoral',this)"><span class="nav-icon">⚖️</span>Dano Moral</div>
-    <div class="nav-item" onclick="ir('danomaterial',this)"><span class="nav-icon">🏥</span>Dano Material</div>
-    <div class="nav-item" onclick="ir('seguro',this)"><span class="nav-icon">📄</span>Seguro Desemprego</div>
-    <div class="nav-item" onclick="ir('passagem',this)"><span class="nav-icon">🚌</span>Passagens</div>
-    <div class="nav-item" onclick="ir('feriados',this)"><span class="nav-icon">📅</span>Feriados Trabalhados</div>
-    <div class="nav-item" onclick="ir('semvinculo',this)"><span class="nav-icon">🔗</span>Sem Vínculo</div>
+    <button type="button" class="nav-item" onclick="ir('estabilidade',this)"><span class="nav-icon">🛡</span>Estabilidade</button>
+    <button type="button" class="nav-item" onclick="ir('maternidade',this)"><span class="nav-icon">🤱</span>Lic. Maternidade</button>
+    <button type="button" class="nav-item" onclick="ir('danomoral',this)"><span class="nav-icon">⚖️</span>Dano Moral</button>
+    <button type="button" class="nav-item" onclick="ir('danomaterial',this)"><span class="nav-icon">🏥</span>Dano Material</button>
+    <button type="button" class="nav-item" onclick="ir('seguro',this)"><span class="nav-icon">📄</span>Seguro Desemprego</button>
+    <button type="button" class="nav-item" onclick="ir('passagem',this)"><span class="nav-icon">🚌</span>Passagens</button>
+    <button type="button" class="nav-item" onclick="ir('feriados',this)"><span class="nav-icon">📅</span>Feriados Trabalhados</button>
+    <button type="button" class="nav-item" onclick="ir('semvinculo',this)"><span class="nav-icon">🔗</span>Sem Vínculo</button>
     <div class="sb-section-label">Resultado</div>
-    <div class="nav-item" onclick="finalizarCalculo()" id="nav-resumo"><span class="nav-icon">📊</span>Resumo Final</div>
-    <div class="nav-item" onclick="ir('referencias',this)"><span class="nav-icon">📖</span>Referências</div>
-  </div>
+    <button type="button" class="nav-item" onclick="finalizarCalculo()" id="nav-resumo"><span class="nav-icon">📊</span>Resumo Final</button>
+    <button type="button" class="nav-item" onclick="ir('referencias',this)"><span class="nav-icon">📖</span>Referências</button>
+  </nav>
 
   <div class="sb-total">
     <div class="sb-total-label">💼 Valor da Causa</div>
@@ -537,7 +822,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   </div>
   <!-- ALERTA PRESCRIÇÃO BIENAL -->
   <div id="alerta-bienal" style="display:none;margin-bottom:14px">
-    <div style="background:#8b1a1a;color:#fff;border-radius:3px;padding:16px 20px;border-left:4px solid #ff4444">
+    <div style="background:var(--danger-solid);color:#fff;border-radius:3px;padding:16px 20px;border-left:4px solid var(--danger)">
       <div style="font-size:1rem;font-weight:700;margin-bottom:6px">
         ⛔ PRESCRIÇÃO BIENAL — AÇÃO EXTINTA
       </div>
@@ -550,19 +835,19 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
 
   <!-- OVERLAY DE BLOQUEIO -->
   <div id="overlay-bienal" style="display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);align-items:center;justify-content:center;flex-direction:column">
-    <div style="background:#1a1816;border:2px solid #8b1a1a;border-radius:4px;padding:36px 48px;max-width:520px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.7)">
+    <div style="background:var(--card);border:2px solid var(--danger-solid);border-radius:4px;padding:36px 48px;max-width:520px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.7)">
       <div style="font-size:3rem;margin-bottom:16px">⛔</div>
-      <div style="font-family:Georgia,serif;font-size:1.4rem;font-weight:700;color:#ff6b6b;margin-bottom:10px">Prescrição Bienal</div>
-      <div style="font-size:.9rem;color:#d0ccc8;line-height:1.7;margin-bottom:8px">
+      <div style="font-family:Georgia,serif;font-size:1.4rem;font-weight:700;color:var(--danger);margin-bottom:10px">Prescrição Bienal</div>
+      <div style="font-size:.9rem;color:var(--ch5);line-height:1.7;margin-bottom:8px">
         A demissão ocorreu em <strong id="bienal-dem-data" style="color:#fff">—</strong>.<br>
-        O prazo de 2 anos para ajuizar ação trabalhista expirou em <strong id="bienal-limite-data" style="color:#ff6b6b">—</strong>.
+        O prazo de 2 anos para ajuizar ação trabalhista expirou em <strong id="bienal-limite-data" style="color:var(--danger)">—</strong>.
       </div>
-      <div style="font-size:.78rem;color:#8a8680;margin-bottom:24px">Art. 7º, XXIX CF/88 — Prescrição bienal</div>
+      <div style="font-size:.78rem;color:var(--ch4);margin-bottom:24px">Art. 7º, XXIX CF/88 — Prescrição bienal</div>
       <div style="display:flex;gap:12px;justify-content:center">
-        <button onclick="fecharOverlayBienal()" style="background:transparent;border:1.5px solid rgba(255,255,255,.2);color:#b0b0b0;padding:10px 24px;border-radius:2px;cursor:pointer;font-size:.8rem">
+        <button onclick="fecharOverlayBienal()" style="background:transparent;border:1.5px solid rgba(255,255,255,.2);color:var(--ch4);padding:10px 24px;border-radius:9px;cursor:pointer;font-size:.8rem">
           Entendi — Fechar
         </button>
-        <button onclick="limparDemissaoBienal()" style="background:#8b1a1a;border:none;color:#fff;padding:10px 24px;border-radius:2px;cursor:pointer;font-size:.8rem;font-weight:600">
+        <button onclick="limparDemissaoBienal()" style="background:var(--danger-solid);border:none;color:#fff;padding:10px 24px;border-radius:9px;cursor:pointer;font-size:.8rem;font-weight:600">
           ✕ Corrigir a Data
         </button>
       </div>
@@ -693,7 +978,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   <!-- Painel informativo preenchido automaticamente -->
   <div class="card" style="border-top-color:var(--bo)">
     <div class="card-title">Referência — Dados do Contrato</div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--ch2);border-radius:2px;overflow:hidden">
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--ch2);border-radius:9px;overflow:hidden">
       <div style="padding:12px 14px;background:var(--ch1);border-right:1px solid var(--ch2)">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:4px">Salário para Cálculo</div>
         <div style="font-size:1.05rem;font-weight:700;color:var(--bo)" id="fer-info-sal">—</div>
@@ -733,7 +1018,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div class="card-title" style="color:var(--success)">Férias Adquiridas / Integrais</div>
     <div class="alert alert-ok">Período(s) aquisitivo(s) completo(s) de 12 meses — pago simples + 1/3. Adicione quantos períodos foram adquiridos e não gozados.</div>
     <div id="fa-rows"></div>
-    <button onclick="addFerAdq()" class="print-hide" style="background:transparent;border:1px dashed #6dd9a4;color:#6dd9a4;padding:7px 14px;border-radius:7px;cursor:pointer;font-size:.78rem;margin-top:8px">+ Adicionar Período Adquirido</button>
+    <button onclick="addFerAdq()" class="print-hide" style="background:transparent;border:1px dashed var(--success);color:var(--success);padding:7px 14px;border-radius:7px;cursor:pointer;font-size:.78rem;margin-top:8px">+ Adicionar Período Adquirido</button>
     <div class="rbox" style="margin-top:12px"><span class="rbox-label">Total Férias Adquiridas</span><span class="rbox-val" id="r-fa-total">R$ 0,00</span></div>
   </div>
 
@@ -742,8 +1027,8 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div class="card-title" style="color:var(--warn)">Férias Vencidas em Dobro (Art. 146 CLT)</div>
     <div class="alert alert-warn">Períodos que completaram 12 meses SEM gozo e passaram mais 12 meses — pagamento em DOBRO + 1/3.</div>
     <div id="fv-rows"></div>
-    <button onclick="addFerVenc()" class="print-hide" style="background:transparent;border:1px dashed #f5c76b;color:#f5c76b;padding:7px 14px;border-radius:7px;cursor:pointer;font-size:.78rem;margin-top:8px">+ Adicionar Período Vencido</button>
-    <div class="rbox" style="margin-top:12px;border-color:#f5c76b;background:rgba(243,156,18,.08)"><span class="rbox-label">Total Férias Vencidas (dobro)</span><span class="rbox-val" style="color:#f5c76b" id="r-fv-total">R$ 0,00</span></div>
+    <button onclick="addFerVenc()" class="print-hide" style="background:transparent;border:1px dashed var(--warn);color:var(--warn);padding:7px 14px;border-radius:7px;cursor:pointer;font-size:.78rem;margin-top:8px">+ Adicionar Período Vencido</button>
+    <div class="rbox" style="margin-top:12px;border-color:var(--warn);background:color-mix(in srgb, var(--warn) 13%, var(--card))"><span class="rbox-label">Total Férias Vencidas (dobro)</span><span class="rbox-val" style="color:var(--warn)" id="r-fv-total">R$ 0,00</span></div>
   </div>
 
   <div class="rbox" style="padding:14px 18px"><span class="rbox-label" style="font-size:.9rem">TOTAL GERAL DE FÉRIAS (Prop. + Adq. + Vencidas)</span><span class="rbox-val" style="font-size:1.4rem" id="r-fer-total">R$ 0,00</span></div>
@@ -759,7 +1044,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   <!-- Painel informativo — igual ao de férias -->
   <div class="card" style="border-top-color:var(--bo)">
     <div class="card-title">Referência — Dados do Contrato</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--ch2);border-radius:2px;overflow:hidden">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--ch2);border-radius:9px;overflow:hidden">
       <div style="padding:12px 16px;background:var(--ch1);border-right:1px solid var(--ch2)">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:4px">Salário para Cálculo</div>
         <div style="font-size:1.1rem;font-weight:700;color:var(--bo)" id="d13-sal">—</div>
@@ -804,7 +1089,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       <div class="field"><label>Valor Mensal FGTS (R$)</label><input id="fgts-vmes" type="text" readonly></div>
       <div class="field"><label>Meses (máx. 60)</label><input id="fgts-meses" type="number" readonly></div>
       <div class="rbox"><span class="rbox-label">FGTS Total (8%)</span><span class="rbox-val" id="r-fgts">R$ 0,00</span></div>
-      <div class="rbox" style="border-color:#f5c76b;background:rgba(243,156,18,.08)"><span class="rbox-label">Multa 40%</span><span class="rbox-val" style="color:#f5c76b" id="r-multa40">R$ 0,00</span></div>
+      <div class="rbox" style="border-color:var(--warn);background:color-mix(in srgb, var(--warn) 13%, var(--card))"><span class="rbox-label">Multa 40%</span><span class="rbox-val" style="color:var(--warn)" id="r-multa40">R$ 0,00</span></div>
     </div>
     <div id="fgts-aviso-5anos" class="alert alert-warn" style="display:none;margin-top:10px">⚠️ Contrato superior a 5 anos — FGTS limitado a <strong>60 meses</strong> conforme prazo prescricional (Art. 23 §5º Lei 8.036/90).</div>
   </div>
@@ -844,7 +1129,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div style="overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;min-width:560px">
         <thead>
-          <tr style="background:rgba(155,26,74,.08)">
+          <tr style="background:color-mix(in srgb, var(--bo) 8%, transparent)">
             <th style="padding:9px 12px;text-align:left;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border)">Dia</th>
             <th style="padding:9px 12px;text-align:center;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border)">Entrada</th>
             <th style="padding:9px 12px;text-align:center;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);border-bottom:1px solid var(--border)">Saída</th>
@@ -856,15 +1141,15 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
           <!-- gerado pelo JS -->
         </tbody>
         <tfoot>
-          <tr style="background:rgba(155,26,74,.1)">
+          <tr style="background:color-mix(in srgb, var(--bo) 10%, transparent)">
             <td colspan="4" style="padding:10px 12px;font-weight:700;font-size:.85rem;color:var(--mg3)">TOTAL SEMANAL</td>
             <td style="padding:10px 12px;text-align:center;font-weight:700;font-size:1rem;color:var(--mg3)" id="he-total-sem-h">0h 00min</td>
           </tr>
-          <tr style="background:rgba(155,26,74,.05)">
+          <tr style="background:color-mix(in srgb, var(--bo) 5%, transparent)">
             <td colspan="4" style="padding:8px 12px;font-size:.8rem;color:var(--text3)">Jornada habitual semanal</td>
             <td style="padding:8px 12px;text-align:center;font-size:.8rem;color:var(--text3)" id="he-hab-display">44h 00min</td>
           </tr>
-          <tr style="background:rgba(155,26,74,.12);border-top:2px solid var(--mg)">
+          <tr style="background:color-mix(in srgb, var(--bo) 12%, transparent);border-top:2px solid var(--mg)">
             <td colspan="4" style="padding:10px 12px;font-weight:800;color:var(--mg3)">⏰ HORAS EXTRAS SEMANAIS</td>
             <td style="padding:10px 12px;text-align:center;font-weight:800;font-size:1.1rem;color:var(--mg3)" id="he-extras-sem-h">0h 00min</td>
           </tr>
@@ -898,10 +1183,10 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       <div class="field">
         <label>Total (horas decimais)</label>
         <input id="he-banco-total" type="text" readonly placeholder="—"
-          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:2px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
+          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:9px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
       </div>
     </div>
-    <div id="he-banco-resumo" style="display:none;margin-top:12px;padding:12px 14px;background:rgba(139,20,50,.05);border:1px solid rgba(139,20,50,.2);border-radius:2px">
+    <div id="he-banco-resumo" style="display:none;margin-top:12px;padding:12px 14px;background:color-mix(in srgb, var(--bo) 5%, transparent);border:1px solid color-mix(in srgb, var(--bo) 20%, transparent);border-radius:9px">
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;font-size:.84rem">
         <div><span style="color:var(--ch4);font-size:.7rem;display:block">Valor hora normal</span><strong id="he-banco-vh">R$ 0,00</strong></div>
         <div><span style="color:var(--ch4);font-size:.7rem;display:block">Valor hora c/ adicional</span><strong id="he-banco-vhe">R$ 0,00</strong></div>
@@ -1157,7 +1442,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   <div class="card" style="border-top-color:var(--bo)">
     <div class="card-title">Quantas vezes já recebeu Seguro Desemprego?</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
-      <label id="seg-lbl-v0" onclick="segVezes(0)" style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:2px solid var(--bo);border-radius:3px;cursor:pointer;background:rgba(139,20,50,.08);color:var(--bo);font-weight:700">
+      <label id="seg-lbl-v0" onclick="segVezes(0)" style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:2px solid var(--bo);border-radius:3px;cursor:pointer;background:color-mix(in srgb, var(--bo) 8%, transparent);color:var(--bo);font-weight:700">
         <input type="radio" name="seg-vezes" id="seg-v0" value="0" checked style="accent-color:var(--bo);width:15px;height:15px">
         <div>
           <div style="font-size:.9rem">1ª vez</div>
@@ -1188,7 +1473,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   <div class="card" style="border-top-color:var(--bo)">
     <div class="card-title">Tipo de Relação de Emprego</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <label id="seg-lbl-ndom" onclick="segTipo('ndom')" style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:2px solid var(--bo);border-radius:3px;cursor:pointer;background:rgba(139,20,50,.08);font-weight:700;color:var(--bo)">
+      <label id="seg-lbl-ndom" onclick="segTipo('ndom')" style="display:flex;align-items:center;gap:10px;padding:14px 16px;border:2px solid var(--bo);border-radius:3px;cursor:pointer;background:color-mix(in srgb, var(--bo) 8%, transparent);font-weight:700;color:var(--bo)">
         <input type="radio" name="seg-tipo" id="seg-ndom" value="ndom" checked style="accent-color:var(--bo);width:16px;height:16px">
         <div>
           <div style="font-size:.9rem">Não Doméstico</div>
@@ -1219,7 +1504,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       </div>
       <div class="field">
         <label>Meses Trabalhados</label>
-        <input id="seg-meses-calc" type="number" readonly style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:2px;padding:9px 12px;color:var(--ch5);width:100%;font-family:inherit;font-size:.88rem">
+        <input id="seg-meses-calc" type="number" readonly style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:9px;padding:9px 12px;color:var(--ch5);width:100%;font-family:inherit;font-size:.88rem">
       </div>
     </div>
   </div>
@@ -1228,15 +1513,15 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
   <div class="card" style="border-top-color:var(--bo)">
     <div class="card-title">Resultado</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px">
-      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:4px">Parcelas</div>
         <div style="font-size:1.8rem;font-weight:700;color:var(--bo)" id="seg-parc-calc">—</div>
       </div>
-      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:4px">Valor por Parcela</div>
         <div style="font-size:1.2rem;font-weight:700;color:var(--ch6)" id="seg-vparc">R$ 0,00</div>
       </div>
-      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:12px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:4px">Base Legal</div>
         <div style="font-size:.8rem;font-weight:600;color:var(--ch5);line-height:1.3" id="seg-base-legal">—</div>
       </div>
@@ -1273,7 +1558,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       <div class="field">
         <label>Dias Úteis Calculados</label>
         <input id="pas-dias" type="number" readonly
-          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:2px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
+          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:9px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
       </div>
       <div class="field">
         <label>Ajuste Manual (±dias)</label>
@@ -1284,7 +1569,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     </div>
 
     <!-- Detalhamento por mês -->
-    <div id="pas-detalhe" style="display:none;margin-top:14px;border:1px solid var(--ch2);border-radius:2px;overflow:hidden">
+    <div id="pas-detalhe" style="display:none;margin-top:14px;border:1px solid var(--ch2);border-radius:9px;overflow:hidden">
       <div style="padding:8px 12px;background:var(--ch1);font-size:.65rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);border-bottom:1px solid var(--ch2)">
         Detalhamento por Mês
       </div>
@@ -1305,7 +1590,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       <div class="field">
         <label>Total de Dias Úteis (c/ ajuste)</label>
         <input id="pas-dias-final" type="number" readonly
-          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:2px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
+          style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:9px;padding:9px 12px;color:var(--bo);font-family:inherit;font-size:.88rem;width:100%;font-weight:700">
       </div>
       <div class="rbox" style="align-self:flex-end">
         <span class="rbox-label">Total Passagens</span>
@@ -1359,15 +1644,15 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <!-- Resumo dos selecionados -->
     <div class="div"></div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
-      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:3px">Feriados Selecionados</div>
         <div style="font-size:1.6rem;font-weight:700;color:var(--bo)" id="fer-fqtd">0</div>
       </div>
-      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:3px">Valor por Feriado</div>
         <div style="font-size:1.1rem;font-weight:700;color:var(--ch6)" id="fer-fvunit">R$ 0,00</div>
       </div>
-      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:2px;text-align:center">
+      <div style="padding:10px 14px;background:var(--ch1);border:1px solid var(--ch2);border-radius:9px;text-align:center">
         <div style="font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--ch4);margin-bottom:3px">Horas por Feriado</div>
         <div style="font-size:1.1rem;font-weight:700;color:var(--ch6)" id="fer-fhferiado">0h</div>
       </div>
@@ -1411,7 +1696,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     </div>
   </div>
   <div class="print-hide" style="display:flex;justify-content:flex-end;margin-top:20px;padding-top:14px;border-top:1px solid var(--ch2)">
-    <button onclick="finalizarCalculo()" class="btn btn-bo" style="font-size:.85rem;padding:10px 28px;letter-spacing:.06em;background:#6b3010;border-color:#6b3010">
+    <button onclick="finalizarCalculo()" class="btn btn-bo" style="font-size:.85rem;padding:10px 28px;letter-spacing:.06em;background:var(--warn);border-color:var(--warn)">
         ✅ Finalizar Cálculo →
       </button>
   </div>
@@ -1435,7 +1720,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
       <div><div class="r-titulo" style="font-size:1.2rem;font-weight:800;color:var(--mg3);margin-bottom:3px">CÁLCULO DE VERBAS TRABALHISTAS</div>
       <div style="color:var(--text3);font-size:.78rem">Emitido em: <span id="r-data"></span></div></div>
-      <div style="background:rgba(155,26,74,.12);color:var(--mg3);border:1px solid rgba(155,26,74,.3);border-radius:20px;padding:3px 10px;font-size:.7rem;font-weight:600">⚖️ Documento Jurídico</div>
+      <div style="background:color-mix(in srgb, var(--bo) 12%, transparent);color:var(--mg3);border:1px solid color-mix(in srgb, var(--bo) 30%, transparent);border-radius:20px;padding:3px 10px;font-size:.7rem;font-weight:600">⚖️ Documento Jurídico</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
       <div><div class="r-field-lbl" style="font-size:.65rem;color:var(--text3);text-transform:uppercase;letter-spacing:.07em">Trabalhador</div>
@@ -1528,10 +1813,10 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div class="card-title">Resumo Financeiro</div>
 
     <!-- Checkboxes das multas -->
-    <div class="print-hide" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px;background:var(--ch1);border-radius:2px;border:1px solid var(--ch2)">
+    <div class="print-hide" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px;background:var(--ch1);border-radius:9px;border:1px solid var(--ch2)">
       <div style="font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ch4);width:100%;margin-bottom:4px;font-weight:700">Incluir no cálculo:</div>
 
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:2px;background:var(--card);transition:all .18s" id="lbl-ck477"
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:9px;background:var(--card);transition:all .18s" id="lbl-ck477"
         onclick="toggleMulta('ck477')">
         <input type="checkbox" id="ck477" checked style="accent-color:var(--bo);width:14px;height:14px">
         <div>
@@ -1540,7 +1825,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
         </div>
       </label>
 
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:2px;background:var(--card);transition:all .18s" id="lbl-ck467"
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:9px;background:var(--card);transition:all .18s" id="lbl-ck467"
         onclick="toggleMulta('ck467')">
         <input type="checkbox" id="ck467" checked style="accent-color:var(--bo);width:14px;height:14px">
         <div>
@@ -1549,7 +1834,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
         </div>
       </label>
 
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:2px;background:var(--card);transition:all .18s" id="lbl-ckhon"
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.83rem;color:var(--ch5);padding:7px 12px;border:1.5px solid var(--ch2);border-radius:9px;background:var(--card);transition:all .18s" id="lbl-ckhon"
         onclick="toggleMulta('ckhon')">
         <input type="checkbox" id="ckhon" checked style="accent-color:var(--bo);width:14px;height:14px">
         <div>
@@ -1607,7 +1892,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
       <span>✍️ Declaração do Solicitante</span>
       <!-- Checkbox igual às multas 477/467 -->
       <label onclick="toggleDeclaracao()" id="lbl-ckdecl"
-        style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:.8rem;color:var(--ch5);padding:5px 10px;border:1.5px solid var(--ch2);border-radius:2px;background:var(--card);transition:all .18s;font-weight:400;text-transform:none;letter-spacing:0">
+        style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:.8rem;color:var(--ch5);padding:5px 10px;border:1.5px solid var(--ch2);border-radius:9px;background:var(--card);transition:all .18s;font-weight:400;text-transform:none;letter-spacing:0">
         <input type="checkbox" id="ckdecl" checked style="accent-color:var(--bo);width:14px;height:14px">
         <div>
           <div style="font-weight:600;font-size:.8rem">Incluir declaração no documento</div>
@@ -1620,7 +1905,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')
     <div id="bloco-assinatura-print">
 
       <!-- Declaração — texto simples e direto -->
-      <div id="obs-print-area" style="padding:11px 15px;background:var(--ch1);border:1px solid var(--ch2);border-left:4px solid var(--bo);border-radius:2px;margin-bottom:20px">
+      <div id="obs-print-area" style="padding:11px 15px;background:var(--ch1);border:1px solid var(--ch2);border-left:4px solid var(--bo);border-radius:9px;margin-bottom:20px">
         <div style="font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--bo);margin-bottom:5px">DECLARAÇÃO</div>
         <div id="obs-print-texto" style="font-size:.82rem;color:var(--ch6);line-height:1.7">
           As informações contidas neste documento foram fornecidas exclusivamente por
@@ -1896,7 +2181,7 @@ function mostrarAlertaPrescricao(input, limite){
     banner=document.createElement('div');
     banner.id='banner-prescricao';
     banner.style.cssText='position:fixed;top:62px;left:0;right:0;z-index:999;'
-      +'background:#7a4a00;color:#fff;padding:10px 20px;font-size:.82rem;'
+      +'background:var(--warn);color:#fff;padding:10px 20px;font-size:.82rem;'
       +'display:flex;align-items:center;justify-content:space-between;'
       +'box-shadow:0 3px 12px rgba(0,0,0,.3);';
     document.body.appendChild(banner);
@@ -1905,7 +2190,7 @@ function mostrarAlertaPrescricao(input, limite){
     +fmtDataBR(limite)+' (limite de 5 anos — Art. 7º XXIX CF/88). '
     +'Créditos anteriores a esta data estão prescritos.'
     +'<button onclick="esconderAlertaPrescricao()" style="background:transparent;border:1px solid rgba(255,255,255,.4);'
-    +'color:#fff;border-radius:2px;padding:3px 10px;cursor:pointer;margin-left:14px;font-size:.76rem">✕ Fechar</button>';
+    +'color:#fff;border-radius:9px;padding:3px 10px;cursor:pointer;margin-left:14px;font-size:.76rem">✕ Fechar</button>';
   banner.style.display='flex';
   setTimeout(()=>esconderAlertaPrescricao(),6000);
 }
@@ -1950,6 +2235,7 @@ function ir(id, el){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('section-'+id).classList.add('active');
   if(el) el.classList.add('active');
+  document.getElementById("cvt-steps-toggle").setAttribute("aria-expanded", "false");
   if(id==='horas') initHEDias();
   window.scrollTo(0,0);
 }
@@ -2016,7 +2302,7 @@ function toggleMulta(id){
     if(!el||!lbl) return;
     if(el.checked){
       lbl.style.borderColor='var(--bo)';
-      lbl.style.background='rgba(139,20,50,.06)';
+      lbl.style.background='color-mix(in srgb, var(--bo) 6%, transparent)';
     } else {
       lbl.style.borderColor='var(--ch2)';
       lbl.style.background='var(--card)';
@@ -2429,7 +2715,7 @@ function addFerVenc(){
     <div class="field"><label>Início Venc. ${fvCount}</label><input type="date" class="fv-ini" oninput="calcFerVenc()"></div>
     <div class="field"><label>Fim Venc. ${fvCount}</label><input type="date" class="fv-fim" oninput="calcFerVenc()"></div>
     <div class="field"><label>Avos</label><input type="number" class="fv-avos" readonly style="background:var(--input-bg);border:1.5px solid var(--input-border);border-radius:8px;padding:9px 12px;color:var(--text);width:100%;opacity:.6"></div>
-    <div class="rbox" style="align-self:flex-end;border-color:#f5c76b"><span class="rbox-label">Vencidas ${fvCount} (dobro)</span><span class="rbox-val fv-res" style="font-size:1rem;color:#f5c76b">R$ 0,00</span></div>
+    <div class="rbox" style="align-self:flex-end;border-color:var(--warn)"><span class="rbox-label">Vencidas ${fvCount} (dobro)</span><span class="rbox-val fv-res" style="font-size:1rem;color:var(--warn)">R$ 0,00</span></div>
   </div>`;
   document.getElementById('fv-rows').appendChild(d);
 }
@@ -2469,7 +2755,7 @@ function addD13(){
     + '<div class="fg fg-4">'
     + '<div class="field"><label>Data Inicial</label><input type="date" class="d13-ini" oninput="calcD13Total()"></div>'
     + '<div class="field"><label>Data Final</label><input type="date" class="d13-fim" oninput="calcD13Total()"></div>'
-    + '<div class="field"><label>Avos</label><input type="number" class="d13-avos" readonly style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:2px;padding:9px 12px;color:var(--ch5);width:100%;font-family:inherit;font-size:.88rem"></div>'
+    + '<div class="field"><label>Avos</label><input type="number" class="d13-avos" readonly style="background:var(--ch1);border:1.5px solid var(--ch2);border-radius:9px;padding:9px 12px;color:var(--ch5);width:100%;font-family:inherit;font-size:.88rem"></div>'
     + '<div class="rbox" style="align-self:flex-end"><span class="rbox-label">13º — '+tipo+'</span><span class="rbox-val d13-res" style="font-size:1rem">R$ 0,00</span></div>'
     + '</div>';
   while(h.firstChild) d.appendChild(h.firstChild);
@@ -2818,10 +3104,10 @@ function segTipo(tipo){
   const infoEl=document.getElementById('seg-regra-info');
   if(tipo==='dom'){
     if(lblNdom){ lblNdom.style.borderWidth='1.5px'; lblNdom.style.borderColor='var(--ch3)'; lblNdom.style.background='transparent'; lblNdom.style.color='var(--ch5)'; }
-    if(lblDom){ lblDom.style.borderWidth='2px'; lblDom.style.borderColor='var(--bo)'; lblDom.style.background='rgba(139,20,50,.08)'; lblDom.style.color='var(--bo)'; }
+    if(lblDom){ lblDom.style.borderWidth='2px'; lblDom.style.borderColor='var(--bo)'; lblDom.style.background='color-mix(in srgb, var(--bo) 8%, transparent)'; lblDom.style.color='var(--bo)'; }
     // sem texto descritivo
   } else {
-    if(lblNdom){ lblNdom.style.borderWidth='2px'; lblNdom.style.borderColor='var(--bo)'; lblNdom.style.background='rgba(139,20,50,.08)'; lblNdom.style.color='var(--bo)'; }
+    if(lblNdom){ lblNdom.style.borderWidth='2px'; lblNdom.style.borderColor='var(--bo)'; lblNdom.style.background='color-mix(in srgb, var(--bo) 8%, transparent)'; lblNdom.style.color='var(--bo)'; }
     if(lblDom){ lblDom.style.borderWidth='1.5px'; lblDom.style.borderColor='var(--ch3)'; lblDom.style.background='transparent'; lblDom.style.color='var(--ch5)'; }
     // sem texto descritivo
   }
@@ -2834,16 +3120,16 @@ function segVezes(n){
     if(!lbl) return;
     if(i===n){
       if(i===3){
-        lbl.style.cssText='display:flex;align-items:center;gap:8px;padding:10px 12px;border:2px solid #e74c3c;border-radius:3px;cursor:pointer;background:rgba(192,57,43,.1);color:#c0392b;font-weight:700';
+        lbl.style.cssText='display:flex;align-items:center;gap:8px;padding:10px 12px;border:2px solid var(--danger);border-radius:3px;cursor:pointer;background:color-mix(in srgb, var(--danger) 10%, var(--card));color:var(--danger);font-weight:700';
       } else {
         lbl.style.borderWidth='2px'; lbl.style.borderColor='var(--bo)';
-        lbl.style.background='rgba(139,20,50,.08)'; lbl.style.color='var(--bo)'; lbl.style.fontWeight='700';
+        lbl.style.background='color-mix(in srgb, var(--bo) 8%, transparent)'; lbl.style.color='var(--bo)'; lbl.style.fontWeight='700';
       }
     } else {
       lbl.style.borderWidth='1.5px';
-      lbl.style.borderColor= i===3 ? '#e0b0ac' : 'var(--ch3)';
+      lbl.style.borderColor= i===3 ? 'var(--danger)' : 'var(--ch3)';
       lbl.style.background='transparent';
-      lbl.style.color= i===3 ? '#c0392b' : 'var(--ch5)'; lbl.style.fontWeight='';
+      lbl.style.color= i===3 ? 'var(--danger)' : 'var(--ch5)'; lbl.style.fontWeight='';
     }
   });
   const bloqueio=(n===3);
@@ -3052,7 +3338,7 @@ function calcFeriados(){
       const dataStr=f.dt.toLocaleDateString('pt-BR');
       const isWeekend=f.dt.getDay()===0||f.dt.getDay()===6;
       return '<label id="flab-'+i+'" style="display:flex;align-items:center;gap:10px;'
-        +'padding:10px 13px;border:1.5px solid var(--ch2);border-radius:2px;'
+        +'padding:10px 13px;border:1.5px solid var(--ch2);border-radius:9px;'
         +'cursor:pointer;transition:all .15s;background:var(--card);'
         +(isWeekend?'opacity:.6;':'')
         +'" onclick="toggleFeriado('+i+','+vFeriado+')">'
@@ -3087,7 +3373,7 @@ function calcTotalFeriados(){
     if(lab){
       if(cb.checked){
         lab.style.borderColor='var(--bo)';
-        lab.style.background='rgba(139,20,50,.06)';
+        lab.style.background='color-mix(in srgb, var(--bo) 6%, transparent)';
         lab.style.color='var(--bo)';
       } else {
         lab.style.borderColor='var(--ch2)';
@@ -3536,7 +3822,7 @@ function toggleDeclaracao(){
     bloco.style.display=ck.checked?'block':'none';
     if(lbl){
       lbl.style.borderColor=ck.checked?'var(--bo)':'var(--ch2)';
-      lbl.style.background=ck.checked?'#fdf7f8':'var(--card)';
+      lbl.style.background=ck.checked?'var(--bo-faint2)':'var(--card)';
       lbl.style.color=ck.checked?'var(--bo)':'var(--ch5)';
     }
   },10);
@@ -3661,7 +3947,7 @@ function bloquearEdicao(){
   const sbNav=document.querySelector('.sb-nav');
   if(sbNav){
     const aviso=document.createElement('div');
-    aviso.style.cssText='margin:10px 6px 0;padding:8px 10px;background:rgba(139,20,50,.15);border:1px solid rgba(139,20,50,.3);border-radius:2px;font-size:.68rem;color:#e8b4c0;line-height:1.5';
+    aviso.style.cssText='margin:10px 6px 0;padding:8px 10px;background:color-mix(in srgb, var(--bo) 15%, transparent);border:1px solid color-mix(in srgb, var(--bo) 30%, transparent);border-radius:9px;font-size:.68rem;color:var(--bo);line-height:1.5';
     aviso.innerHTML='🔒 <strong>Cálculo finalizado.</strong><br>Para novo cálculo, clique em <strong>Limpar</strong>.';
     sbNav.insertBefore(aviso, sbNav.firstChild);
   }
@@ -3787,39 +4073,39 @@ document.addEventListener('DOMContentLoaded',()=>{
 </script>
 <!-- ═══ MODAL: CONFIRMAR FINALIZAR CÁLCULO ═══ -->
 <div id="modal-confirmar-finalizar" style="display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.8);backdrop-filter:blur(5px);align-items:center;justify-content:center">
-  <div style="background:#1a1816;border:1px solid #3a3835;border-top:4px solid #8b6010;border-radius:4px;padding:36px 44px;width:480px;max-width:95vw;box-shadow:0 24px 70px rgba(0,0,0,.7);text-align:center">
+  <div style="background:var(--card);border:1px solid var(--ch2);border-top:4px solid var(--warn);border-radius:4px;padding:36px 44px;width:480px;max-width:95vw;box-shadow:0 24px 70px rgba(0,0,0,.7);text-align:center">
 
     <!-- Ícone -->
     <div style="font-size:3rem;margin-bottom:14px;filter:drop-shadow(0 0 12px rgba(200,140,0,.5))">⚠️</div>
 
     <!-- Título -->
-    <div style="font-family:'Crimson Pro',Georgia,serif;font-size:1.4rem;font-weight:700;color:#e8d8b0;margin-bottom:10px;letter-spacing:.01em">
+    <div style="font-family:Manrope,system-ui,sans-serif;font-size:1.4rem;font-weight:700;color:var(--warn);margin-bottom:10px;letter-spacing:.01em">
       Finalizar este Cálculo?
     </div>
 
     <!-- Aviso principal -->
-    <div style="background:rgba(139,96,16,.15);border:1px solid rgba(139,96,16,.4);border-radius:3px;padding:14px 18px;margin-bottom:16px;font-size:.88rem;color:#e8d8b0;line-height:1.7;text-align:left">
+    <div style="background:color-mix(in srgb, var(--warn) 13%, var(--card));border:1px solid color-mix(in srgb, var(--warn) 13%, var(--card));border-radius:3px;padding:14px 18px;margin-bottom:16px;font-size:.88rem;color:var(--warn);line-height:1.7;text-align:left">
       <strong>⚠️ Atenção — leia antes de confirmar:</strong><br><br>
       Ao confirmar, este cálculo será <strong>finalizado</strong> e os campos de preenchimento serão <strong>bloqueados para edição</strong>.<br><br>
       O Resumo Final e a opção de imprimir serão liberados.<br><br>
-      <span style="color:#ffb060;font-size:.82rem">Certifique-se de que todos os dados estão corretos antes de prosseguir.</span>
+      <span style="color:var(--warn);font-size:.82rem">Certifique-se de que todos os dados estão corretos antes de prosseguir.</span>
     </div>
 
     <!-- Aviso secundário -->
-    <div style="font-size:.76rem;color:rgba(200,196,188,.45);margin-bottom:22px;line-height:1.5">
+    <div style="font-size:.76rem;color:var(--ch4);margin-bottom:22px;line-height:1.5">
       Para fazer um novo cálculo após finalizar, utilize o botão <strong>"Limpar"</strong>.
     </div>
 
     <!-- Botões -->
     <div style="display:flex;gap:12px;justify-content:center">
       <button onclick="cancelarFinalizar()"
-        style="padding:11px 32px;background:transparent;border:1.5px solid rgba(255,255,255,.18);border-radius:2px;color:#b8b4ae;cursor:pointer;font-size:.85rem;font-weight:600;letter-spacing:.05em;transition:all .18s"
-        onmouseover="this.style.background='rgba(255,255,255,.07)'" onmouseout="this.style.background='transparent'">
+        style="padding:11px 32px;background:transparent;border:1.5px solid var(--ch3);border-radius:9px;color:var(--ch5);cursor:pointer;font-size:.85rem;font-weight:600;letter-spacing:.05em;transition:all .18s"
+        onmouseover="this.style.background='var(--ch1)'" onmouseout="this.style.background='transparent'">
         ← Voltar e Revisar
       </button>
       <button onclick="confirmarFinalizar()"
-        style="padding:11px 36px;background:#8b1432;border:none;border-radius:2px;color:#fff;cursor:pointer;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 4px 16px rgba(139,20,50,.45);transition:all .18s"
-        onmouseover="this.style.background='#a01840'" onmouseout="this.style.background='#8b1432'">
+        style="padding:11px 36px;background:var(--bo);border:none;border-radius:9px;color:#fff;cursor:pointer;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 4px 16px color-mix(in srgb, var(--bo) 45%, transparent);transition:all .18s"
+        onmouseover="this.style.background='var(--bo2)'" onmouseout="this.style.background='var(--bo)'">
         ✅ Confirmar e Ver Resumo
       </button>
     </div>
@@ -3828,12 +4114,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 <!-- ═══ MODAL: DADOS DO ESCRITÓRIO ═══ -->
 <div id="modal-escritorio" style="display:none;position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);align-items:center;justify-content:center">
-  <div style="background:#1e1c1a;border:1px solid #3a3835;border-top:3px solid #8b1432;border-radius:3px;padding:28px 36px;width:560px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)">
+  <div style="background:var(--card);border:1px solid var(--ch2);border-top:3px solid var(--bo);border-radius:3px;padding:28px 36px;width:560px;max-width:95vw;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
-      <div style="font-family:'Crimson Pro',Georgia,serif;font-size:1.2rem;font-weight:700;color:#e8e4de">🏛️ Dados do Escritório</div>
-      <button onclick="fecharModalEscritorio()" style="background:transparent;border:none;color:#7a7872;cursor:pointer;font-size:1.3rem">✕</button>
+      <div style="font-family:Manrope,system-ui,sans-serif;font-size:1.2rem;font-weight:700;color:var(--ch7)">🏛️ Dados do Escritório</div>
+      <button onclick="fecharModalEscritorio()" style="background:transparent;border:none;color:var(--ch4);cursor:pointer;font-size:1.3rem">✕</button>
     </div>
-    <div style="font-size:.7rem;color:rgba(200,196,188,.4);margin-bottom:18px;line-height:1.5">
+    <div style="font-size:.7rem;color:var(--ch4);margin-bottom:18px;line-height:1.5">
       Esses dados aparecem no rodapé do documento impresso como responsável pelo cálculo.<br>
       Os dados são salvos neste navegador, associados à sua conta, e aparecem no rodapé do documento impresso.
     </div>
@@ -3842,33 +4128,33 @@ document.addEventListener('DOMContentLoaded',()=>{
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
 
       <div style="grid-column:1/-1">
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Nome do Escritório / Empresa *</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Nome do Escritório / Empresa *</label>
         <input id="esc-nome" type="text" placeholder="Ex: Escritório Jurídico Souza & Associados"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">CNPJ / CPF</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">CNPJ / CPF</label>
         <input id="esc-cnpj" type="text" placeholder="00.000.000/0001-00"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Responsável / Profissional</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Responsável / Profissional</label>
         <input id="esc-responsavel" type="text" placeholder="Ex: Dr. Carlos Souza — OAB/CE 12345"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
       <div style="grid-column:1/-1">
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Endereço</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Endereço</label>
         <input id="esc-endereco" type="text" placeholder="Ex: Rua das Flores, 123 — Centro"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Estado *</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Estado *</label>
         <select id="esc-estado" onchange="popularCidades()"
-          style="width:100%;padding:9px 12px;background:#2a2825;border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--input-bg);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
           <option value="">Selecione o estado...</option>
           <option value="AC">Acre (AC)</option>
           <option value="AL">Alagoas (AL)</option>
@@ -3901,32 +4187,32 @@ document.addEventListener('DOMContentLoaded',()=>{
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Cidade *</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Cidade *</label>
         <select id="esc-cidade"
-          style="width:100%;padding:9px 12px;background:#2a2825;border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--input-bg);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
           <option value="">Selecione o estado primeiro...</option>
         </select>
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">Telefone / WhatsApp</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">Telefone / WhatsApp</label>
         <input id="esc-telefone" type="text" placeholder="(88) 99999-9999"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
       <div>
-        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(200,196,188,.45);margin-bottom:4px">E-mail</label>
+        <label style="display:block;font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ch4);margin-bottom:4px">E-mail</label>
         <input id="esc-email" type="text" placeholder="contato@escritorio.com.br"
-          style="width:100%;padding:9px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:2px;color:#e8e4de;font-size:.88rem;outline:none;box-sizing:border-box">
+          style="width:100%;padding:9px 12px;background:var(--ch1);border:1px solid var(--ch3);border-radius:9px;color:var(--ch7);font-size:.88rem;outline:none;box-sizing:border-box">
       </div>
 
     </div>
 
-    <div id="esc-erro" style="display:none;margin-top:12px;color:#e8a0a0;font-size:.76rem;text-align:center"></div>
+    <div id="esc-erro" style="display:none;margin-top:12px;color:var(--danger);font-size:.76rem;text-align:center"></div>
 
     <div style="display:flex;gap:10px;margin-top:20px">
-      <button onclick="fecharModalEscritorio()" style="flex:1;padding:10px;background:transparent;border:1px solid rgba(255,255,255,.15);border-radius:2px;color:#b8b4ae;cursor:pointer;font-size:.8rem">Cancelar</button>
-      <button onclick="salvarEscritorio()" style="flex:2;padding:10px;background:#8b1432;border:none;border-radius:2px;color:#fff;font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer">💾 Salvar Dados</button>
+      <button onclick="fecharModalEscritorio()" style="flex:1;padding:10px;background:transparent;border:1px solid var(--ch3);border-radius:9px;color:var(--ch5);cursor:pointer;font-size:.8rem">Cancelar</button>
+      <button onclick="salvarEscritorio()" style="flex:2;padding:10px;background:var(--bo);border:none;border-radius:9px;color:#fff;font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer">💾 Salvar Dados</button>
     </div>
   </div>
 </div>

@@ -222,7 +222,7 @@ A aba **Admin** só aparece para o administrador. Ela permite conceder acesso in
 
 No cartão do usuário, o seletor **Nível** muda as permissões individuais. As demais ações têm estes efeitos:
 
-- **Permitir IA:** liga/desliga o uso da análise por IA para aquela conta. O indicador também mostra o consumo mensal; a franquia padrão exibida é quatro análises por mês para os usuários comuns.
+- **Permitir Acesso às Calculadoras Jurídicas:** libera ou bloqueia o módulo jurídico para a conta selecionada. A permissão é individual e independente do plano.
 - **Nome:** corrige o nome de exibição do acesso.
 - **Apagar dados:** remove os dados financeiros daquele usuário. A confirmação avisa que a operação não pode ser desfeita.
 - **Suspender/Reativar:** bloqueia ou libera o login do usuário.
