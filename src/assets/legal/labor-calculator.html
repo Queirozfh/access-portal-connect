@@ -1019,11 +1019,12 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="card">
     <div class="card-title">Reflexos do Aviso Prévio</div>
     <div class="fg fg-2" style="gap:10px">
-      <div class="rbox"><span class="rbox-label">Reflexo Férias s/ Aviso (1 avo)</span><span class="rbox-val" id="r-av-fer">R$ 0,00</span></div>
-      <div class="rbox"><span class="rbox-label">Reflexo 13º s/ Aviso (1 avo)</span><span class="rbox-val" id="r-av-13">R$ 0,00</span></div>
+      <div class="rbox"><span class="rbox-label">Férias sobre avos adicionais do aviso (<span id="r-av-fer-avos">0</span>/12)</span><span class="rbox-val" id="r-av-fer">R$ 0,00</span></div>
+      <div class="rbox"><span class="rbox-label">13º sobre avos adicionais do aviso (<span id="r-av-13-avos">0</span>/12)</span><span class="rbox-val" id="r-av-13">R$ 0,00</span></div>
       <div class="rbox"><span class="rbox-label">Reflexo FGTS s/ Aviso (8%)</span><span class="rbox-val" id="r-av-fgts">R$ 0,00</span></div>
       <div class="rbox"><span class="rbox-label">Reflexo Multa 40% s/ Aviso</span><span class="rbox-val" id="r-av-multa">R$ 0,00</span></div>
     </div>
+    <p class="alert alert-info" style="margin-top:12px">Um avo exige ao menos 15 dias: no mês do ano civil para o 13º e no mês do período aquisitivo para férias. A projeção do aviso só acrescenta os avos que efetivamente se completarem. Ao informar férias e 13º manualmente, encerre os períodos na data da demissão para não contar esses avos duas vezes.</p>
   </div>
   <div class="print-hide" style="display:flex;justify-content:flex-end;margin-top:20px;padding-top:14px;border-top:1px solid var(--ch2)">
     <button onclick="irPx('ferias')" class="btn btn-bo" style="font-size:.78rem;padding:9px 22px;letter-spacing:.06em">Próximo: Férias →</button>
@@ -2104,13 +2105,13 @@ const diffM = (d1,d2) => {
   return Math.max(0,m);
 };
 
-// calcAvos: conta avos conforme CLT Art.130
-// Regra: mês com 15 dias ou mais trabalhados = 1 avo completo
-// Máximo: 12 avos
-function calcAvos(d1,d2){
+// Cada mês-calendário com ao menos 15 dias dentro do período vale um avo.
+// O limite de 12 só se aplica a um período manual; o aviso compara toda a vigência.
+function contarAvosCalendario(d1,d2){
   const a1=toYMD(d1), a2=toYMD(d2);
   if(!a1||!a2) return 0;
   const ini=new Date(a1+'T12:00:00'), fim=new Date(a2+'T12:00:00');
+  if(fim<ini) return 0;
 
   let avos=0;
   // Percorre mês a mês do período
@@ -2132,9 +2133,34 @@ function calcAvos(d1,d2){
 
     // Próximo mês
     cur.setMonth(cur.getMonth()+1);
-    if(avos>=12) break;
   }
-  return Math.min(12, avos);
+  return avos;
+}
+function contarAvosAquisitivo(d1,d2){
+  const a1=toYMD(d1),a2=toYMD(d2);
+  if(!a1||!a2)return 0;
+  const ini=new Date(a1+'T12:00:00'),fim=new Date(a2+'T12:00:00');
+  if(fim<ini)return 0;
+  const aniversario=meses=>{
+    const ano=ini.getFullYear(),mes=ini.getMonth()+meses;
+    const ultimo=new Date(ano,mes+1,0).getDate();
+    return new Date(ano,mes,Math.min(ini.getDate(),ultimo),12);
+  };
+  const limite=new Date(fim);limite.setDate(limite.getDate()+1);
+  let avos=0;
+  while(aniversario(avos+1)<=limite&&avos<1200)avos++;
+  const parcial=aniversario(avos);
+  if(Math.round((fim-parcial)/86400000)+1>=15)avos++;
+  return avos;
+}
+function calcAvos(d1,d2){return Math.min(12,contarAvosAquisitivo(d1,d2));}
+function calcAvosCalendario(d1,d2){return Math.min(12,contarAvosCalendario(d1,d2));}
+function fimAvisoProjetado(demissao,dias){
+  const data=toYMD(demissao);
+  if(!data||!Number.isFinite(dias)||dias<=0)return '';
+  const fim=new Date(data+'T12:00:00');
+  fim.setDate(fim.getDate()+dias);
+  return `${fim.getFullYear()}-${String(fim.getMonth()+1).padStart(2,'0')}-${String(fim.getDate()).padStart(2,'0')}`;
 }
 const diffD = (d1,d2) => {
   const a1=toYMD(d1), a2=toYMD(d2);
@@ -2683,12 +2709,21 @@ function calcAviso(){
   const sal=n('salario'), dias=n('av-dias')||30, vdia=sal/30;
   sv('av-vdia', vdia ? fmt(vdia) : '');
   V.aviso=(vdia*dias);
-  const fer1avo=(V.aviso/12)*(4/3);
-  const d131avo=V.aviso/12;
+  const adm=s('admissao'), dem=s('demissao'), projetado=fimAvisoProjetado(dem,dias);
+  V.avFerAvos=adm&&dem&&projetado
+    ? Math.max(0,contarAvosAquisitivo(adm,projetado)-contarAvosAquisitivo(adm,dem)) : 0;
+  V.avD13Avos=adm&&dem&&projetado
+    ? Math.max(0,contarAvosCalendario(adm,projetado)-contarAvosCalendario(adm,dem)) : 0;
+  const fer1avo=sal*(V.avFerAvos/12)*(4/3);
+  const d131avo=sal*(V.avD13Avos/12);
+  V.avFerias=fer1avo;
+  V.avDecimo=d131avo;
   V.avRefer=fer1avo+d131avo;
   V.avFgts=V.aviso*0.08;
   V.avMulFgts=V.avFgts*0.4;
   st('r-aviso',fmt(V.aviso));
+  st('r-av-fer-avos',V.avFerAvos);
+  st('r-av-13-avos',V.avD13Avos);
   st('r-av-fer',fmt(fer1avo));
   st('r-av-13',fmt(d131avo));
   st('r-av-fgts',fmt(V.avFgts));
@@ -2795,7 +2830,7 @@ function calcD13Total(){
   document.querySelectorAll('.d13-row').forEach(row=>{
     const ini=row.querySelector('.d13-ini')?.value;
     const fim=row.querySelector('.d13-fim')?.value;
-    const avos=calcAvos(ini,fim);
+    const avos=calcAvosCalendario(ini,fim);
     row.querySelector('.d13-avos').value=avos;
     const v=sal*(avos/12);
     total+=v;
@@ -3517,7 +3552,7 @@ function calcSVD13(){
   const sal=n('salario'); let total=0;
   document.querySelectorAll('.svd-row').forEach(row=>{
     const ini=row.querySelector('.svd-ini')?.value, fim=row.querySelector('.svd-fim')?.value;
-    const avos=calcAvos(ini,fim);
+    const avos=calcAvosCalendario(ini,fim);
     row.querySelector('.svd-avos').value=avos;
     const v=sal*(avos/12); total+=v;
     row.querySelector('.svd-res').textContent=fmt(v);
@@ -3580,11 +3615,11 @@ function calcResumo(){
      r:`${per('av-ini','av-fim')} · ${n('av-anos')||0} ano(s) completo(s) · ${n('av-dias')||30} dias`,
      v:V.aviso, k:'ck-aviso'},
     {l:'Reflexo de Férias s/ Aviso Prévio',
-     r:'1 avo — 1/12 × (4/3)',
-     v:V.aviso>0?(V.aviso/12)*(4/3):0, k:'ck-aviso'},
+     r:`${V.avFerAvos||0} avo(s) novo(s) · salário × avos/12 × (4/3)`,
+     v:V.aviso>0?V.avFerias:0, k:'ck-aviso'},
     {l:'Reflexo de 13º s/ Aviso Prévio',
-     r:'1 avo — 1/12',
-     v:V.aviso>0?V.aviso/12:0, k:'ck-aviso'},
+     r:`${V.avD13Avos||0} avo(s) novo(s) · salário × avos/12`,
+     v:V.aviso>0?V.avDecimo:0, k:'ck-aviso'},
     {l:'Reflexo do FGTS s/ Aviso Prévio',
      r:'8% sobre o valor do aviso',
      v:V.avFgts, k:'ck-aviso'},
