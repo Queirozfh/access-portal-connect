@@ -80,20 +80,19 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     return shell(`<p class="legal-intro">Registre os períodos anuais de trabalho, estudo e leitura, depois informe a data prevista para progressão. O cálculo segue a estrutura da calculadora fornecida, com conferência separada por ano.</p>
       <form class="legal-form" data-legal-form="remission">
         <div class="legal-remission-section"><div class="legal-remission-heading"><div><span class="eyebrow">01 · REGISTROS</span><h3>Remições por ano</h3></div><button class="btn secondary" type="button" data-remission-add>+ Adicionar ano</button></div>
-          <p class="legal-intro">Informe cada ano uma vez. Até 12 livros por ano; os períodos certificados devem ser conferidos nos autos.</p>
+          <p class="legal-intro">Informe cada ano uma vez. As horas de diploma são parte das horas de estudo do mesmo ano e servem somente para calcular o bônus de 1/3.</p>
           <div class="legal-remission-rows" data-remission-rows>${remissionRow(today.getFullYear())}</div>
         </div>
         <div class="legal-remission-section"><span class="eyebrow">02 · DATAS E CRITÉRIOS</span><h3>Projeção da progressão</h3><div class="legal-form-grid">
           <label class="field"><span>Data de hoje</span><input name="today" type="date" value="${localToday}" required></label>
           <label class="field"><span>Data prevista para progressão</span><input name="progression" type="date" value="${localToday}" required></label>
-          <label class="field legal-full-row"><span>Conclusão certificada de etapa de ensino durante a execução</span><select name="completion"><option value="no">Não</option><option value="yes">Sim · acréscimo de 1/3 sobre os dias de estudo</option></select></label>
         </div></div>
         <div class="legal-remission-actions"><button class="btn primary" type="submit">Calcular atualização</button><button class="btn secondary" type="button" data-remission-clear>Limpar</button></div>
       </form><div data-legal-result="remission">${legalState.results.remission||""}</div>
-      <p class="notice legal-disclaimer">Fórmula-base: ⌊dias de trabalho ÷ 3⌋ + ⌊horas de estudo ÷ 12⌋ + (livros × 4), somados por ano. Estudo exige horas distribuídas em pelo menos três dias. Leitura depende de reconhecimento e da regra aplicável ao período. A subtração da data prevista é uma simulação aritmética: remição, data-base, progressão e efeitos de faltas exigem análise do caso e decisão judicial.</p>`);
+      <p class="notice legal-disclaimer">Fórmula-base por ano: ⌊dias de trabalho ÷ 3⌋ + ⌊horas totais de estudo ÷ 12⌋ + (livros × 4). Bônus por conclusão certificada: ⌊⌊horas do diploma ÷ 12⌋ ÷ 3⌋, somado apenas uma vez. Estudo exige horas distribuídas em pelo menos três dias. O bônus do art. 126, § 5º, da LEP depende de conclusão certificada de ensino fundamental, médio ou superior durante a pena. Leitura, data-base e progressão exigem análise do caso e decisão judicial.</p>`);
   }
   function remissionRow(year) {
-    return `<div class="legal-remission-row" data-remission-row><label class="field"><span>Ano</span><input name="year" type="number" min="1900" max="2200" step="1" value="${year}" required></label><label class="field"><span>Dias de trabalho</span><input name="workDays" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Horas de estudo</span><input name="studyHours" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Livros avaliados</span><input name="books" type="number" min="0" max="12" step="1" value="0" required></label><button class="btn secondary legal-remission-remove" type="button" data-remission-remove aria-label="Remover ano">Remover</button></div>`;
+    return `<div class="legal-remission-row" data-remission-row><label class="field"><span>Ano</span><input name="year" type="number" min="1900" max="2200" step="1" value="${year}" required></label><label class="field"><span>Dias de trabalho</span><input name="workDays" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Horas totais de estudo</span><input name="studyHours" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Horas ligadas a diploma certificado <small>(incluídas no total)</small></span><input name="diplomaHours" type="number" min="0" step="1" value="0" required></label><label class="field"><span>Livros avaliados</span><input name="books" type="number" min="0" max="12" step="1" value="0" required></label><button class="btn secondary legal-remission-remove" type="button" data-remission-remove aria-label="Remover ano">Remover</button></div>`;
   }
   // Entries with a simple UAD floor and, where stated, a percentage of one economic base.
   // Conditional and compound formulas in the PDF need dedicated inputs before inclusion.
@@ -219,24 +218,26 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (!today || !progression || progression < today) throw Error("Informe as duas datas. A data prevista para progressão deve ser igual ou posterior à data de hoje.");
     const rows = [...form.querySelectorAll("[data-remission-row]")], years = new Set();
     if (!rows.length) throw Error("Adicione ao menos um ano de registros.");
-    let workDays = 0, studyBase = 0, reading = 0;
+    let workDays = 0, studyBase = 0, studyBonus = 0, reading = 0;
     for (const row of rows) {
-      const values = ["year","workDays","studyHours","books"].map(name => Number(row.querySelector(`[name="${name}"]`).value));
-      const [year, work, hours, books] = values;
+      const values = ["year","workDays","studyHours","diplomaHours","books"].map(name => Number(row.querySelector(`[name="${name}"]`).value));
+      const [year, work, hours, diplomaHours, books] = values;
       if (values.some(value => !Number.isInteger(value) || value < 0) || year < 1900 || year > 2200 || books > 12) throw Error("Confira os anos e as quantidades inteiras. São aceitos até 12 livros por ano.");
+      if (diplomaHours > hours) throw Error(`No ano ${year}, as horas ligadas ao diploma não podem superar as horas totais de estudo.`);
       if (years.has(year)) throw Error(`O ano ${year} está repetido. Reúna os registros desse ano para não duplicar o limite de leitura.`);
       years.add(year);
       workDays += Math.floor(work / 3);
       studyBase += Math.floor(hours / 12);
+      studyBonus += Math.floor(Math.floor(diplomaHours / 12) / 3);
       reading += books * 4;
     }
-    const studyDays = Math.floor(studyBase * (f.get("completion") === "yes" ? 4 / 3 : 1));
+    const studyDays = studyBase + studyBonus;
     const total = workDays + studyDays + reading;
     const projected = new Date(`${progression}T12:00:00`);
     if (!Number.isFinite(projected.getTime())) throw Error("Informe uma data prevista válida.");
     projected.setDate(projected.getDate() - total);
     const resultDate = `${projected.getFullYear()}-${String(projected.getMonth()+1).padStart(2,"0")}-${String(projected.getDate()).padStart(2,"0")}`;
-    legalState.results.remission = resultCard("Atualização estimada da progressão", [["Trabalho",`${workDays} dia(s)`],["Estudo",`${studyDays} dia(s)`],["Leitura",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data prevista informada",dateBR(progression)],["Data após subtração",dateBR(resultDate)]], `${total} dia(s)`, `${years.size} ano(s) de registros. Data de hoje: ${dateBR(today)}. A data calculada não representa homologação judicial nem comprova os requisitos de progressão.`);
+    legalState.results.remission = resultCard("Atualização estimada da progressão", [["Trabalho",`${workDays} dia(s)`],["Estudo pelas horas totais",`${studyBase} dia(s)`],["Bônus de 1/3 apenas pelas horas de diploma",`${studyBonus} dia(s)`],["Estudo com bônus",`${studyDays} dia(s)`],["Leitura",`${reading} dia(s)`],["Total estimado a remir",`${total} dia(s)`],["Data prevista informada",dateBR(progression)],["Data após subtração",dateBR(resultDate)]], `${total} dia(s)`, `${years.size} ano(s) de registros. Data de hoje: ${dateBR(today)}. As horas do diploma já integram o total de estudo; somente o bônus é acrescido. A data calculada não representa homologação judicial nem comprova os requisitos de progressão.`);
   }
   function calculateFees(form) {
     const f = new FormData(form), rule = feeRules[f.get("service")];
