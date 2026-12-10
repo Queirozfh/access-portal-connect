@@ -186,13 +186,17 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const feeItem = item => item.replace(/^(1\.1|6\.1\.10|8\.2\.4)[a-z]$/, "$1");
   const feeRules = Object.fromEntries(feeCatalog.flatMap(([, entries]) => entries.map(([item, label, uads, percent = 0]) => [item, { item:feeItem(item), label, uads, percent: percent / 100 }])));
   feeRules.custom = { item:"Personalizado", uads:0, percent:0 };
+  function feeOptionLabel(item, label, uads, percent = 0) {
+    return `${feeItem(item)} ${label} · ${uads} UAD${percent ? ` ou ${percent}%` : ""}`;
+  }
   function feeOptions() {
-    return feeCatalog.map(([group, entries]) => `<optgroup label="${group}">${entries.map(([item, label, uads, percent = 0]) => `<option value="${item}">${feeItem(item)} ${label} · ${uads} UAD${percent ? ` ou ${percent}%` : ""}</option>`).join("")}</optgroup>`).join("") + '<option value="custom">Valor fixo personalizado (informado pelo profissional)</option>';
+    return feeCatalog.map(([group, entries]) => `<div class="legal-fee-group"><strong>${group}</strong>${entries.map(([item, label, uads, percent = 0]) => `<button type="button" role="option" data-fee-option="${item}">${feeOptionLabel(item, label, uads, percent)}</button>`).join("")}</div>`).join("") + '<div class="legal-fee-group"><button type="button" role="option" data-fee-option="custom">Valor fixo personalizado (informado pelo profissional)</button></div>';
   }
   function feesForm() {
+    const [firstItem, firstLabel, firstUads, firstPercent = 0] = feeCatalog[0][1][0];
     return shell(`<p class="legal-intro">Referência dos serviços: tabela OAB-CE indicada abaixo. UAD aplicada: R$ 173,80, conforme valor informado pelo administrador. Confira o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
-        <label class="field"><span>Serviço de referência</span><select name="service">${feeOptions()}</select></label>
+        <div class="field legal-fee-field"><label id="legal-fee-label">Serviço de referência</label><input name="service" type="hidden" value="${firstItem}"><details class="legal-fee-picker"><summary aria-labelledby="legal-fee-label legal-fee-selection"><span id="legal-fee-selection" data-fee-selection>${feeOptionLabel(firstItem, firstLabel, firstUads, firstPercent)}</span><span aria-hidden="true">⌄</span></summary><div class="legal-fee-menu"><input type="search" data-fee-search aria-label="Buscar serviço de referência" placeholder="Buscar por serviço, código ou área" autocomplete="off"><div class="legal-fee-options" role="listbox" aria-label="Serviços de referência">${feeOptions()}</div><p class="legal-fee-empty" hidden>Nenhum serviço encontrado.</p></div></details></div>
         <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
       <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
@@ -307,6 +311,17 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   window.addEventListener("hub-legal-show-all", showAllTools);
 
   async function handleClick(event) {
+    const feeOption = event.target.closest("[data-fee-option]");
+    if (feeOption) {
+      const form = feeOption.closest('form[data-legal-form="fees"]');
+      const service = form.querySelector('[name="service"]');
+      service.value = feeOption.dataset.feeOption;
+      form.querySelector("[data-fee-selection]").textContent = feeOption.textContent;
+      form.querySelector(".legal-fee-picker").open = false;
+      form.querySelector(".legal-custom-fee").hidden = service.value !== "custom";
+      form.querySelector(".legal-economic-base").hidden = !feeRules[service.value]?.percent;
+      return;
+    }
     const add = event.target.closest("[data-remission-add]");
     if (add) { const rows = root.querySelector("[data-remission-rows]"); rows.insertAdjacentHTML("beforeend", remissionRow(new Date().getFullYear())); rows.lastElementChild.querySelector('[name="year"]').focus(); return; }
     const remove = event.target.closest("[data-remission-remove]");
@@ -343,6 +358,22 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       event.target.form.querySelector(".legal-economic-base").hidden = !feeRules[event.target.value]?.percent;
     }
   }
+  function handleInput(event) {
+    if (!event.target.matches("[data-fee-search]")) return;
+    const menu = event.target.closest(".legal-fee-menu");
+    const query = event.target.value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    let visible = 0;
+    menu.querySelectorAll(".legal-fee-group").forEach(group => {
+      let inGroup = 0;
+      group.querySelectorAll("[data-fee-option]").forEach(option => {
+        const label = option.textContent.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        option.hidden = !label.includes(query);
+        if (!option.hidden) { inGroup++; visible++; }
+      });
+      group.hidden = inGroup === 0;
+    });
+    menu.querySelector(".legal-fee-empty").hidden = visible > 0;
+  }
 
   function handleSubmit(event) {
     const form = event.target;
@@ -361,6 +392,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
   root.addEventListener("click", handleClick);
   root.addEventListener("change", handleChange);
+  root.addEventListener("input", handleInput);
   root.addEventListener("submit", handleSubmit);
   render();
 
@@ -373,6 +405,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     delete portal.dataset.legalTool;
     root.removeEventListener("click", handleClick);
     root.removeEventListener("change", handleChange);
+    root.removeEventListener("input", handleInput);
     root.removeEventListener("submit", handleSubmit);
     root.replaceChildren();
   };
