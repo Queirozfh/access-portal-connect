@@ -252,6 +252,9 @@ export const Route = createFileRoute("/api/public/register")({
         }
         resetLocalAuthAttempts("signup", ipHash);
         await resetPersistentAuthAttempt(supabaseAdmin, "signup", ipHash);
+        if (body.audience === "legal") {
+          return json({ ok: true, confirmationRequired: !data.session, accessPending: true });
+        }
         return json({ ok: true, confirmationRequired: !data.session, session: data.session ? publicSession(data.session) : null }, 200, data.session ? { "Set-Cookie": refreshCookie(data.session.refresh_token) } : undefined);
       },
     },

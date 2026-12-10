@@ -18,12 +18,12 @@ describe('account safety and payments', () => {
   });
   it('returns a paid expense to pending, clearing its payments', () => {
     const item = { kind: 'expense', amount: 100, paid: 100, payments: [{ month: '2026-10', amount: 100 }] };
-    runInNewContext(helpers + ';resetItemPayment(item,"2026-11")', { item });
+    runInNewContext(helpers + ';resetItemPayment(item,"2026-11")', { item, db: { cardInvoicePayments: [] } });
     expect(item.paid).toBe(0); expect(item.payments).toEqual([]);
   });
   it('resets a recurring item only for the selected month', () => {
     const item = { recurring: true, paid: 0, payments: [{ month: '2026-10', amount: 100 }, { month: '2026-11', amount: 100 }] };
-    runInNewContext(helpers + ';resetItemPayment(item,"2026-11")', { item });
+    runInNewContext(helpers + ';resetItemPayment(item,"2026-11")', { item, db: { cardInvoicePayments: [] } });
     expect(item.payments).toEqual([{ month: '2026-10', amount: 100 }]);
   });
   it('sums unpaid future installments for each card without bills or other cards', () => {
@@ -53,11 +53,13 @@ describe('account safety and payments', () => {
       expect(runInNewContext(helpers + ';whatsAppContactLink(phone,"cobrança")', { phone })).toBe('');
     }
   });
-  it('encodes the entire multiline message into the specified private conversation', () => {
+  it('opens the specified private conversation without placing financial details in the URL', () => {
     const message = 'Mercado\nParcela 2/4\nSaldo: R$ 60\nPix: email+pix@example.com';
     const link = runInNewContext(helpers + ';whatsAppContactLink("(85) 99999-9999",message)', { message });
     const url = new URL(link);
-    expect(url.origin + url.pathname).toBe('https://wa.me/5585999999999');
-    expect(url.searchParams.get('text')).toBe(message);
+    expect(url.origin + url.pathname).toBe('https://api.whatsapp.com/send/');
+    expect(url.searchParams.get('phone')).toBe('5585999999999');
+    expect(url.searchParams.get('text')).toBe('');
+    expect(link).not.toContain('Mercado');
   });
 });

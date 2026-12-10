@@ -7,7 +7,8 @@ afterEach(() => { document.body.innerHTML = ''; });
 it('keeps the calendar open when a year click replaces its original button', () => {
   document.body.innerHTML = '<nav id="nav"></nav><button data-page="admin"></button><button id="menuToggle"></button><div id="monthPicker"><button id="monthTrigger"></button><button id="monthPrev"></button><button id="monthNext"></button><div id="monthPopover"><button data-year-shift="1">Next</button></div></div>';
   const source = readFileSync('public/meu-patrimonio/app.js', 'utf8');
-  const handlers = source.split('\n').find(line => line.startsWith("document.querySelector('#nav').addEventListener"));
+  const start = source.indexOf('document.querySelector("#monthPopover").onclick');
+  const handlers = source.slice(start, source.indexOf('document.addEventListener("click", (e) => {', start));
   if (!handlers) throw new Error('Calendar handlers are missing');
   const popover = document.querySelector<HTMLElement>('#monthPopover');
   if (!popover) throw new Error('Calendar is missing');

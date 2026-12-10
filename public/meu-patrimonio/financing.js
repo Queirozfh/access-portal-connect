@@ -99,6 +99,7 @@ bindPage=function(){baseBind();var form=document.getElementById('finForm');if(!f
 /* Simulador de troca: calcula a entrada líquida e compara a nova parcela ao
    fluxo mensal e à média recente de compras nos cartões cadastrados. */
 (function(){
+  if (typeof planPage !== 'function' || typeof bindPage !== 'function') return;
   var basePlanWithTrade = planPage, baseBindWithTrade = bindPage;
   var fmt = function(value){return Number(value||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})};
   var parseValue = function(value){var text=String(value||'').trim();if(text.indexOf(',')>=0)text=text.replace(/\./g,'').replace(',','.');var number=Number(text);return text===''?null:number};

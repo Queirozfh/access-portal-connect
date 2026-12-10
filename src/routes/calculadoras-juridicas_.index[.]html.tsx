@@ -71,6 +71,8 @@ function LegalPortal() {
   const [showAdmin, setShowAdmin] = useState(false);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [notice, setNotice] = useState("");
   const [workbenchLoading, setWorkbenchLoading] = useState(false);
   const [error, setError] = useState("");
   const mountPoint = useRef<HTMLDivElement>(null);
@@ -160,7 +162,27 @@ function LegalPortal() {
     const fields = new FormData(form);
     setBusy(true);
     setError("");
+    setNotice("");
     try {
+      if (signup && fields.get("password") !== fields.get("confirmPassword")) {
+        throw new Error("As senhas informadas não coincidem.");
+      }
+      if (signup) {
+        const response = await fetch("/api/public/register", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "signup", audience: "legal", email: fields.get("email"), password: fields.get("password") }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.ok) throw new Error(result?.error || "Não foi possível criar a conta.");
+        form.reset();
+        setSignup(false);
+        setNotice(result.confirmationRequired
+          ? "Conta criada. Confirme seu e-mail para entrar. O uso das calculadoras depende de liberação do administrador ou pagamento."
+          : "Conta criada. Você já pode entrar com este e-mail e senha. O uso das calculadoras depende de liberação do administrador ou pagamento.");
+        return;
+      }
       const current = await legalRequest("/api/public/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -223,13 +245,19 @@ function LegalPortal() {
         <section className="legal-login" aria-labelledby="legal-title">
           <span className="legal-brand-mark" aria-hidden="true">⚖</span>
           <h1 id="legal-title">Calculadoras Jurídicas</h1>
-          <p>Entre com o e-mail da sua conta no Hub Centralizado. O acesso depende de liberação do administrador.</p>
+          <p>Use sua conta do Hub Centralizado. O acesso às calculadoras depende de liberação do administrador ou pagamento.</p>
           {checking ? <p role="status">Conferindo sua sessão…</p> : (
             <form method="post" onSubmit={(event) => void enter(event)}>
               {error && <p className="legal-error" role="alert">{error}</p>}
+              {notice && <p className="notice" role="status">{notice}</p>}
               <label className="field">E-mail<input name="email" type="email" autoComplete="username" maxLength={255} required /></label>
-              <label className="field">Senha<input name="password" type="password" autoComplete="current-password" maxLength={72} required /></label>
-              <button className="btn primary" type="submit" disabled={busy}>{busy ? "Entrando…" : "Entrar nas Calculadoras Jurídicas"}</button>
+              <label className="field">Senha<input name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} minLength={signup ? 8 : undefined} maxLength={72} required /></label>
+              {signup && <label className="field">Confirmar senha<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required /></label>}
+              {signup && <p className="legal-signup-hint">Use pelo menos 8 caracteres, com letras e números. A conta também poderá ser usada no Meu Patrimônio.</p>}
+              <button className="btn primary" type="submit" disabled={busy}>{busy ? "Aguarde…" : signup ? "Criar conta" : "Entrar nas Calculadoras Jurídicas"}</button>
+              <button className="btn secondary" type="button" disabled={busy} onClick={() => { setSignup(!signup); setError(""); setNotice(""); }}>
+                {signup ? "Já tenho uma conta · Entrar" : "Criar minha conta"}
+              </button>
             </form>
           )}
         </section>
