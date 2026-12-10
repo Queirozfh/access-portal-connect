@@ -218,16 +218,20 @@ function LegalPortal() {
   return (
     <main className="legal-portal" data-theme={theme}>
       <header className="legal-topbar">
-        <a href="/" className="legal-hub-link">← Voltar ao Hub Centralizado</a>
+        <nav className="legal-breadcrumb" aria-label="Navegação">
+          <a href="/" className="legal-hub-link">‹ &nbsp;Hub Centralizado</a>
+          <span aria-hidden="true">/</span>
+          <span>Calculadoras Jurídicas</span>
+        </nav>
         <div className="legal-topbar-actions">
           {isAdmin && (
             <button type="button" className="btn secondary" aria-pressed={showAdmin} disabled={workbenchLoading || busy}
-              onClick={() => setShowAdmin((current) => !current)}>Admin</button>
+              onClick={() => setShowAdmin((current) => !current)}>⚙ &nbsp;Admin</button>
           )}
           <button type="button" className="btn secondary" onClick={toggleTheme}>
-            {theme === "dark" ? "Tema claro" : "Tema escuro"}
+            ☼ &nbsp;{theme === "dark" ? "Tema claro" : "Tema escuro"}
           </button>
-          {userId && <button type="button" className="btn secondary" disabled={busy} onClick={() => void leave()}>Sair</button>}
+          {userId && <button type="button" className="btn secondary legal-signout" disabled={busy} onClick={() => void leave()}>↪ &nbsp;Sair</button>}
         </div>
       </header>
       {userId ? (
@@ -235,6 +239,10 @@ function LegalPortal() {
           <div className="legal-portal-heading">
             <span className="legal-brand-mark" aria-hidden="true">⚖</span>
             <div><h1 id="legal-title">Calculadoras Jurídicas</h1><p>Selecione uma ferramenta para começar.</p></div>
+            <button type="button" className="btn secondary legal-all-tools" onClick={() => {
+              setShowAdmin(false);
+              window.dispatchEvent(new Event("hub-legal-show-all"));
+            }}>▦ &nbsp;Todas as calculadoras</button>
           </div>
           {error && <p className="legal-error" role="alert">{error}</p>}
           {showAdmin && isAdmin && <LegalAdmin checkSession={checkSession} />}

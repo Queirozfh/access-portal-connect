@@ -294,11 +294,17 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
 
   function render(focus = false) {
+    portal.dataset.legalTool = legalState.tool;
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
     frame = root.querySelector("[data-labor-calculator-frame]");
     preferencesSent = false;
     if (focus) root.querySelector("[data-legal-back], [data-legal-tool]")?.focus();
   }
+  function showAllTools() {
+    legalState.tool = "dashboard";
+    render(true);
+  }
+  window.addEventListener("hub-legal-show-all", showAllTools);
 
   async function handleClick(event) {
     const add = event.target.closest("[data-remission-add]");
@@ -363,6 +369,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     frame = null;
     themeObserver.disconnect();
     window.removeEventListener("message", rememberLaborMessage);
+    window.removeEventListener("hub-legal-show-all", showAllTools);
+    delete portal.dataset.legalTool;
     root.removeEventListener("click", handleClick);
     root.removeEventListener("change", handleChange);
     root.removeEventListener("submit", handleSubmit);

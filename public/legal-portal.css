@@ -212,5 +212,24 @@
 }
 .legal-labor-view{display:grid;gap:12px;min-width:0}
 .legal-labor-view>.btn{justify-self:start}
-.legal-labor-view>.labor-calculator-frame{display:block;width:100%;height:800px;min-width:0;border:0;border-radius:14px;background:var(--bg);overflow:hidden}
+.legal-labor-view>.labor-calculator-frame{display:block;width:100%;height:1000px;min-width:0;border:0;border-radius:14px;background:var(--bg);overflow:hidden}
 @media(max-width:600px){.legal-labor-view>.btn{width:100%}.legal-labor-view>.labor-calculator-frame{border-radius:10px}}
+
+/* Cabeçalho único para todas as ferramentas; a calculadora trabalhista usa a largura disponível. */
+.legal-portal{padding:clamp(12px,2vw,26px)}
+.legal-topbar{width:min(100%,1600px);margin-bottom:26px;padding:0 0 13px;border-bottom:1px solid var(--line)}
+.legal-breadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:var(--muted);font-size:12px}
+.legal-breadcrumb .legal-hub-link{color:var(--muted);text-decoration:none}
+.legal-breadcrumb .legal-hub-link:hover{color:var(--gold);text-decoration:underline}
+.legal-topbar-actions{gap:8px}
+.legal-topbar-actions .btn{min-height:34px;padding:6px 11px;font-size:12px}
+.legal-signout{color:#e7a5b4!important}
+.legal-portal-content{width:min(100%,1600px)}
+.legal-portal-heading{gap:12px;margin-bottom:18px;padding-bottom:17px;border-bottom:1px solid var(--line)}
+.legal-portal-heading h1{margin:0;font-size:clamp(21px,3vw,29px)}
+.legal-portal-heading p{margin:1px 0 0;font-size:12px}
+.legal-brand-mark{width:48px;height:48px;font-size:22px}
+.legal-all-tools{margin-left:auto;color:var(--gold)!important;border-color:color-mix(in srgb,var(--gold) 30%,var(--line))!important;background:color-mix(in srgb,var(--gold) 9%,var(--paper))!important}
+.legal-portal:not([data-legal-tool="labor"]) .legal-portal-content{max-width:1220px}
+.legal-portal[data-legal-tool="labor"] .legal-labor-view>.labor-calculator-frame{border:1px solid var(--line)}
+@media(max-width:600px){.legal-topbar{align-items:flex-start;margin-bottom:18px}.legal-topbar-actions{width:100%}.legal-topbar-actions .btn{flex:1}.legal-portal-heading{align-items:center}.legal-all-tools{width:100%;margin-left:0}}
