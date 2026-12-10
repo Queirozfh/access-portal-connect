@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { publicSession, refreshCookie, rejectCrossSiteRequest } from "@/lib/session-cookie.server";
+import { checkLegalAccess, legalSessionCookie } from "@/lib/legal-session.server";
 import { FREE_TRIAL_DAYS } from "@/lib/subscription-plans";
 
 type AuthRpc = (
@@ -73,7 +74,7 @@ export const Route = createFileRoute("/api/public/register")({
       POST: async ({ request }) => {
         if (rejectCrossSiteRequest(request)) return json({ error: "Origem inválida." }, 403);
         const ip = request.headers.get("cf-connecting-ip") || "unknown";
-        let body: { action?: unknown; email?: unknown; password?: unknown };
+        let body: { action?: unknown; email?: unknown; password?: unknown; audience?: unknown };
         try {
           body = await request.json();
         } catch {
@@ -84,6 +85,7 @@ export const Route = createFileRoute("/api/public/register")({
             .trim()
             .toLowerCase(),
           password = String(body.password || "");
+        const isLegalLogin = isLogin && body.audience === "legal";
         if (!validEmail(email)) return json({ error: "Informe um e-mail válido." }, 400);
         if (isLogin) {
           if (!password || password.length > 72) return json({ error: "Informe seu e-mail e senha." }, 400);
@@ -167,6 +169,22 @@ export const Route = createFileRoute("/api/public/register")({
             return json({ error: "Não foi possível iniciar a sessão. Confirme seu e-mail e tente novamente." }, 401);
           resetLocalAuthAttempts("login", ipHash);
           if (supabaseAdmin) await resetPersistentAuthAttempt(supabaseAdmin, "login", ipHash);
+          if (isLegalLogin) {
+            let permitted: boolean;
+            try {
+              permitted = Boolean(data.user && await checkLegalAccess(authClient, data.user));
+            } catch {
+              await authClient.auth.signOut({ scope: "local" });
+              return json({ error: "Não foi possível conferir a liberação desta conta." }, 503);
+            }
+            if (!permitted) {
+              await authClient.auth.signOut({ scope: "local" });
+              return json({ error: "Esta conta precisa de liberação individual do administrador." }, 403);
+            }
+            return json({ ok: true, userId: data.user.id }, 200, {
+              "Set-Cookie": legalSessionCookie(data.session.refresh_token),
+            });
+          }
           return json({ ok: true, session: publicSession(data.session) }, 200, { "Set-Cookie": refreshCookie(data.session.refresh_token) });
         }
         if (!supabaseAdmin) return json({ error: "O cadastro está temporariamente indisponível." }, 503);

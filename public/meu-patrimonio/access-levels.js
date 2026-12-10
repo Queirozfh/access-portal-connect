@@ -31,7 +31,7 @@ function applyReadOnlyControls(){
   else if(el.dataset.readOnlyDisabled==='true'){el.disabled=false;delete el.dataset.readOnlyDisabled}
  });
 }
-const ACCESS_UI_PAGE={inicio:'home.view',orcamento:'budgets.view',receber:'receivable.view',cobrancas:'billing.view',despesas:'expenses.view',assinaturas:'subscriptions.view',faturas:'invoices.view',compras:'installments.view',timeline:'timeline.view',patrimonio:'assets.view',planejar:'planning.view',calculadoras:'planning.view','calculadoras-juridicas':'legal.calculators',relatorios:'reports.view',ajustes:'settings.view'};
+const ACCESS_UI_PAGE={inicio:'home.view',orcamento:'budgets.view',receber:'receivable.view',cobrancas:'billing.view',despesas:'expenses.view',assinaturas:'subscriptions.view',faturas:'invoices.view',compras:'installments.view',timeline:'timeline.view',patrimonio:'assets.view',planejar:'planning.view',calculadoras:'planning.view',relatorios:'reports.view',ajustes:'settings.view'};
 function hasFeature(id){if(authUser?.role==='admin')return true;if(authUser?.readOnly&&['account.export','settings.view'].includes(id))return true;const features=Array.isArray(authUser?.features)?authUser.features:['home.view','receivable.view','expenses.view','privacy.toggle'];return features.includes(id)}
 function featureLabel(id){if(id==='legal.calculators')return 'Calculadoras Jurídicas';for(const group of ACCESS_UI_GROUPS){const match=group.items.find(item=>item[0]===id);if(match)return match[1]}return 'Este recurso'}
 function featureBlockedMessage(id){return `${featureLabel(id)} não está incluído no nível ${Number(authUser?.accessLevel)||1}. Consulte o administrador sobre a liberação deste recurso.`}

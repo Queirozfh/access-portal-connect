@@ -435,6 +435,11 @@ function showAuthScreen(mode = "login", message = "") {
   }
   const registering = mode === "register";
   root.innerHTML = `<div class="auth-page-layout"><section class="auth-card auth-login"><img class="auth-logo" src="/icon-192.png" alt=""><div class="eyebrow">CONTROLE FINANCEIRO</div><h1>Meu Patrimônio</h1><p>${registering ? "Crie sua conta para começar a organizar suas finanças." : "Entre para acompanhar suas contas, faturas e patrimônio."}</p>${message ? `<div class="auth-error">${esc(message)}</div>` : ""}<form id="authForm"><div class="field"><label for="loginEmail">E-mail</label><input id="loginEmail" name="email" type="email" autocomplete="email" maxlength="255" required></div><div class="field"><label for="loginPassword">Senha</label><input id="loginPassword" name="password" type="password" autocomplete="${registering ? "new-password" : "current-password"}" minlength="${registering ? 8 : 1}" maxlength="72" required></div>${registering ? '<div class="field"><label for="confirmPassword">Confirmar senha</label><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></div>' : ""}<button class="btn primary">${registering ? "Criar conta" : "Entrar"}</button></form><button type="button" class="auth-switch" id="authModeToggle">${registering ? "Já tenho uma conta · Entrar" : "Criar minha conta"}</button></section><details class="public-plan-disclosure" id="publicPlanDisclosure"><summary><span><strong>Conheça os planos do Meu Patrimônio</strong><small>Compare recursos e valores sem entrar na conta</small></span></summary><div class="public-plan-content" id="publicPlanCatalog"><div class="public-plan-loading">Abra esta seção para carregar os planos.</div></div></details></div>`;
+  const hubLink = document.createElement("a");
+  hubLink.className = "hub-return-link";
+  hubLink.href = "/";
+  hubLink.textContent = "← Voltar ao Hub Centralizado";
+  root.querySelector(".auth-login")?.append(hubLink);
   root.querySelector("#authModeToggle").onclick = () => showAuthScreen(registering ? "login" : "register");
   root.querySelector("#publicPlanDisclosure").addEventListener("toggle", (event) => {
     if (event.currentTarget.open && typeof mountPublicPlanCatalog === "function") void mountPublicPlanCatalog();
@@ -1097,15 +1102,19 @@ function setupProfileMenu() {
   btn.title = "Perfil";
   btn.onclick = (e) => {
     e.stopPropagation();
-    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div><button data-a="name">✎ Editar nome</button><button data-a="pass">🔑 Alterar senha</button><button data-a="out" class="out">⎋ Sair</button>`;
+    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div><button data-a="name">✎ Editar nome</button><button data-a="pass">🔑 Alterar senha</button><button data-a="hub">← Voltar ao Hub Centralizado</button><button data-a="out" class="out">⎋ Sair</button>`;
     menu.hidden = !menu.hidden;
   };
-  menu.onclick = (e) => {
+  menu.onclick = async (e) => {
     let a = e.target.closest("button")?.dataset.a;
     if (!a) return;
     menu.hidden = true;
     if (a === "name") openEditName();
     if (a === "pass") openChangePassword();
+    if (a === "hub") {
+      await backendWrites.catch(() => {});
+      window.location.assign("/");
+    }
     if (a === "out") window.doLogout();
   };
   if (!window._pmDoc) {

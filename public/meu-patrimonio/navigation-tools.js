@@ -17,7 +17,7 @@
     timeline: 'linha do tempo parcelas calendário',
     patrimonio: 'ativos reserva metas saldo investimentos carteira',
     calculadoras: 'simulador juros veículo financiamento planejamento calculadoras financeiras',
-    'calculadoras-juridicas': 'direito trabalhista clt dosimetria pena remição lep honorários oab calculadoras jurídicas',
+
     relatorios: 'análises dre exportar pdf csv',
     tutorial: 'ajuda guia instruções como usar',
     ajustes: 'configurações conta pessoas categorias',

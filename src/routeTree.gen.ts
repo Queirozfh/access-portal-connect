@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CalculadorasJuridicasRouteImport } from './routes/calculadoras-juridicas'
 import { Route as ApiPublicAdminUsersRouteImport } from './routes/api/public/admin-users'
 import { Route as ApiPublicAiUsageRouteImport } from './routes/api/public/ai-usage'
 import { Route as ApiPublicBusinessWorkspacesRouteImport } from './routes/api/public/business-workspaces'
@@ -19,6 +20,7 @@ import { Route as ApiPublicFinancialStateRouteImport } from './routes/api/public
 import { Route as ApiPublicGoogleCalendarConfigRouteImport } from './routes/api/public/google-calendar-config'
 import { Route as ApiPublicInfinitepayWebhookRouteImport } from './routes/api/public/infinitepay-webhook'
 import { Route as ApiPublicLaborCalculatorRouteImport } from './routes/api/public/labor-calculator'
+import { Route as ApiPublicLegalRouteImport } from './routes/api/public/legal'
 import { Route as ApiPublicLogoutRouteImport } from './routes/api/public/logout'
 import { Route as ApiPublicPlannedPurchaseRouteImport } from './routes/api/public/planned-purchase'
 import { Route as ApiPublicRegisterRouteImport } from './routes/api/public/register'
@@ -29,6 +31,11 @@ import { Route as ApiPublicTutorialRouteImport } from './routes/api/public/tutor
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalculadorasJuridicasRoute = CalculadorasJuridicasRouteImport.update({
+  id: '/calculadoras-juridicas',
+  path: '/calculadoras-juridicas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicAdminUsersRoute = ApiPublicAdminUsersRouteImport.update({
@@ -80,6 +87,11 @@ const ApiPublicLaborCalculatorRoute =
     path: '/api/public/labor-calculator',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicLegalRoute = ApiPublicLegalRouteImport.update({
+  id: '/api/public/legal',
+  path: '/api/public/legal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicLogoutRoute = ApiPublicLogoutRouteImport.update({
   id: '/api/public/logout',
   path: '/api/public/logout',
@@ -114,6 +126,7 @@ const ApiPublicTutorialRoute = ApiPublicTutorialRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -123,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
+  '/api/public/legal': typeof ApiPublicLegalRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -132,6 +146,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -141,6 +156,7 @@ export interface FileRoutesByTo {
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
+  '/api/public/legal': typeof ApiPublicLegalRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -151,6 +167,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
@@ -160,6 +177,7 @@ export interface FileRoutesById {
   '/api/public/google-calendar-config': typeof ApiPublicGoogleCalendarConfigRoute
   '/api/public/infinitepay-webhook': typeof ApiPublicInfinitepayWebhookRoute
   '/api/public/labor-calculator': typeof ApiPublicLaborCalculatorRoute
+  '/api/public/legal': typeof ApiPublicLegalRoute
   '/api/public/logout': typeof ApiPublicLogoutRoute
   '/api/public/planned-purchase': typeof ApiPublicPlannedPurchaseRoute
   '/api/public/register': typeof ApiPublicRegisterRoute
@@ -171,6 +189,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/calculadoras-juridicas'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -180,6 +199,7 @@ export interface FileRouteTypes {
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
     | '/api/public/labor-calculator'
+    | '/api/public/legal'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -189,6 +209,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/calculadoras-juridicas'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -198,6 +219,7 @@ export interface FileRouteTypes {
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
     | '/api/public/labor-calculator'
+    | '/api/public/legal'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -207,6 +229,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/calculadoras-juridicas'
     | '/api/public/admin-users'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
@@ -216,6 +239,7 @@ export interface FileRouteTypes {
     | '/api/public/google-calendar-config'
     | '/api/public/infinitepay-webhook'
     | '/api/public/labor-calculator'
+    | '/api/public/legal'
     | '/api/public/logout'
     | '/api/public/planned-purchase'
     | '/api/public/register'
@@ -226,6 +250,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CalculadorasJuridicasRoute: typeof CalculadorasJuridicasRoute
   ApiPublicAdminUsersRoute: typeof ApiPublicAdminUsersRoute
   ApiPublicAiUsageRoute: typeof ApiPublicAiUsageRoute
   ApiPublicBusinessWorkspacesRoute: typeof ApiPublicBusinessWorkspacesRoute
@@ -235,6 +260,7 @@ export interface RootRouteChildren {
   ApiPublicGoogleCalendarConfigRoute: typeof ApiPublicGoogleCalendarConfigRoute
   ApiPublicInfinitepayWebhookRoute: typeof ApiPublicInfinitepayWebhookRoute
   ApiPublicLaborCalculatorRoute: typeof ApiPublicLaborCalculatorRoute
+  ApiPublicLegalRoute: typeof ApiPublicLegalRoute
   ApiPublicLogoutRoute: typeof ApiPublicLogoutRoute
   ApiPublicPlannedPurchaseRoute: typeof ApiPublicPlannedPurchaseRoute
   ApiPublicRegisterRoute: typeof ApiPublicRegisterRoute
@@ -250,6 +276,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calculadoras-juridicas': {
+      id: '/calculadoras-juridicas'
+      path: '/calculadoras-juridicas'
+      fullPath: '/calculadoras-juridicas'
+      preLoaderRoute: typeof CalculadorasJuridicasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/admin-users': {
@@ -315,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLaborCalculatorRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/legal': {
+      id: '/api/public/legal'
+      path: '/api/public/legal'
+      fullPath: '/api/public/legal'
+      preLoaderRoute: typeof ApiPublicLegalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/logout': {
       id: '/api/public/logout'
       path: '/api/public/logout'
@@ -362,6 +402,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CalculadorasJuridicasRoute: CalculadorasJuridicasRoute,
   ApiPublicAdminUsersRoute: ApiPublicAdminUsersRoute,
   ApiPublicAiUsageRoute: ApiPublicAiUsageRoute,
   ApiPublicBusinessWorkspacesRoute: ApiPublicBusinessWorkspacesRoute,
@@ -371,6 +412,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicGoogleCalendarConfigRoute: ApiPublicGoogleCalendarConfigRoute,
   ApiPublicInfinitepayWebhookRoute: ApiPublicInfinitepayWebhookRoute,
   ApiPublicLaborCalculatorRoute: ApiPublicLaborCalculatorRoute,
+  ApiPublicLegalRoute: ApiPublicLegalRoute,
   ApiPublicLogoutRoute: ApiPublicLogoutRoute,
   ApiPublicPlannedPurchaseRoute: ApiPublicPlannedPurchaseRoute,
   ApiPublicRegisterRoute: ApiPublicRegisterRoute,

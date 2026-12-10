@@ -78,11 +78,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Contas do mês — Controle financeiro" },
-      { name: "description", content: "Acesso ao seu controle financeiro pessoal." },
+      { title: "Hub Centralizado" },
+      { name: "description", content: "Acesse os sistemas financeiro e jurídico do Hub Centralizado." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Contas do mês — Controle financeiro" },
-      { property: "og:description", content: "Acesso ao seu controle financeiro pessoal." },
+      { property: "og:title", content: "Hub Centralizado" },
+      { property: "og:description", content: "Acesse os sistemas financeiro e jurídico do Hub Centralizado." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -92,7 +92,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.png", type: "image/png" }, { rel: "manifest", href: "/manifest.webmanifest" }, { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "icon", href: "/hub-icon.svg", type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
@@ -103,7 +103,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <head>
         <HeadContent />
       </head>

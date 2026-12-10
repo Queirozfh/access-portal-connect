@@ -282,7 +282,6 @@ function setPage(p) {
     patrimonio: "Patrimônio",
     planejar: "Calculadoras financeiras",
     calculadoras: "Calculadoras financeiras",
-    "calculadoras-juridicas": "Calculadoras Jurídicas",
     relatorios: "Relatórios",
     tutorial: "Tutorial",
     ajustes: "Ajustes",

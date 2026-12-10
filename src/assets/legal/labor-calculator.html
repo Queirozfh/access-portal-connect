@@ -706,21 +706,34 @@ body{
 </style></head>
 <body>
 <script>
-const cvtMemoryStorage=(()=>{const allowed=new Set(['cvt_escritorio','cvt_logo']);const values=new Map(Object.entries(window.__MP_LEGAL_STORAGE_SEED__||{}));return{getItem:key=>values.has(String(key))?values.get(String(key)):null,setItem:(key,value)=>{key=String(key);value=String(value);values.set(key,value);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'set',key,value},'*')},removeItem:key=>{key=String(key);values.delete(key);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*')},clear:()=>{for(const key of allowed)if(values.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*');values.clear()}}})();
+const cvtMemoryStorage=(()=>{const allowed=new Set(['cvt_escritorio','cvt_logo']);const values=new Map();return{seed:entries=>{for(const key of allowed){if(typeof entries[key] === "string")values.set(key,entries[key]);}},getItem:key=>values.has(String(key))?values.get(String(key)):null,setItem:(key,value)=>{key=String(key);value=String(value);values.set(key,value);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'set',key,value},'*')},removeItem:key=>{key=String(key);values.delete(key);if(allowed.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*')},clear:()=>{for(const key of allowed)if(values.has(key))window.parent.postMessage({type:'meu-patrimonio-legal-storage',action:'remove',key},'*');values.clear()}}})();
 function cvtSetTheme(theme) {
   document.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
 }
-cvtSetTheme(window.__MP_LEGAL_THEME__);
+cvtSetTheme("dark");
 window.addEventListener("message", (event) => {
-  if (event.source === window.parent && event.data?.type === "meu-patrimonio-legal-theme") {
+  if (event.source !== window.parent) return;
+  if (event.data?.type === "meu-patrimonio-legal-theme") cvtSetTheme(event.data.theme);
+  if (event.data?.type === "hub-legal-preferences") {
     cvtSetTheme(event.data.theme);
+    if (event.data.office && typeof event.data.office === "object") cvtMemoryStorage.seed(event.data.office);
+    const logo = cvtMemoryStorage.getItem("cvt_logo");
+    if (logo) aplicarLogo(logo);
+    carregarBotaoEscritorio();
+    syncAssinatura();
   }
 });
 document.addEventListener("DOMContentLoaded", () => {
   const toggle = document.getElementById("cvt-steps-toggle");
   toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true")));
 });
-document.addEventListener('DOMContentLoaded',()=>{document.getElementById('app')?.classList.add('show');carregarCidadeEstado();carregarBotaoEscritorio();syncAssinatura();});
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("app")?.classList.add("show");
+  carregarCidadeEstado();
+  carregarBotaoEscritorio();
+  syncAssinatura();
+  window.parent.postMessage({ type: "hub-legal-labor-ready" }, "*");
+});
 </script>
 
 

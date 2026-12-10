@@ -9,8 +9,12 @@ type ServerEntry = {
 
 async function applySecurityHeaders(request: Request, response: Response): Promise<Response> {
   const headers = new Headers(response.headers);
-  const path = new URL(request.url).pathname;
-  const usesStaticScriptPolicy = path.startsWith('/meu-patrimonio/') || path === '/contas-do-mes.html';
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const isLaborFrame = path === '/api/public/legal' &&
+    url.searchParams.get('resource') === 'labor' &&
+    response.ok && headers.get('content-type')?.includes('text/html');
+  const usesStaticScriptPolicy = isLaborFrame || path.startsWith('/meu-patrimonio/') || path === '/contas-do-mes.html';
   const scriptNonce = usesStaticScriptPolicy
     ? ''
     : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -19,7 +23,14 @@ async function applySecurityHeaders(request: Request, response: Response): Promi
     : path === '/contas-do-mes.html'
       ? "script-src 'self' 'sha256-cYtZkDiHeMZrCDHWcd/Q5GMYlx7TF54aO92x9JUVkqc=' 'sha256-G5p1MZ2aCShTBvB8NYVR6nqvRSDU8zlrEDbXzbal/VI=' https://accounts.google.com"
       : `script-src 'self' 'nonce-${scriptNonce}' https://accounts.google.com`;
-  headers.set('Content-Security-Policy', [
+  if (isLaborFrame) {
+    headers.set('Content-Security-Policy', [
+      "default-src 'none'", "base-uri 'none'", "object-src 'none'", "frame-ancestors 'self'",
+      "script-src 'unsafe-inline'", "style-src 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src data: https://fonts.gstatic.com", "img-src data: blob:", "form-action 'none'",
+      "sandbox allow-scripts allow-forms allow-modals allow-downloads",
+    ].join('; '));
+  } else headers.set('Content-Security-Policy', [
     "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
     "form-action 'self' https://accounts.google.com", scripts,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -28,7 +39,7 @@ async function applySecurityHeaders(request: Request, response: Response): Promi
     "frame-src 'self' https://accounts.google.com", "worker-src 'self' blob:",
   ].join('; '));
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'DENY');
+  headers.set('X-Frame-Options', isLaborFrame ? 'SAMEORIGIN' : 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=()');
   headers.set('X-Permitted-Cross-Domain-Policies', 'none');
