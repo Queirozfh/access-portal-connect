@@ -365,3 +365,15 @@
   .legal-debt-report[data-debt-fresh] :is(tr, .legal-debt-total, dl > div) { break-inside: avoid; }
   .legal-debt-report[data-debt-fresh] :is(h3, h4) { break-after: avoid; }
 }
+
+.legal-vehicle-tools .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.legal-vehicle-tools .field { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.legal-vehicle-tools .field input { width: 100%; min-width: 0; }
+.legal-vehicle-tools .section-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.legal-vehicle-tools .section-head h2, .legal-vehicle-tools .section-head p { margin: 0 0 5px; }
+.legal-vehicle-tools .table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.legal-vehicle-tools .table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+@media (max-width: 600px) {
+  .legal-vehicle-tools .form-grid { grid-template-columns: 1fr; }
+  .legal-vehicle-tools .section-head { flex-wrap: wrap; }
+}
