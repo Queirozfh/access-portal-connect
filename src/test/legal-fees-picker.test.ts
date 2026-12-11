@@ -30,7 +30,7 @@ describe("seletor de serviços OAB-CE", () => {
     expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
     dispose();
   });
-  it("aplica desconto com vírgula e atualiza o total sem novo envio", async () => {
+  it("mantém o serviço escolhido e só calcula o desconto após o envio", async () => {
     new Function(readFileSync("src/assets/legal/workbench.js", "utf8"))();
     document.body.innerHTML = '<div class="legal-portal" data-theme="dark"><div id="workbench"></div></div>';
     const root = document.querySelector<HTMLElement>("#workbench")!;
@@ -38,11 +38,25 @@ describe("seletor de serviços OAB-CE", () => {
       .mountLegalWorkbench(root, "test-user", async () => {});
     root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
+    root.querySelector<HTMLButtonElement>("[data-fee-toggle]")!.click();
+    root.querySelector<HTMLButtonElement>('[data-fee-option="13.22"]')!.click();
     const discount = root.querySelector<HTMLInputElement>('[name="discount"]')!;
     discount.value = "12,5";
     discount.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
+    expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toBe("");
+    root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
     expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
-    expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 760,38");
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 24.332,00");
     dispose();
+    const remount = (window as typeof window & { mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void })
+      .mountLegalWorkbench(root, "test-user", async () => {});
+    root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
+    expect(root.querySelector<HTMLInputElement>('[name="discount"]')?.value).toBe("12,5");
+    remount();
+    sessionStorage.removeItem("meu-patrimonio-legal-calculator-test-user-fee-draft");
   });
 });
