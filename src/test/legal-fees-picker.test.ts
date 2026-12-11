@@ -45,17 +45,21 @@ describe("seletor de serviços OAB-CE", () => {
     discount.dispatchEvent(new Event("input", { bubbles: true }));
     expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
     expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
-    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toBe("");
     root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
     expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
     expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 24.332,00");
+    discount.value = "15";
+    discount.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
+    root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (15%)");
     dispose();
     const remount = (window as typeof window & { mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void })
       .mountLegalWorkbench(root, "test-user", async () => {});
     root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
-    expect(root.querySelector<HTMLInputElement>('[name="discount"]')?.value).toBe("12,5");
+    expect(root.querySelector<HTMLInputElement>('[name="discount"]')?.value).toBe("15");
     remount();
     sessionStorage.removeItem("meu-patrimonio-legal-calculator-test-user-fee-draft");
   });

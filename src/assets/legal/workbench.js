@@ -411,8 +411,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
         legalState.feeDiscount = event.target.value;
       }
       rememberFeeDraft(event.target.form);
-      legalState.results.fees = "";
-      event.target.form.parentElement.querySelector('[data-legal-result="fees"]').innerHTML = "";
+      // Não descarte o último resultado enquanto o usuário ainda está
+      // digitando. O cálculo só deve mudar após o envio explícito do formulário.
       showError("");
       return;
     }
