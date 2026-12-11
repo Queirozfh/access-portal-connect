@@ -250,3 +250,111 @@
 .legal-fee-group[hidden],.legal-fee-group>button[hidden],.legal-fee-empty[hidden]{display:none}
 .legal-fee-empty{margin:4px 8px 9px;color:var(--muted);font-size:12px}
 @media(max-width:600px){.legal-fee-menu{min-width:0}.legal-fee-options{max-height:45vh}}
+
+.legal-tool-upcoming { margin: 22px 0 16px; }
+.legal-tool-upcoming h3 { margin: 0 0 10px; color: var(--muted); font-size: 13px; font-weight: 750; }
+@media (min-width: 1090px) {
+  .legal-tool-current { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.legal-debt { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.legal-workbench:has([data-debt-mount]) { grid-template-columns: minmax(0, 1fr); }
+[data-debt-mount], [data-debt-output] { min-width: 0; }
+.legal-debt-form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.legal-debt-section {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.legal-debt-section h3, .legal-debt-section summary {
+  margin: 0; color: var(--ink); font-size: 14px; font-weight: 750;
+}
+.legal-debt-section summary { cursor: pointer; }
+.legal-debt-section > .legal-form-grid { margin-top: 12px; }
+.legal-debt-section-head, .legal-debt-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+}
+.legal-debt-section-head { justify-content: space-between; margin-bottom: 6px; }
+.legal-debt-actions .legal-error, .legal-debt-actions p { margin: 0; }
+.legal-debt-form :is(input, select, textarea) { box-sizing: border-box; }
+.legal-debt-form .field > small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.legal-debt-form textarea {
+  width: 100%; min-width: 0; padding: 9px 11px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit;
+}
+.legal-debt-form textarea:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.legal-debt-check { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.legal-debt-check.field > span { margin: 0; }
+.legal-debt-check input[type="checkbox"] { width: 17px; min-height: 17px; margin: 0; accent-color: var(--action); }
+.legal-debt-entries { display: grid; gap: 10px; margin-top: 10px; }
+.legal-debt-entries:empty { margin-top: 0; }
+.legal-debt-entry {
+  display: grid; gap: 8px; align-items: end; min-width: 0;
+  grid-template-columns: minmax(120px, 1fr) minmax(100px, 1fr) minmax(140px, 1fr) minmax(130px, 1.4fr) auto;
+}
+.legal-debt-entries[data-debt-entries="payment"] .legal-debt-entry {
+  grid-template-columns: minmax(120px, 1fr) minmax(100px, 1fr) minmax(130px, 2fr) auto;
+}
+.legal-debt-report {
+  margin-top: 12px; padding: clamp(13px, 2.2vw, 22px);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--paper);
+  overflow-wrap: anywhere; min-width: 0;
+}
+.legal-debt-report-head h3 { margin: 3px 0; font-size: 20px; font-weight: 800; }
+.legal-debt-report-head p { margin: 0; color: var(--muted); font-size: 12px; }
+.legal-debt-total {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+  margin: 14px 0; padding: 10px 13px; border-left: 3px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 11%, var(--paper)); color: var(--gold);
+}
+.legal-debt-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.legal-debt-report-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px 20px; }
+.legal-debt-report-section { min-width: 0; margin: 0 0 14px; }
+.legal-debt-report-section h4 { margin: 0 0 5px; font-size: 13px; font-weight: 750; }
+.legal-debt-report dl { margin: 0; font-size: 12px; }
+.legal-debt-report dl > div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.legal-debt-summary > div { display: flex; justify-content: space-between; gap: 10px; }
+.legal-debt-report dd { margin: 0; }
+.legal-debt-summary dd { font-weight: 700; text-align: right; white-space: nowrap; }
+.legal-debt-criteria dt { color: var(--muted); font-weight: 700; }
+.legal-debt-scroll { max-width: 100%; overflow-x: auto; }
+.legal-debt-report table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.legal-debt-report :is(th, td) { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.legal-debt-report thead th { background: color-mix(in srgb, var(--gold) 10%, var(--paper)); }
+.legal-debt-report :is(th, td):not(:nth-child(2)) { white-space: nowrap; }
+.legal-debt-report :is(th, td):nth-child(n+3) { text-align: right; }
+.legal-debt-report-footer { color: var(--muted); font-size: 11px; }
+.legal-debt-report-footer a { color: var(--gold); text-decoration: underline; }
+@media (max-width: 760px) {
+  .legal-debt-entries .legal-debt-entry,
+  .legal-debt-entries[data-debt-entries="payment"] .legal-debt-entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .legal-debt-entry:not(:last-child) { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 600px) {
+  .legal-debt-report-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .legal-debt-actions > .btn { flex: 1 1 100%; }
+}
+
+@media print {
+  @page legal-debt { size: A4 landscape; margin: 12mm; }
+  body:has(.legal-debt-report[data-debt-fresh]) #lovable-badge { display: none !important; }
+  .legal-portal[data-legal-tool="debt"]:has([data-debt-fresh]) {
+    --bg: #fff; --paper: #fff; --ink: #202534; --muted: #4b5567; --line: #d3d7df; --gold: #785b2b;
+    min-height: 0; padding: 0; background: #fff; color: var(--ink); color-scheme: light;
+  }
+  .legal-portal[data-legal-tool="debt"]:has([data-debt-fresh]) :is(.legal-topbar, .legal-portal-heading, .legal-workbench-head,
+    .legal-debt-form, .legal-debt > .legal-intro, .legal-debt-actions, .legal-error) { display: none !important; }
+  .legal-portal[data-legal-tool="debt"]:has([data-debt-fresh]) :is(.legal-portal-content, .legal-workbench, .legal-debt) {
+    display: block; width: auto; max-width: none; padding: 0; margin: 0; border: 0; background: #fff; color: var(--ink);
+  }
+  .legal-debt-report[data-debt-fresh] {
+    page: legal-debt; margin: 0; padding: 0; border: 0; background: #fff;
+    font-size: 10pt; print-color-adjust: exact;
+  }
+  .legal-debt-report[data-debt-fresh] .legal-debt-scroll { overflow: visible; }
+  .legal-debt-report[data-debt-fresh] table { font-size: 9pt; }
+  .legal-debt-report[data-debt-fresh] thead { display: table-header-group; }
+  .legal-debt-report[data-debt-fresh] :is(tr, .legal-debt-total, dl > div) { break-inside: avoid; }
+  .legal-debt-report[data-debt-fresh] :is(h3, h4) { break-after: avoid; }
+}

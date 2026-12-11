@@ -5,7 +5,11 @@ import { isSuspended, LEGAL_FEATURE, manualFeatures, updateLegalGrant } from "@/
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
+import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
+import legalDebtCalculator from "@/assets/legal/debt-calculator.js?raw";
 import legalWorkbenchScript from "@/assets/legal/workbench.js?raw";
+
+const calculatorBundle = `(() => {\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalWorkbenchScript}\n})();`;
 
 function privateHeaders(cookie: string) {
   return { "Cache-Control": "private, no-store, max-age=0", "Set-Cookie": cookie };
@@ -85,7 +89,7 @@ export const Route = createFileRoute("/api/public/legal")({
             case "admin":
               return listLegalUsers(url, cookie);
             case "tools":
-              return new Response(legalWorkbenchScript, {
+              return new Response(calculatorBundle, {
                 headers: { ...privateHeaders(cookie), "Content-Type": "text/javascript; charset=utf-8" },
               });
             case "labor":

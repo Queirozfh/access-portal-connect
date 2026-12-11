@@ -67,15 +67,26 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const moneyBR = value => Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const num = (form, name) => Number(new FormData(form).get(name) || 0);
   const dateBR = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "—";
+  let debtPanel;
   const tiles = [
+    ["debt", "Atualização de débitos judiciais e cumprimento de sentença", "Correção, juros, abatimentos e memória de cálculo", "▤"],
     ["labor", "Calculadora trabalhista", "Estimativa de verbas rescisórias com parâmetros CLT", "⚖"],
     ["dosimetry", "Dosimetria da pena", "Memória de cálculo organizada nas três fases", "§"],
     ["remission", "Remição da pena", "Estimativa por trabalho, estudo e leitura", "▤"],
     ["fees", "Honorários OAB-CE", "Referência da tabela com desconto informado", "R$"],
   ];
+  const upcoming = [
+    ["Prazos processuais", "Contagem com feriados e suspensões", "◷"],
+    ["Execução penal", "Detração, progressão e livramento condicional", "§"],
+    ["Custas e preparo recursal", "Estimativas com as tabelas do TJCE", "R$"],
+    ["Prazos de licitações e contratos", "Contagem para atos e publicações da contratação pública", "◷"],
+    ["Repetição de indébito", "Comparação de restituição simples e em dobro", "↺"],
+  ];
 
   function dashboard() {
-    return `<div class="legal-tool-grid">${tiles.map(([id, title, desc, icon]) => `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon">${icon}</span><strong>${title}</strong><span>${desc}</span><em>Abrir calculadora →</em></button>`).join("")}</div>
+    return `<div class="legal-tool-grid legal-tool-current">${tiles.map(([id, title, desc, icon]) => `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${desc}</span><em>Abrir calculadora →</em></button>`).join("")}</div>
+      <section class="legal-tool-upcoming" aria-labelledby="legal-upcoming"><h3 id="legal-upcoming">Em breve</h3><div class="legal-tool-grid legal-tool-current">
+      ${upcoming.map(([title, desc, icon]) => `<button type="button" class="card legal-tool-card locked" disabled><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${desc}</span></button>`).join("")}</div></section>
       <p class="notice legal-disclaimer">Os resultados são estimativas de apoio e não substituem análise dos autos, conferência de documentos, legislação e jurisprudência aplicáveis, nem decisão judicial. Os dados digitados ficam somente nesta sessão do navegador e não são salvos no sistema.</p>`;
   }
   function shell(content) {
@@ -318,6 +329,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     legalState.results.fees = resultCard("Referência de honorários", details, moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. Nos itens com percentual e valor econômico informado, foi considerada a maior referência entre UAD e percentual. A redução simulada pode ficar abaixo da referência da tabela.`);
   }
   function toolMarkup(tool) {
+    if (tool === "debt") return shell("<div data-debt-mount></div>");
     if (tool === "labor") return laborForm();
     if (tool === "dosimetry") return dosimetryForm();
     if (tool === "remission") return remissionForm();
@@ -335,6 +347,11 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function render(focus = false) {
     portal.dataset.legalTool = legalState.tool;
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
+    const debtMount = root.querySelector("[data-debt-mount]");
+    if (debtMount) {
+      debtPanel ??= createDebtCalculator();
+      debtMount.append(debtPanel);
+    }
     const fees = root.querySelector('[data-legal-form="fees"]');
     if (fees) {
       fees.elements.namedItem("discount").value = legalState.feeDiscount ?? "0";
