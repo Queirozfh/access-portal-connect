@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 describe("seletor de serviços OAB-CE", () => {
   it("permanece aberto durante a busca e aplica o serviço escolhido", async () => {
@@ -34,28 +34,50 @@ describe("seletor de serviços OAB-CE", () => {
     new Function(readFileSync("src/assets/legal/workbench.js", "utf8"))();
     document.body.innerHTML = '<div class="legal-portal" data-theme="dark"><div id="workbench"></div></div>';
     const root = document.querySelector<HTMLElement>("#workbench")!;
+    const verify = vi.fn(async () => {});
     const dispose = (window as typeof window & { mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void })
-      .mountLegalWorkbench(root, "test-user", async () => {});
+      .mountLegalWorkbench(root, "test-user", verify);
     root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.activeElement).toBe(root.querySelector(".legal-workbench-head h2"));
     root.querySelector<HTMLButtonElement>("[data-fee-toggle]")!.click();
     root.querySelector<HTMLButtonElement>('[data-fee-option="13.22"]')!.click();
+    expect(document.activeElement).toBe(root.querySelector("[data-fee-toggle]"));
     const discount = root.querySelector<HTMLInputElement>('[name="discount"]')!;
+    discount.focus();
+    discount.click();
+    await Promise.resolve();
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(discount);
     discount.value = "12,5";
     discount.dispatchEvent(new Event("input", { bubbles: true }));
     expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
     expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
-    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toBe("");
     root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
+    await Promise.resolve();
+    expect(verify).toHaveBeenCalledTimes(1);
     expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
     expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 24.332,00");
+    for (const value of ["1", "15", "15,", "15,5"]) {
+      discount.value = value;
+      discount.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(document.activeElement).toBe(discount);
+      expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
+      expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
+    }
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    discount.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(discount);
+    root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (15.5%)");
     dispose();
     const remount = (window as typeof window & { mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void })
       .mountLegalWorkbench(root, "test-user", async () => {});
     root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(root.querySelector<HTMLInputElement>('[name="service"]')?.value).toBe("13.22");
-    expect(root.querySelector<HTMLInputElement>('[name="discount"]')?.value).toBe("12,5");
+    expect(root.querySelector<HTMLInputElement>('[name="discount"]')?.value).toBe("15,5");
     remount();
     sessionStorage.removeItem("meu-patrimonio-legal-calculator-test-user-fee-draft");
   });
