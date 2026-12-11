@@ -76,17 +76,18 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     ["fees", "Honorários OAB-CE", "Referência da tabela com desconto informado", "R$"],
   ];
   const upcoming = [
-    ["Prazos processuais", "Contagem com feriados e suspensões", "◷"],
-    ["Execução penal", "Detração, progressão e livramento condicional", "§"],
-    ["Custas e preparo recursal", "Estimativas com as tabelas do TJCE", "R$"],
-    ["Prazos de licitações e contratos", "Contagem para atos e publicações da contratação pública", "◷"],
-    ["Repetição de indébito", "Comparação de restituição simples e em dobro", "↺"],
+    ["Prazos processuais", "Data de vencimento, calendário dos dias contados e memória das exclusões. Escopo inicial de processo civil no TJCE, com feriados e suspensões identificados.", "◷"],
+    ["Execução penal", "Projeções de progressão de regime e livramento condicional com datas-base, detração e dias de remição. Possibilidade de aproveitar o resultado da calculadora de remição.", "§"],
+    ["Prescrição penal", "Linha do tempo com o prazo aplicável, a data estimada da prescrição e os marcos interruptivos e suspensivos informados.", "◷"],
+    ["Repetição de indébito", "Comparação entre restituição simples e em dobro, com demonstrativo por cobrança e reaproveitamento da atualização monetária da calculadora de débitos judiciais.", "↺"],
+    ["Pensão alimentícia e parcelas em atraso", "Demonstrativo mensal a partir do valor ou percentual fixado, com reajustes, pagamentos parciais e saldo por competência.", "R$"],
+    ["Inventário e partilha", "Simulação de meação e quinhões em cenários simples, com demonstrativo por bem e herdeiro. O ITCMD do Ceará fica para uma etapa posterior.", "▤"],
   ];
 
   function dashboard() {
     return `<div class="legal-tool-grid legal-tool-current">${tiles.map(([id, title, desc, icon]) => `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${desc}</span><em>Abrir calculadora →</em></button>`).join("")}</div>
       <section class="legal-tool-upcoming" aria-labelledby="legal-upcoming"><h3 id="legal-upcoming">Em breve</h3><div class="legal-tool-grid legal-tool-current">
-      ${upcoming.map(([title, desc, icon]) => `<button type="button" class="card legal-tool-card locked" disabled><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${desc}</span></button>`).join("")}</div></section>
+      ${upcoming.map(([title, desc, icon]) => `<button type="button" class="card legal-tool-card locked" disabled><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>Primeira versão prevista</span><span>${desc}</span></button>`).join("")}</div></section>
       <p class="notice legal-disclaimer">Os resultados são estimativas de apoio e não substituem análise dos autos, conferência de documentos, legislação e jurisprudência aplicáveis, nem decisão judicial. Os dados digitados ficam somente nesta sessão do navegador e não são salvos no sistema.</p>`;
   }
   function shell(content) {
