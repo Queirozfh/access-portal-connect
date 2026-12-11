@@ -271,6 +271,13 @@
   margin: 0; color: var(--ink); font-size: 14px; font-weight: 750;
 }
 .legal-debt-section summary { cursor: pointer; }
+.legal-debt-index-sources {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.legal-debt-index-sources summary { color: var(--muted); font-size: 12px; }
+.legal-debt-index-sources p { margin: 6px 0; }
+.legal-debt-index-sources a { display: inline-block; margin: 2px 12px 2px 0; color: var(--gold); font-size: 12px; text-decoration: underline; }
+[data-debt-fetch-status]:empty { display: none; }
 .legal-debt-section > .legal-form-grid { margin-top: 12px; }
 .legal-debt-section-head, .legal-debt-actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;

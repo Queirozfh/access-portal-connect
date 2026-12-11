@@ -3,13 +3,14 @@ import type { User } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isSuspended, LEGAL_FEATURE, manualFeatures, updateLegalGrant } from "@/lib/legal-grants.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
+import { legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
 import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
 import legalDebtCalculator from "@/assets/legal/debt-calculator.js?raw";
 import legalWorkbenchScript from "@/assets/legal/workbench.js?raw";
 
-const calculatorBundle = `(() => {\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalWorkbenchScript}\n})();`;
+const calculatorBundle = `(() => {\nconst legalIndices = ${JSON.stringify(legalIndexCatalog)};\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalWorkbenchScript}\n})();`;
 
 function privateHeaders(cookie: string) {
   return { "Cache-Control": "private, no-store, max-age=0", "Set-Cookie": cookie };
@@ -84,10 +85,19 @@ export const Route = createFileRoute("/api/public/legal")({
       GET: ({ request }) => {
         const url = new URL(request.url);
         const resource = url.searchParams.get("resource");
-        return withLegalSession(request, resource === "admin", (user, isAdmin, cookie) => {
+        return withLegalSession(request, resource === "admin", async (user, isAdmin, cookie) => {
           switch (resource) {
             case "admin":
               return listLegalUsers(url, cookie);
+            case "indices": {
+              const ids = url.searchParams.getAll("index");
+              if (!validLegalIndexIds(ids)) return privateJson({ error: "Selecione um índice oficial válido." }, 400, cookie);
+              try {
+                return privateJson({ series: await Promise.all(ids.map(loadLegalIndex)) }, 200, cookie);
+              } catch {
+                return privateJson({ error: "A fonte oficial do índice está indisponível. Tente novamente em instantes." }, 503, cookie);
+              }
+            }
             case "tools":
               return new Response(calculatorBundle, {
                 headers: { ...privateHeaders(cookie), "Content-Type": "text/javascript; charset=utf-8" },

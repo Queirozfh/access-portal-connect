@@ -13,7 +13,7 @@ describe("calculadora trabalhista no portal jurídico", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     const frame = root.querySelector<HTMLIFrameElement>('[data-labor-calculator-frame]')!;
     expect(frame).not.toBeNull();
-    expect(root.closest<HTMLElement>(".legal-portal")?.dataset.legalTool).toBe("labor");
+    expect(root.closest<HTMLElement>(".legal-portal")?.dataset["legalTool"]).toBe("labor");
     expect(frame.getAttribute("src")).toBe("/api/public/legal?resource=labor&embed=1");
     expect(window.location.href).toBe(before);
     window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "hub-legal-labor-height", height: 1500 } }));
@@ -24,8 +24,8 @@ describe("calculadora trabalhista no portal jurídico", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     window.dispatchEvent(new Event("hub-legal-show-all"));
     expect(root.querySelector('[data-legal-tool="labor"]')).not.toBeNull();
-    expect(root.closest<HTMLElement>(".legal-portal")?.dataset.legalTool).toBe("dashboard");
+    expect(root.closest<HTMLElement>(".legal-portal")?.dataset["legalTool"]).toBe("dashboard");
     dispose();
-    expect(root.closest<HTMLElement>(".legal-portal")?.dataset.legalTool).toBeUndefined();
+    expect(root.closest<HTMLElement>(".legal-portal")?.dataset["legalTool"]).toBeUndefined();
   });
 });

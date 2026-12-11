@@ -6,6 +6,10 @@ function createDebtCalculator() {
   })[char]);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo",
     year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const catalog = new Map(legalIndices.map(index => [index.id, index]));
+  const officialOptions = ["Preços e custos", "Taxas financeiras"].map(group =>
+    '<optgroup label="' + group + '">' + legalIndices.filter(index => index.group === group).map(index =>
+      '<option value="' + index.id + '">' + index.label + '</option>').join("") + '</optgroup>').join("");
 
   function entry(kind, first = false) {
     const credit = kind === "credit";
@@ -26,8 +30,13 @@ function createDebtCalculator() {
         <div class="legal-form-grid">
           <label class="field"><span>Atualizar até</span><input type="date" name="end" value="${today}" required></label>
           <label class="field"><span>Correção monetária</span><select name="method">
-            <option value="none">Sem correção</option><option value="fixed">Taxa mensal fixa</option>
-            <option value="series">Série mensal informada</option></select></label>
+            <option value="none">Sem correção</option>${officialOptions}
+            <optgroup label="Critérios informados"><option value="fixed">Taxa mensal fixa</option>
+            <option value="series">Série mensal informada</option></optgroup></select></label>
+          <label class="field legal-full-row" data-debt-basis hidden><span>Aplicação do índice mensal</span>
+            <select name="monthlyBasis" disabled><option value="closed">Competências fechadas</option>
+              <option value="pro-rata">Proporcional aos dias corridos</option></select>
+            <small data-debt-source-description></small></label>
           <label class="field" data-debt-fixed hidden><span>Taxa mensal de correção (%)</span><input type="text" name="fixedRate" inputmode="decimal" maxlength="18" placeholder="0,00" disabled></label>
           <label class="field legal-full-row" data-debt-series hidden><span>Taxas por competência</span>
             <textarea name="series" rows="4" maxlength="100000" placeholder="2026-01;0,42&#10;2026-02;0,35" disabled></textarea>
@@ -37,7 +46,16 @@ function createDebtCalculator() {
           <label class="field"><span>Juros simples ao mês (%)</span><input type="text" name="interestRate" value="0" inputmode="decimal" maxlength="18" required>
             <small>Use zero se o fator de atualização adotado já incluir juros.</small></label>
           <label class="field"><span>Início dos juros</span><input type="date" name="interestStart"><small>Preencha se houver juros. Cada crédito só gera juros após entrar no saldo.</small></label>
+          <label class="field legal-full-row legal-debt-check"><input type="checkbox" name="legalInterest">
+            <span>Consultar e aplicar a Taxa Legal do art. 406 do CC, a partir de 30/08/2024</span></label>
         </div>
+        <details class="legal-debt-index-sources">
+          <summary>Tabelas e índices com regras próprias</summary>
+          <p class="legal-intro">Confira a tabela exigida pelo título. As tabelas judiciais publicadas em documentos e o IPCA-E trimestral têm metodologia própria.</p>
+          <a href="https://www.tjce.jus.br/indices-contadoria/" target="_blank" rel="noopener">Contadoria do TJCE</a>
+          <a href="https://www.cjf.jus.br/cjf/corregedoria-da-justica-federal/corregedoria-geral-da-justica-federal/comissao_manual_de_calculos/" target="_blank" rel="noopener">Manual de cálculos da Justiça Federal</a>
+          <a href="https://www.ibge.gov.br/estatisticas/economicas/precos-e-custos/9262-indice-nacional-de-precos-ao-consumidor-amplo-especial.html" target="_blank" rel="noopener">IPCA-E (IBGE)</a>
+        </details>
       </section>
       <section class="legal-debt-section" aria-labelledby="debt-credits">
         <div class="legal-debt-section-head"><h3 id="debt-credits">Créditos a atualizar</h3>
@@ -66,6 +84,7 @@ function createDebtCalculator() {
         </div>
       </details>
       <div class="legal-debt-actions"><button class="btn primary" type="submit">Calcular débito</button>
+        <p class="legal-intro" data-debt-fetch-status role="status"></p>
         <p class="legal-error" data-debt-error role="alert" tabindex="-1" hidden></p></div>
     </form>
     <div data-debt-output hidden>
@@ -82,7 +101,10 @@ function createDebtCalculator() {
   const error = form.querySelector("[data-debt-error]");
   const pdf = output.querySelector("[data-debt-pdf]");
   const csv = output.querySelector("[data-debt-csv]");
+  const submit = form.querySelector('[type="submit"]');
+  const fetchStatus = form.querySelector("[data-debt-fetch-status]");
   let snapshot;
+  let pending;
 
   function rows(kind) {
     return form.querySelector(`[data-debt-entries="${kind}"]`);
@@ -100,11 +122,17 @@ function createDebtCalculator() {
   function setField(selector, visible) {
     const field = form.querySelector(selector);
     field.hidden = !visible;
-    field.querySelector("input, textarea").disabled = !visible;
+    field.querySelector("input, textarea, select").disabled = !visible;
   }
 
   function invalidate() {
     error.hidden = true;
+    fetchStatus.textContent = "";
+    if (pending) {
+      pending.abort();
+      pending = undefined;
+      submit.disabled = false;
+    }
     if (!snapshot) return;
     snapshot = undefined;
     report.removeAttribute("data-debt-fresh");
@@ -114,10 +142,40 @@ function createDebtCalculator() {
 
   function updateFields() {
     const method = form.elements.namedItem("method").value;
+    const index = catalog.get(method);
+    const useSelic = index?.id === "selic";
+    const legalOption = form.elements.namedItem("legalInterest");
+    legalOption.disabled = useSelic;
+    const useLegal = !useSelic && legalOption.checked;
+    form.elements.namedItem("interestRate").disabled = useSelic || useLegal;
+    form.elements.namedItem("interestStart").disabled = useSelic;
+    setField("[data-debt-basis]", Boolean(index));
+    panel.querySelector("[data-debt-source-description]").textContent = index
+      ? index.publisher + " · " + index.code + ". Consulta automática ao calcular. " + (useSelic
+          ? "Neste modo, a Selic é aplicada como fator único."
+          : "Nas competências fechadas, a taxa entra na virada para o mês seguinte.") : "";
     setField("[data-debt-fixed]", method === "fixed");
     setField("[data-debt-series]", method === "series");
-    setField("[data-debt-source]", method !== "none");
+    setField("[data-debt-source]", method === "series" || method === "fixed");
     setField("[data-debt-deadline]", form.elements.namedItem("include523").checked);
+  }
+
+  async function consult(indices, signal) {
+    const query = new URLSearchParams({ resource: "indices" });
+    indices.forEach(index => query.append("index", index.id));
+    const response = await fetch("/api/public/legal?" + query, {
+      cache: "no-store", credentials: "same-origin", signal, headers: { Accept: "application/json" },
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.error || "Não foi possível consultar as fontes oficiais.");
+    if (!Array.isArray(payload?.series)) throw new Error("A consulta não retornou as séries oficiais.");
+    return indices.map(index => {
+      const feed = payload.series.find(item => item.id === index.id);
+      if (!feed?.values?.length || !feed.last || !Number.isFinite(Date.parse(feed.asOf))) {
+        throw new Error("O histórico de " + index.label + " está indisponível.");
+      }
+      return { ...index, feed };
+    });
   }
 
   const moneyCell = amount => amount ? legalDebt.money(amount) : "—";
@@ -138,6 +196,12 @@ function createDebtCalculator() {
       moneyCell(row.informedPayment), moneyCell(row.allocations.capital), moneyCell(row.allocations.interest),
       moneyCell(row.allocations.penalty), moneyCell(row.allocations.attorneyFee), moneyCell(row.excess)]);
     const indices = Array.from(result.appliedRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
+    const legalInterest = Array.from(result.appliedLegalRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
+    const sources = [result.index, result.legalInterest].filter(Boolean).map(index =>
+      '<a href="' + escape(index.source) + '" target="_blank" rel="noopener">' + escape(index.label) +
+      ' (' + escape(index.code) + ')</a>');
+    if (result.legalInterest) sources.push('<a href="' + legalDebt.legalRateRule +
+      '" target="_blank" rel="noopener">Resolução CMN nº 5.171/2024</a>');
     report.innerHTML = `<header class="legal-debt-report-head">
       <span class="eyebrow">HUB CENTRALIZADO / CALCULADORAS JURÍDICAS</span><h3>Memória de cálculo judicial</h3>
       <p>Valores em reais atualizados até ${legalDebt.date(result.end)}.</p></header>
@@ -150,8 +214,11 @@ function createDebtCalculator() {
       ${table("Evolução do saldo", ["Data", "Evento", "Crédito", "Correção", "Juros", "Abatido", "Multa", "Honorários do art. 523", "Saldo"], history)}
       ${payments.length ? table("Distribuição dos abatimentos", ["Data", "Descrição", "Informado", "Capital", "Juros", "Multa", "Honorários do art. 523", "Excedente"], payments) : ""}
       ${indices.length ? table("Índices utilizados", ["Competência", "Correção mensal"], indices) : ""}
+      ${legalInterest.length ? table("Taxa Legal utilizada", ["Competência", "Juros do mês"], legalInterest) : ""}
       <footer class="legal-debt-report-footer">Referências. <a href="${legalDebt.cpc}" target="_blank" rel="noopener">CPC, arts. 523 e 524</a>
-        e <a href="${legalDebt.civilCode}" target="_blank" rel="noopener">Código Civil, art. 354</a>. Confira os parâmetros e a incidência dos encargos com o título e os autos.</footer>`;
+        e <a href="${legalDebt.civilCode}" target="_blank" rel="noopener">Código Civil, art. 354</a>.
+        ${sources.length ? "Séries consultadas. " + sources.join(" · ") + "." : ""}
+        Confira os parâmetros e a incidência dos encargos com o título e os autos.</footer>`;
   }
 
   form.addEventListener("input", invalidate);
@@ -180,29 +247,56 @@ function createDebtCalculator() {
       form.querySelector(`[data-debt-add="${kind}"]`).focus();
     }
   });
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     invalidate();
+    const controller = new AbortController();
+    pending = controller;
     try {
       const fields = new FormData(form);
       const get = name => String(fields.get(name) ?? "").trim();
-      snapshot = legalDebt.calculate({
-        end: get("end"), method: get("method"), fixedRate: get("fixedRate"),
-        series: get("series"), source: get("source"), interestRate: get("interestRate"),
+      const index = catalog.get(get("method"));
+      const useLegal = fields.has("legalInterest") && index?.id !== "selic";
+      const input = {
+        end: get("end"), method: index ? "official" : get("method"), fixedRate: get("fixedRate"),
+        series: get("series"), source: get("source"), interestRate: index?.id === "selic" ? "0" : get("interestRate"),
         interestStart: get("interestStart"), paymentOrder: get("paymentOrder"),
         include523: fields.has("include523"), deadline: get("deadline"), caseId: get("caseId"),
         claimant: get("claimant"), defendant: get("defendant"), assets: get("assets"),
         credits: readEntries("credit"), payments: readEntries("payment"),
-      });
+        monthlyBasis: get("monthlyBasis"),
+      };
+      if (index || useLegal) {
+        if (!input.end || input.credits.some(credit => !credit.date || !credit.value.trim())) {
+          throw new Error("Informe a data de atualização e as datas e valores dos créditos antes de consultar os índices.");
+        }
+        submit.disabled = true;
+        fetchStatus.textContent = "Consultando as séries oficiais…";
+        const requested = [index, useLegal ? catalog.get("taxa-legal") : null].filter(Boolean);
+        const consulted = await consult(requested, controller.signal);
+        if (controller.signal.aborted) return;
+        input.index = consulted.find(series => series.purpose === "correction");
+        input.legalInterest = consulted.find(series => series.purpose === "legal-interest");
+        fetchStatus.textContent = consulted.map(series =>
+          series.label + " disponível até " + series.feed.last).join(" · ") + ".";
+      }
+      snapshot = legalDebt.calculate(input);
       renderReport(snapshot);
       report.setAttribute("data-debt-fresh", "");
       pdf.disabled = csv.disabled = false;
       output.hidden = false;
       status.textContent = "Memória calculada. Saldo de " + legalDebt.money(snapshot.balance) + ".";
     } catch (cause) {
+      if (controller.signal.aborted) return;
+      if (!fetchStatus.textContent.includes("disponível até")) fetchStatus.textContent = "";
       error.textContent = cause.message || "Confira os dados informados.";
       error.hidden = false;
       error.focus();
+    } finally {
+      if (pending === controller) {
+        pending = undefined;
+        submit.disabled = false;
+      }
     }
   });
   pdf.addEventListener("click", () => { if (snapshot) window.print(); });

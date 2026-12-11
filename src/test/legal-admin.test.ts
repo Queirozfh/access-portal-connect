@@ -83,6 +83,28 @@ describe("Legal access administration", () => {
     expect(fixture.update).not.toHaveBeenCalled();
   });
 
+  it("serves only allowlisted index series under a legal session", async () => {
+    const fetchStub = vi.fn().mockResolvedValue(Response.json([
+      { data: "01/11/2024", valor: "0.35" },
+    ]));
+    vi.stubGlobal("fetch", fetchStub);
+    try {
+      const resource = "?resource=indices&index=igpm";
+      expect((await request("GET", "finance", resource)).status).toBe(401);
+      expect((await request("GET", "member", resource)).status).toBe(403);
+      expect((await request("GET", "admin", "?resource=indices&index=other")).status).toBe(400);
+      expect(fetchStub).not.toHaveBeenCalled();
+      fixture.member.app_metadata.manual_feature_grants.push("legal.calculators");
+      const response = await request("GET", "member", resource);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(await response.json()).toMatchObject({ series: [{ id: "igpm", last: "2024-11", values: [["2024-11", 0.35]] }] });
+      expect(fetchStub.mock.calls[0]?.[0]).toContain("https://api.bcb.gov.br/dados/serie/bcdata.sgs.189/");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("grants and revokes legal access, preserving other permissions and recording the operator", async () => {
     const list = await request("GET", "admin", "?resource=admin");
     expect(list.status).toBe(200);

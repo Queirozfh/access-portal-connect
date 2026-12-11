@@ -2,6 +2,8 @@ const legalDebt = (() => {
   const day = 86_400_000;
   const cpc = "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105compilada.htm#art523";
   const civilCode = "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm#art354";
+  const legalRateRule = "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?numero=5171&tipo=resolu%C3%A7%C3%A3o+cmn";
+  const sourceTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
   const creditLabels = { principal: "Principal", costs: "Custas", fees: "Honorários do título" };
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const spreadsheetNumber = new Intl.NumberFormat("pt-BR", {
@@ -69,11 +71,19 @@ const legalDebt = (() => {
 
   function calculate(input) {
     const end = timestamp(input.end, "A data de atualização");
-    const interestRate = readRate(input.interestRate, "A taxa de juros");
-    const interestStart = interestRate ? timestamp(input.interestStart, "O início dos juros") : null;
+    const official = input.index;
+    const legal = input.legalInterest;
+    const interestRate = legal ? 0 : readRate(input.interestRate, "A taxa de juros");
+    const interestStart = interestRate || legal ? timestamp(input.interestStart, "O início dos juros") : null;
     const fixedRate = input.method === "fixed" ? readRate(input.fixedRate, "A taxa de correção", true) : 0;
-    const series = input.method === "series" ? readSeries(input.series) : null;
-    assert(!series || input.source, "Identifique o índice ou a fonte das taxas mensais.");
+    const officialRates = feed => new Map(feed.values.map(([month, rate]) => [month, rate / 100]));
+    assert(input.method !== "official" || official, "O índice oficial precisa ser consultado antes do cálculo.");
+    const series = official ? officialRates(official.feed) : input.method === "series" ? readSeries(input.series) : null;
+    const legalRates = legal ? officialRates(legal.feed) : null;
+    const closedMonths = Boolean(official && input.monthlyBasis === "closed");
+    assert(input.method !== "series" || input.source, "Identifique o índice ou a fonte das taxas mensais.");
+    assert(official?.id !== "selic" || (!legal && interestRate === 0),
+      "Ao usar a Selic como fator único, selecione juros de 0% e desmarque a Taxa Legal.");
     const deadline = input.include523 ? timestamp(input.deadline, "O fim do prazo para pagamento voluntário") : null;
     assert(input.credits.length > 0, "Adicione ao menos um valor a atualizar.");
     assert(input.credits.length + input.payments.length <= 250, "O cálculo aceita até 250 lançamentos.");
@@ -88,6 +98,10 @@ const legalDebt = (() => {
     });
     const first = Math.min(...credits.map(credit => credit.time));
     assert(first <= end && credits.every(credit => credit.time <= end), "Há crédito com data posterior à atualização.");
+    assert(!official || first >= Date.UTC(1994, 6, 1),
+      "Use os índices automáticos apenas para valores em reais com data-base a partir de julho de 1994.");
+    assert(!legal || Math.max(first, interestStart) >= Date.UTC(2024, 7, 30),
+      "A Taxa Legal desta ferramenta se aplica a partir de 30/08/2024. Separe o período anterior conforme o título.");
     assert(deadline === null || deadline >= first, "O fim do prazo do art. 523 deve ser igual ou posterior ao primeiro crédito.");
     const payments = input.payments.map((item, index) => {
       const time = timestamp(item.date, "A data do abatimento " + (index + 1));
@@ -109,6 +123,14 @@ const legalDebt = (() => {
     const outstanding = { capital: 0, interest: 0, penalty: 0, attorneyFee: 0 };
     const rows = [];
     const appliedRates = new Map();
+    const appliedLegalRates = new Map();
+    const requiredRate = (rates, month, metadata) => {
+      assert(rates.has(month), metadata
+        ? "A fonte de " + metadata.label + " não publicou a competência " + month +
+          " no histórico consultado (" + metadata.feed.first + " a " + metadata.feed.last + "). Confira as datas ou o critério mensal."
+        : "Falta a taxa de correção da competência " + month + ".");
+      return rates.get(month);
+    };
     const balance = () => outstanding.capital + outstanding.interest + outstanding.penalty + outstanding.attorneyFee;
     const row = (time, description, details = {}) => {
       assert(Number.isSafeInteger(balance()) && balance() <= 100_000_000_000_000,
@@ -120,36 +142,53 @@ const legalDebt = (() => {
     };
     let last = first;
     for (const event of events) {
-      while (last < event.time && outstanding.capital > 0) {
+      while (last < event.time && (outstanding.capital > 0 || (legal && outstanding.interest > 0))) {
         const start = new Date(last);
         const nextMonth = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
+        const calendarDays = (nextMonth - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)) / day;
         const month = iso(last).slice(0, 7);
-        const next = Math.min(event.time, series ? nextMonth : event.time,
+        const next = Math.min(event.time, series || legalRates ? nextMonth : event.time,
           interestStart !== null && last < interestStart ? interestStart : event.time);
         let rate = fixedRate;
         let denominator = 30;
-        if (series) {
-          assert(series.has(month), "Falta a taxa de correção da competência " + month + ".");
-          rate = series.get(month);
-          denominator = (nextMonth - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)) / day;
+        if (series && (!closedMonths || next === nextMonth)) {
+          rate = requiredRate(series, month, official);
+          denominator = calendarDays;
           appliedRates.set(month, rate);
         }
         const days = (next - last) / day;
         const startCapital = outstanding.capital;
-        const logDaily = Math.log1p(rate) / denominator;
-        const corrected = Math.round(startCapital * Math.exp(logDaily * days));
+        const logDaily = closedMonths ? 0 : Math.log1p(rate) / denominator;
+        const factor = closedMonths ? 1 + rate : Math.exp(logDaily * days);
+        const corrected = Math.round(startCapital * factor);
         // Sum the corrected daily principal over [last, next), without
         // adding accrued interest to the base of the following day.
         const dailySum = logDaily ? Math.expm1(logDaily * days) / Math.expm1(logDaily) : days;
-        const interest = interestStart !== null && last >= interestStart
-          ? Math.round(startCapital * dailySum * interestRate / 30) : 0;
-        const correction = corrected - startCapital;
+        let interest = 0;
+        let legalRate;
+        if (interestStart !== null && last >= interestStart) {
+          if (legalRates && startCapital > 0) {
+            legalRate = requiredRate(legalRates, month, legal);
+            appliedLegalRates.set(month, legalRate);
+            interest = Math.round(corrected * legalRate * days / calendarDays);
+          } else if (!legalRates) {
+            interest = Math.round(startCapital * dailySum * interestRate / 30);
+          }
+        }
+        // Monetary correction preserves the value of accrued legal interest.
+        // Only the corrected principal accrues additional interest.
+        const correctedInterest = legal ? Math.round(outstanding.interest * factor) : outstanding.interest;
+        const correction = corrected - startCapital + (correctedInterest - outstanding.interest);
         outstanding.capital = corrected;
-        outstanding.interest += interest;
+        outstanding.interest = correctedInterest + interest;
         totals.correction += correction;
         totals.interest += interest;
+        const correctionNote = closedMonths && next !== nextMonth
+          ? "sem aplicação da taxa no intervalo" : "correção de " + percent(rate) + " ao mês";
         row(next, "Atualização de " + date(iso(last)) + " a " + date(iso(next)) +
-          " (" + days + " d; correção de " + percent(rate) + " ao mês)", { correction, interest });
+          " (" + days + " d; " + correctionNote +
+          (legalRate === undefined ? "" : "; Taxa Legal de " + percent(legalRate) + " ao mês") + ")",
+          { correction, interest });
         last = next;
       }
       last = event.time;
@@ -186,9 +225,10 @@ const legalDebt = (() => {
       }
     }
     return {
-      original, totals, outstanding, rows, balance: balance(), appliedRates,
+      original, totals, outstanding, rows, balance: balance(), appliedRates, appliedLegalRates,
       first: iso(first), end: input.end, interestRate, interestStart: input.interestStart,
       source: input.source, method: input.method, fixedRate, caseId: input.caseId,
+      index: official, legalInterest: legal, closedMonths,
       claimant: input.claimant, defendant: input.defendant, assets: input.assets,
       paymentOrder: input.paymentOrder, deadline: input.include523 ? input.deadline : "",
       assessed: deadline !== null && deadline < end,
@@ -215,7 +255,11 @@ const legalDebt = (() => {
   }
 
   function criteria(result) {
-    const correction = result.method === "series"
+    const correction = result.index
+      ? result.index.label + ". " + (result.closedMonths
+        ? "Taxas por competência fechada, aplicadas na virada do mês. A competência da data final é excluída."
+        : "Taxas proporcionais pelos dias corridos da competência, inclusive no mês final usado.")
+      : result.method === "series"
       ? "Série mensal informada. Fatores compostos, com proporcionalidade pelos dias de cada competência."
       : result.method === "fixed"
         ? "Taxa fixa de " + percent(result.fixedRate) + " ao mês. Fator composto com mês de 30 dias."
@@ -225,10 +269,17 @@ const legalDebt = (() => {
       ["Primeiro termo da correção", date(result.first)],
       ["Correção monetária", correction],
       ...(result.source ? [["Fonte do índice ou critério do título", result.source]] : []),
-      ["Juros", result.interestRate
+      ["Juros", result.legalInterest
+        ? "Taxa Legal do art. 406 do CC, desde " + date(result.interestStart) +
+          ". Juros simples sobre o capital corrigido, proporcionais aos dias corridos da competência."
+        : result.interestRate
         ? percent(result.interestRate) + " ao mês, simples, desde " + date(result.interestStart) +
           ". Mês de 30 dias sobre o capital atualizado na abertura de cada dia."
         : "Sem juros."],
+      ...[result.index, result.legalInterest].filter(Boolean).map(index => [
+        "Fonte oficial: " + index.label, index.publisher + " (" + index.code + "). Última competência disponível: " +
+        index.feed.last + ". Consulta em " + sourceTime.format(new Date(index.feed.asOf)) + " (Brasília).",
+      ]),
       ["Abatimentos", result.paymentOrder === "capital"
         ? "Capital, depois juros, multa e honorários do art. 523."
         : "Juros, depois capital, multa e honorários do art. 523."],
@@ -257,6 +308,8 @@ const legalDebt = (() => {
       [safeText("Memória de cálculo judicial")],
       ...identity(result).concat(criteria(result)).map(pair => pair.map(safeText)),
       [safeText("Referências normativas"), safeText(cpc), safeText(civilCode)],
+      ...[result.index, result.legalInterest].filter(Boolean).map(index => [safeText(index.label), safeText(index.source)]),
+      ...(result.legalInterest ? [[safeText("Resolução CMN nº 5.171/2024"), safeText(legalRateRule)]] : []),
       [],
       [safeText("Composição do saldo"), safeText("Valor (R$)")],
       ...summary(result).map(([label, amount]) => [safeText(label), number(amount)]),
@@ -275,8 +328,12 @@ const legalDebt = (() => {
       records.push([], [safeText("Competência"), safeText("Correção mensal (%)")],
         ...Array.from(result.appliedRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100)]));
     }
+    if (result.appliedLegalRates.size) {
+      records.push([], [safeText("Competência"), safeText("Taxa Legal mensal (%)")],
+        ...Array.from(result.appliedLegalRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100)]));
+    }
     return "\uFEFF" + records.map(record => record.join(";")).join("\r\n") + "\r\n";
   }
 
-  return { calculate, summary, criteria, identity, csv, money, percent, date, cpc, civilCode };
+  return { calculate, summary, criteria, identity, csv, money, percent, date, cpc, civilCode, legalRateRule };
 })();

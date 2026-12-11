@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { legalIndexCatalog } from "@/lib/legal-indices.server";
 
 const read = (file: string) => readFileSync("src/assets/legal/" + file, "utf8");
 const engine = new Function(read("debt-engine.js") + "\nreturn legalDebt;")();
+const feed = (id: string, values: [string, number][]) => ({
+  ...legalIndexCatalog.find(index => index.id === id)!,
+  feed: { id, values, asOf: "2026-12-11T14:00:00Z", first: values[0]![0], last: values.at(-1)![0] },
+});
+const portalScript = "const legalIndices = " + JSON.stringify(legalIndexCatalog) + ";\n" +
+  read("debt-engine.js") + read("debt-calculator.js") + read("workbench.js");
 const scenario = {
   end: "2026-03-02", method: "none", interestRate: "1", interestStart: "2026-01-01",
   paymentOrder: "interest", include523: true, deadline: "2026-02-20",
@@ -57,6 +64,37 @@ describe("atualização de débitos judiciais", () => {
     expect(result.totals.interest).toBe(Math.round(reference));
   });
 
+  it("aplica os índices oficiais por competência e exige dados se o mês final for apropriado", () => {
+    const data = {
+      ...scenario, end: "2026-03-11", method: "official", interestRate: "0", include523: false, payments: [],
+      index: feed("ipca", [["2026-01", 2], ["2026-02", 1]]),
+    };
+    const closed = engine.calculate({ ...data, monthlyBasis: "closed" });
+    expect(closed.balance).toBe(103020);
+    expect(engine.csv(closed)).toContain("SIDRA 1737 / 63");
+    expect(engine.csv(closed)).toContain("https://sidra.ibge.gov.br/tabela/1737");
+    expect(() => engine.calculate({ ...data, monthlyBasis: "pro-rata" })).toThrow("não publicou a competência 2026-03");
+  });
+
+  it("calcula a Taxa Legal por dias corridos e aplica juros sobre o valor corrigido", () => {
+    const legalInterest = feed("taxa-legal", [["2026-01", 1], ["2026-02", 1]]);
+    const base = { ...scenario, legalInterest, include523: false, payments: [] };
+    expect(engine.calculate({ ...base, end: "2026-01-16" }).totals.interest).toBe(484);
+    const corrected = engine.calculate({
+      ...base, end: "2026-03-01", method: "official", monthlyBasis: "closed",
+      index: feed("ipca", [["2026-01", 10], ["2026-02", 20]]),
+    });
+    expect(corrected.outstanding).toMatchObject({ capital: 132000, interest: 2640 });
+    expect(engine.csv(corrected)).toContain('"Taxa Legal mensal (%)"');
+    expect(() => engine.calculate({
+      ...base, interestStart: "2024-01-01",
+      credits: [{ date: "2024-01-01", value: "1000,00", kind: "principal" }],
+    })).toThrow("30/08/2024");
+    expect(() => engine.calculate({
+      ...base, method: "official", index: feed("selic", [["2026-01", 1]]),
+    })).toThrow("Selic como fator único");
+  });
+
   it("exporta os totais, o histórico e os parâmetros com valores em formato pt-BR", () => {
     const result = engine.calculate({ ...scenario, claimant: "=1+1", caseId: "Caso; exemplo" });
     const csv: string = engine.csv(result);
@@ -69,7 +107,7 @@ describe("atualização de débitos judiciais", () => {
   });
 
   it("abre a ferramenta no portal, exibe os cartões planejados e bloqueia exportação desatualizada", async () => {
-    new Function(read("debt-engine.js") + read("debt-calculator.js") + read("workbench.js"))();
+    new Function(portalScript)();
     document.body.innerHTML = '<main class="legal-portal" data-theme="dark"><div id="test"></div></main>';
     const root = document.querySelector<HTMLElement>("#test")!;
     const mount = (window as typeof window & {
@@ -105,6 +143,40 @@ describe("atualização de débitos judiciais", () => {
       expect(pdf.disabled).toBe(false);
     } finally {
       print.mockRestore();
+      dispose();
+    }
+  });
+
+  it("consulta somente a série selecionada e registra a fonte na memória", async () => {
+    new Function(portalScript)();
+    document.body.innerHTML = '<main class="legal-portal" data-theme="dark"><div id="auto-test"></div></main>';
+    const root = document.querySelector<HTMLElement>("#auto-test")!;
+    const mount = (window as typeof window & {
+      mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void;
+    }).mountLegalWorkbench;
+    const dispose = mount(root, "debt-test", async () => {});
+    const fetchStub = vi.fn().mockResolvedValue(Response.json({
+      series: [feed("ipca", [["2026-10", 2], ["2026-11", 1]]).feed],
+    }));
+    vi.stubGlobal("fetch", fetchStub);
+    try {
+      root.querySelector<HTMLButtonElement>('[data-legal-tool="debt"]')!.click();
+      await Promise.resolve();
+      root.querySelector<HTMLInputElement>('[name="end"]')!.value = "2026-12-11";
+      root.querySelector<HTMLInputElement>("[data-entry-date]")!.value = "2026-10-01";
+      root.querySelector<HTMLInputElement>("[data-entry-value]")!.value = "1.000,00";
+      root.querySelector<HTMLInputElement>('[name="claimant"]')!.value = "Exequente de teste";
+      const method = root.querySelector<HTMLSelectElement>('[name="method"]')!;
+      method.value = "ipca";
+      method.dispatchEvent(new Event("change", { bubbles: true }));
+      root.querySelector<HTMLButtonElement>('.legal-debt-form [type="submit"]')!.click();
+      await vi.waitFor(() => expect(root.querySelector(".legal-debt-total")?.textContent).toContain("1.030,20"));
+      expect(fetchStub).toHaveBeenCalledExactlyOnceWith("/api/public/legal?resource=indices&index=ipca",
+        expect.objectContaining({ credentials: "same-origin", cache: "no-store" }));
+      expect(root.querySelector(".legal-debt-criteria")?.textContent).toContain("Última competência disponível: 2026-11");
+      expect(root.querySelector(".legal-debt-report-footer a[href*='sidra']")?.textContent).toContain("IPCA");
+    } finally {
+      vi.unstubAllGlobals();
       dispose();
     }
   });
