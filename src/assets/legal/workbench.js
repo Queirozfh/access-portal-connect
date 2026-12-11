@@ -197,7 +197,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     return shell(`<p class="legal-intro">Referência dos serviços: tabela OAB-CE indicada abaixo. UAD aplicada: R$ 173,80, conforme valor informado pelo administrador. Confira o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
         <div class="field legal-fee-field"><span id="legal-fee-label">Serviço de referência</span><input name="service" type="hidden" value="${firstItem}"><div class="legal-fee-picker" data-open="${legalState.feePickerOpen}"><button class="legal-fee-toggle" data-fee-toggle type="button" aria-labelledby="legal-fee-label legal-fee-selection" aria-expanded="${legalState.feePickerOpen}" aria-controls="legal-fee-menu"><span id="legal-fee-selection" data-fee-selection>${feeOptionLabel(firstItem, firstLabel, firstUads, firstPercent)}</span><span aria-hidden="true">⌄</span></button><div class="legal-fee-menu" id="legal-fee-menu" ${legalState.feePickerOpen ? "" : "hidden"}><input type="search" data-fee-search aria-label="Buscar serviço de referência" placeholder="Buscar por serviço, código ou área" autocomplete="off"><div class="legal-fee-options" role="listbox" aria-label="Serviços de referência">${feeOptions()}</div><p class="legal-fee-empty" hidden>Nenhum serviço encontrado.</p></div></div></div>
-        <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="number" min="0" max="100" step="0.1" value="0"></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
+        <label class="field legal-economic-base" hidden><span>Valor econômico da causa ou operação (R$)</span><input name="base" type="number" min="0" step="0.01" inputmode="decimal"><small>Aplicado somente ao percentual do item escolhido. Sem valor informado, a referência será calculada pelas UAD.</small></label><label class="field"><span>Desconto simulado (%)</span><input name="discount" type="text" inputmode="decimal" value="0" aria-describedby="legal-discount-hint"><small id="legal-discount-hint">Aceita vírgula decimal. O resultado é atualizado ao alterar o desconto.</small></label><label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" value="173.80" required></label><label class="field legal-custom-fee" hidden><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01" value="0"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
       <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
   }
@@ -268,8 +268,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function calculateFees(form) {
     const f = new FormData(form), rule = feeRules[f.get("service")];
     if (!rule) throw Error("Selecione um serviço da tabela.");
-    const { item, uads, percent } = rule, uad = num(form,"uad"), discount = num(form,"discount");
-    if (uad<=0 || discount<0 || discount>100) throw Error("Confira o valor da UAD e o desconto informado.");
+    const discountText = String(f.get("discount") || "0").trim().replace("%", "").replace(",", ".");
+    const { item, uads, percent } = rule, uad = num(form,"uad"), discount = Number(discountText);
+    if (uad<=0 || !discountText || !Number.isFinite(discount) || discount<0 || discount>100) throw Error("Informe um desconto entre 0% e 100% e confira o valor da UAD.");
     const rawBase = String(f.get("base") || "").trim();
     if (percent && rawBase && (!Number.isFinite(Number(rawBase)) || Number(rawBase) < 0)) throw Error("Informe um valor econômico válido.");
     const base = percent && rawBase ? Number(rawBase) : null;
@@ -372,6 +373,20 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     }
   }
   function handleInput(event) {
+    if (event.target.name === "discount" && event.target.form?.dataset.legalForm === "fees") {
+      const form = event.target.form;
+      const result = form.parentElement.querySelector('[data-legal-result="fees"]');
+      try {
+        calculateFees(form);
+        result.innerHTML = legalState.results.fees;
+        result.setAttribute("role", "status");
+        showError("");
+      } catch (error) {
+        result.innerHTML = "";
+        showError(error.message || "Confira o desconto informado.");
+      }
+      return;
+    }
     if (!event.target.matches("[data-fee-search]")) return;
     const menu = event.target.closest(".legal-fee-menu");
     const query = event.target.value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();

@@ -30,4 +30,19 @@ describe("seletor de serviços OAB-CE", () => {
     expect(root.querySelector("[data-fee-selection]")?.textContent).toContain("Habeas corpus");
     dispose();
   });
+  it("aplica desconto com vírgula e atualiza o total sem novo envio", async () => {
+    new Function(readFileSync("src/assets/legal/workbench.js", "utf8"))();
+    document.body.innerHTML = '<div class="legal-portal" data-theme="dark"><div id="workbench"></div></div>';
+    const root = document.querySelector<HTMLElement>("#workbench")!;
+    const dispose = (window as typeof window & { mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>) => () => void })
+      .mountLegalWorkbench(root, "test-user", async () => {});
+    root.querySelector<HTMLButtonElement>('[data-legal-tool="fees"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const discount = root.querySelector<HTMLInputElement>('[name="discount"]')!;
+    discount.value = "12,5";
+    discount.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent).toContain("Desconto simulado (12.5%)");
+    expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 760,38");
+    dispose();
+  });
 });
