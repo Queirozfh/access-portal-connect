@@ -8,6 +8,16 @@ import { rejectCrossSiteRequest } from '@/lib/session-cookie.server';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const ADMIN_ID = 'ad46a5e7-af23-4cff-b190-ea6b6140013d';
+function largestChangedItemCents(before: any, after: any) {
+  const oldById = new Map((Array.isArray(before?.items) ? before.items : []).map((item: any) => [String(item?.id || ''), item]));
+  return (Array.isArray(after?.items) ? after.items : []).reduce((max: number, item: any) => {
+    const id = String(item?.id || '');
+    const previous = oldById.get(id);
+    if (previous && JSON.stringify(previous) === JSON.stringify(item)) return max;
+    const raw = Number(item?.valor ?? item?.amount ?? item?.value);
+    return Number.isFinite(raw) ? Math.max(max, Math.round(Math.abs(raw) * 100)) : max;
+  }, 0);
+}
 type BackupRpc = (
   name: 'create_daily_financial_backup_for_account',
   args: { p_account_id: string },
@@ -150,6 +160,16 @@ export const Route = createFileRoute('/api/public/financial-state')({
           if (validationError) return json({ error: validationError }, 400);
           const missing = requiredStateFeatures(oldState, nextState).filter(feature => !features.has(feature));
           if (missing.length) return json({ error: 'Sua função neste espaço não permite uma ou mais alterações.', denied_features: missing }, 403);
+          const threshold = Number(context.workspace.approval_threshold_cents || 0);
+          const changedAmount = largestChangedItemCents(companyBefore, nextCompany);
+          if (threshold > 0 && changedAmount >= threshold && !['owner', 'admin'].includes(context.role)) {
+            const { data: approval, error: approvalError } = await (supabaseAdmin.from as any)('business_workspace_approvals').insert({
+              workspace_id: workspaceId, requested_by: auth.userId, requested_by_email: String(auth.user.email || ''),
+              amount_cents: changedAmount, payload: nextState, expected_updated_at: current.updated_at,
+            }).select('id').single();
+            if (approvalError) return json({ error: 'Não foi possível encaminhar a alteração para aprovação.' }, 503);
+            return json({ ok: false, approval_required: true, approval_id: approval.id, threshold_cents: threshold }, 202);
+          }
           const changeSummary = summarizeFinancialChanges(companyBefore, nextCompany);
           const { data: savedRows, error: writeError } = await (supabaseAdmin.rpc as any)('save_business_workspace_state_with_audit', {
             p_workspace_id: workspaceId,

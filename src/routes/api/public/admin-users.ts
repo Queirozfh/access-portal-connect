@@ -838,6 +838,10 @@ export const Route = createFileRoute("/api/public/admin-users")({
               ban_duration: body.action === "suspend" ? "876000h" : "none",
             });
             if (error) return json({ error: error.message }, 400);
+            if (body.action === "suspend" && typeof (a as any).signOut === "function") {
+              const { error: signOutError } = await (a as any).signOut(id, "global");
+              if (signOutError) console.error("[admin] Could not invalidate all sessions", { code: signOutError.code });
+            }
             if (!(await recordAdminEvent(body.action === "suspend" ? "access.suspended" : "access.reactivated", id, null, { suspended: body.action === "suspend" })))
               console.error("[admin] Failed to write suspension audit event");
             return json({ ok: true });

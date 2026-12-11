@@ -80,8 +80,8 @@ export async function businessWorkspaceContext(workspaceId: string, userId: stri
     .select('role').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
   if (memberError) throw memberError;
   if (!membership) return null;
-  const { data: workspace, error: workspaceError } = await supabaseAdmin.from('business_workspaces')
-    .select('id, owner_user_id, name').eq('id', workspaceId).maybeSingle();
+  const { data: workspace, error: workspaceError } = await (supabaseAdmin.from as any)('business_workspaces')
+    .select('id, owner_user_id, name, approval_threshold_cents').eq('id', workspaceId).maybeSingle();
   if (workspaceError) throw workspaceError;
   if (!workspace) return null;
   const entitlement = await businessPlanForOwner(workspace.owner_user_id);

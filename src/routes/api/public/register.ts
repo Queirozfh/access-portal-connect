@@ -17,6 +17,10 @@ async function hashClientIp(ip: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
+async function hashEmail(email: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 const localAuthAttempts = new Map<string, { startedAt: number; count: number }>();
 function reserveLocalAuthAttempt(kind: "login" | "signup", ipHash: string) {
   const key = `${kind}:${ipHash}`;
@@ -106,6 +110,7 @@ export const Route = createFileRoute("/api/public/register")({
             503,
           );
         const ipHash = await hashClientIp(ip);
+        const emailHash = await hashEmail(email);
         const authKind = isLogin ? "login" : "signup";
         let supabaseAdmin: SupabaseAdminClient | undefined;
         let attemptAllowed: boolean;
@@ -121,6 +126,10 @@ export const Route = createFileRoute("/api/public/register")({
             attemptAllowed = reserveLocalAuthAttempt(authKind, ipHash);
           } else {
             attemptAllowed = data;
+            if (attemptAllowed) {
+              const emailAttempt = await (supabaseAdmin.rpc as unknown as AuthRpc)("consume_auth_attempt", { p_kind: authKind, p_ip_hash: emailHash });
+              attemptAllowed = emailAttempt.error ? reserveLocalAuthAttempt(authKind, emailHash) : emailAttempt.data === true;
+            }
           }
         } catch (error) {
           console.error("[auth-rate-limit] Persistent limiter unavailable; using process-local fallback", {
@@ -128,7 +137,8 @@ export const Route = createFileRoute("/api/public/register")({
           });
           attemptAllowed = reserveLocalAuthAttempt(authKind, ipHash);
         }
-        if (!attemptAllowed)
+        if (!attemptAllowed) {
+          try { await (supabaseAdmin?.from as any)("auth_security_events").insert({ kind: authKind === "login" ? "login_rate_limited" : "signup_rate_limited", email_hash: emailHash, ip_hash: ipHash }); } catch { /* auditoria não pode bloquear o login */ }
           return json(
             {
               error: isLogin
@@ -137,6 +147,7 @@ export const Route = createFileRoute("/api/public/register")({
             },
             429,
           );
+        }
         if (!isLogin) {
           try {
             if (!supabaseAdmin) throw new Error("Admin client unavailable");
@@ -155,6 +166,9 @@ export const Route = createFileRoute("/api/public/register")({
               code: error.code || "unknown",
               status: error.status || 0,
             });
+            if (supabaseAdmin) {
+              try { await (supabaseAdmin.from as any)("auth_security_events").insert({ kind: "login_failed", email_hash: emailHash, ip_hash: ipHash }); } catch { /* auditoria não pode alterar a resposta */ }
+            }
             return json(
               {
                 error:
@@ -168,7 +182,9 @@ export const Route = createFileRoute("/api/public/register")({
           if (!data.session)
             return json({ error: "Não foi possível iniciar a sessão. Confirme seu e-mail e tente novamente." }, 401);
           resetLocalAuthAttempts("login", ipHash);
+          resetLocalAuthAttempts("login", emailHash);
           if (supabaseAdmin) await resetPersistentAuthAttempt(supabaseAdmin, "login", ipHash);
+          if (supabaseAdmin) await resetPersistentAuthAttempt(supabaseAdmin, "login", emailHash);
           if (isLegalLogin) {
             if (!data.user) return json({ error: "Não foi possível iniciar a sessão jurídica." }, 401);
             let access;
@@ -251,7 +267,9 @@ export const Route = createFileRoute("/api/public/register")({
           return json({ error: "Não foi possível preparar a conta. Tente novamente mais tarde." }, 503);
         }
         resetLocalAuthAttempts("signup", ipHash);
+        resetLocalAuthAttempts("signup", emailHash);
         await resetPersistentAuthAttempt(supabaseAdmin, "signup", ipHash);
+        await resetPersistentAuthAttempt(supabaseAdmin, "signup", emailHash);
         if (body.audience === "legal") {
           return json({ ok: true, confirmationRequired: !data.session, accessPending: true });
         }

@@ -32,7 +32,11 @@ export async function updateLegalGrant(actor: { id: string; email?: string }, id
   const previous = manualFeatures(data.user);
   if (previous.includes(LEGAL_FEATURE) === enabled) return { enabled };
   const next = enabled ? [...previous, LEGAL_FEATURE] : previous.filter((feature) => feature !== LEGAL_FEATURE);
-  const { error: updateError } = await admin.updateUserById(id, { app_metadata: { manual_feature_grants: next } });
+  // Preserve access level, expiry, plan markers and any other administrative
+  // metadata when toggling the legal calculator grant.
+  const { error: updateError } = await admin.updateUserById(id, {
+    app_metadata: { ...((data.user.app_metadata || {}) as Record<string, unknown>), manual_feature_grants: next },
+  });
   if (updateError) return { status: 503, error: "Não foi possível atualizar a liberação individual." };
 
   const { error: auditError } = await supabaseAdmin.from("admin_audit_log").insert({
