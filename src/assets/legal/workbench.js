@@ -78,8 +78,6 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const upcoming = [
     ["Prazos processuais", "Contagem com feriados e suspensões", "◷"],
     ["Execução penal", "Detração, progressão e livramento condicional", "§"],
-    ["Custas e preparo recursal", "Estimativas com as tabelas do TJCE", "R$"],
-    ["Prazos de licitações e contratos", "Contagem para atos e publicações da contratação pública", "◷"],
     ["Repetição de indébito", "Comparação de restituição simples e em dobro", "↺"],
   ];
 
