@@ -69,6 +69,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const dateBR = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "—";
   let debtPanel;
   const tiles = [
+    ["deadline", "Prazos processuais", "Contagem pelo CPC, CPP e CLT com calendário e memória dia a dia", "◷"],
     ["debt", "Atualização de débitos judiciais e cumprimento de sentença", "Correção, juros, abatimentos e memória de cálculo", "▤"],
     ["vehicle", "Financiamento veicular e troca de veículos", "Tabela Price, antecipação de parcelas e simulação de troca", "R$"],
     ["labor", "Calculadora trabalhista", "Estimativa de verbas rescisórias com parâmetros CLT", "⚖"],
@@ -77,7 +78,6 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     ["fees", "Honorários OAB-CE", "Referência da tabela com desconto informado", "R$"],
   ];
   const upcoming = [
-    ["Prazos processuais", "Data de vencimento, calendário dos dias contados e memória das exclusões. Escopo inicial de processo civil no TJCE, com feriados e suspensões identificados.", "◷"],
     ["Execução penal", "Projeções de progressão de regime e livramento condicional com datas-base, detração e dias de remição. Possibilidade de aproveitar o resultado da calculadora de remição.", "§"],
     ["Prescrição penal", "Linha do tempo com o prazo aplicável, a data estimada da prescrição e os marcos interruptivos e suspensivos informados.", "◷"],
     ["Repetição de indébito", "Comparação entre restituição simples e em dobro, com demonstrativo por cobrança e reaproveitamento da atualização monetária da calculadora de débitos judiciais.", "↺"],
@@ -330,7 +330,116 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     details.push(["Valor de referência considerado",moneyBR(recommended)],[`Desconto simulado (${discount}%)`,moneyBR(discountValue)],["Valor após desconto simulado",moneyBR(final)]);
     legalState.results.fees = resultCard("Referência de honorários", details, moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. Nos itens com percentual e valor econômico informado, foi considerada a maior referência entre UAD e percentual. A redução simulada pode ficar abaixo da referência da tabela.`);
   }
+  function deadlineForm() {
+    return shell(`<form class="legal-form" data-legal-form="deadline">
+      <div class="legal-form-grid">
+        <label class="field"><span>Matéria e regra de contagem</span><select name="regime">
+          <option value="civil">Cível · CPC (dias úteis)</option>
+          <option value="penal">Criminal · CPP (dias corridos)</option>
+          <option value="penal-exception">Criminal · exceção do art. 798-A do CPP</option>
+          <option value="labor">Trabalhista · CLT (dias úteis)</option>
+        </select></label>
+        <label class="field"><span>Formato do processo</span><select name="format"><option value="electronic">Eletrônico</option><option value="physical">Físico</option></select></label>
+        <label class="field"><span>Estado ou DF</span><select name="state">
+          <option value="">Sem recorte estadual</option>
+          ${legalDeadlineCalendars.states.map(([uf, name]) => `<option value="${uf}">${name} (${uf})</option>`).join("")}
+        </select></label>
+        <label class="field"><span>Tribunal</span><select name="court"></select></label>
+        <label class="field"><span>Município da unidade judiciária</span><input name="municipality" list="legal-deadline-municipalities" maxlength="100" autocomplete="off"></label>
+        <datalist id="legal-deadline-municipalities"></datalist>
+        <p data-deadline-coverage aria-live="polite"></p>
+        <label class="field"><span>Marco informado</span><select name="origin">
+          <option value="start">Data do começo já apurada · excluir o dia</option>
+          <option value="publication">Data legal da publicação · iniciar no próximo dia útil</option>
+          <option value="availability">Disponibilização no diário eletrônico</option>
+        </select></label>
+        <label class="field"><span>Data do marco</span><input name="start" type="date" min="2026-01-01" max="2099-12-31" required aria-describedby="legal-deadline-start"></label>
+        <label class="field"><span>Prazo em dias</span><input name="days" type="number" min="1" max="366" step="1" required></label>
+      </div>
+      <p id="legal-deadline-start">Use o marco legal do ato. Para diário eletrônico, a publicação corresponde ao primeiro dia útil após a disponibilização, e a contagem começa no dia útil seguinte.</p>
+      <p>A suspensão de 20/12 a 20/01 segue o CPC, o CPP e a CLT. No CPP, selecione a exceção para processos vinculados à prisão de réu preso, procedimentos da Lei Maria da Penha ou medidas urgentes reconhecidas pelo juízo.</p>
+      <details>
+        <summary>Complementar com atos e ocorrências do tribunal</summary>
+        <p>Use AAAA-MM-DD por linha. Para um período, use AAAA-MM-DD a AAAA-MM-DD, com as duas datas incluídas.</p>
+        <div class="legal-form-grid">
+          <label class="field"><span>Feriados locais e dias sem expediente</span><textarea name="closed" rows="3" maxlength="24000"></textarea></label>
+          <label class="field"><span>Períodos de suspensão da contagem</span><textarea name="suspended" rows="3" maxlength="24000"></textarea></label>
+          <label class="field" data-deadline-electronic><span>Indisponibilidade oficial do sistema que prorroga o vencimento</span><textarea name="outages" rows="3" maxlength="24000"></textarea></label>
+        </div>
+      </details>
+      <button class="btn primary" type="submit">Calcular vencimento</button>
+    </form><div data-legal-result="deadline"></div>`);
+  }
+
+  function updateDeadlineFields(form, changed) {
+    const { elements } = form;
+    const state = elements.namedItem("state");
+    const regime = elements.namedItem("regime");
+    const court = elements.namedItem("court");
+    const cityInput = elements.namedItem("municipality");
+    if (changed === "state") cityInput.value = "";
+    if (!changed || changed === "state" || changed === "regime") {
+      const previous = court.value;
+      const choices = legalDeadlineCalendars.courts(state.value, regime.value);
+      court.replaceChildren(new Option("Base nacional", ""), ...choices.map(name => new Option(name, name)));
+      court.value = choices.includes(previous) ? previous : choices[0] && state.value ? choices[0] : "";
+    }
+    if (!changed || ["court", "state", "regime"].includes(changed)) {
+      const municipalities = court.value === "TJCE" ? legalDeadlineCalendars.tjceCities : [];
+      form.querySelector("datalist").replaceChildren(...municipalities.map(name => new Option(name, name)));
+    }
+    const origin = elements.namedItem("origin");
+    const electronic = elements.namedItem("format").value === "electronic";
+    origin.querySelector('[value="availability"]').disabled = !electronic;
+    if (!electronic && origin.value === "availability") origin.value = "start";
+    form.querySelector("[data-deadline-electronic]").hidden = !electronic;
+    elements.namedItem("outages").disabled = !electronic;
+    const calendar = legalDeadlineCalendars.profile(court.value, cityInput.value);
+    form.querySelector("[data-deadline-coverage]").textContent = calendar.source
+      ? (calendar.city ? "TJCE · eventos de 2027 localizados para " + calendar.city + "."
+        : "TJCE · datas estaduais e forenses de 2027. Informe o município para incluir as datas locais disponíveis.")
+      : calendar.federal ? "Base nacional e feriados forenses da Justiça Federal. Acrescente os atos da região."
+      : "Base nacional disponível. Acrescente as datas específicas do tribunal e do município selecionados.";
+  }
+
+  function calculateDeadline(form) {
+    const inputs = new FormData(form);
+    const regime = inputs.get("regime");
+    const court = inputs.get("court");
+    if (court && !legalDeadlineCalendars.courts(inputs.get("state"), regime).includes(court)) {
+      throw Error("Selecione um tribunal compatível com a matéria e o estado.");
+    }
+    const calendar = legalDeadlineCalendars.profile(court, inputs.get("municipality"));
+    const dateLabel = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
+    const displayDate = date => dateLabel.format(new Date(date + "T00:00:00Z"));
+    const { due, originalDue, rows, includesOtherYear } = legalDeadline.calculate({
+      start: inputs.get("start"),
+      days: Number(inputs.get("days")),
+      origin: inputs.get("origin"),
+      electronic: inputs.get("format") === "electronic",
+      penal: regime === "penal" || regime === "penal-exception",
+      penalException: regime === "penal-exception",
+      calendar,
+      closed: inputs.get("closed"),
+      suspended: inputs.get("suspended"),
+      outages: inputs.get("outages") ?? "",
+    });
+    legalState.results.deadline = `<section class="legal-result">
+      <h3>Vencimento estimado</h3>
+      <p><strong><time datetime="${due}">${displayDate(due)}</time></strong></p>
+      ${due !== originalDue ? `<p>Termo original em ${displayDate(originalDue)}, prorrogado até o próximo dia útil.</p>` : ""}
+      ${calendar.source ? `<p>Fonte das datas locais de 2027: <a href="${calendar.source}" target="_blank" rel="noopener noreferrer">Calendário Eletrônico do TJCE</a>. Confira alterações e atos específicos da unidade.</p>`
+        : "<p>Resultado calculado com a base geral e os eventos informados. Confira feriados e atos específicos do tribunal e da unidade.</p>"}
+      ${includesOtherYear ? "<p>Fora de 2027, a base nacional aplica as datas recorrentes. Confira os calendários dos anos envolvidos.</p>" : ""}
+      <details open><summary>Memória da contagem</summary>
+        <div class="legal-deadline-table"><table><thead><tr><th scope="col">Data</th><th scope="col">Dia do prazo</th><th scope="col">Motivo</th></tr></thead>
+        <tbody>${rows.map(row => `<tr><td><time datetime="${row.date}">${displayDate(row.date)}</time></td><td>${row.count ?? "—"}</td><td>${row.note}</td></tr>`).join("")}</tbody></table></div>
+      </details>
+    </section>`;
+  }
+
   function toolMarkup(tool) {
+    if (tool === "deadline") return deadlineForm();
     if (tool === "debt") return shell("<div data-debt-mount></div>");
     if (tool === "vehicle") return shell('<div class="legal-vehicle-tools" data-vehicle-mount><p role="status">Carregando simuladores…</p></div>');
     if (tool === "labor") return laborForm();
@@ -339,7 +448,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (tool === "fees") return feesForm();
     return dashboard();
   }
-  const calculations = { dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
+  const calculations = { deadline: calculateDeadline, dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
 
   function showError(message) {
     const box = root.querySelector("[data-legal-error]");
@@ -375,6 +484,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function render(focus = false) {
     portal.dataset.legalTool = legalState.tool;
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
+    const deadline = root.querySelector('[data-legal-form="deadline"]');
+    if (deadline) updateDeadlineFields(deadline);
     const debtMount = root.querySelector("[data-debt-mount]");
     if (debtMount) {
       debtPanel ??= createDebtCalculator();
@@ -472,6 +583,14 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
 
   function handleChange(event) {
+    const form = event.target.form;
+    if (form?.dataset.legalForm === "deadline") {
+      updateDeadlineFields(form, event.target.name);
+      delete legalState.results.deadline;
+      form.parentElement.querySelector('[data-legal-result="deadline"]').innerHTML = "";
+      showError("");
+      return;
+    }
     if (event.target.name === "service" && event.target.form?.dataset.legalForm === "fees") {
       event.target.form.querySelector(".legal-custom-fee").hidden = event.target.value !== "custom";
       event.target.form.querySelector(".legal-economic-base").hidden = !feeRules[event.target.value]?.percent;
@@ -521,6 +640,10 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       result.innerHTML = legalState.results[kind];
       result.setAttribute("role", "status");
     } catch (error) {
+      if (kind === "deadline") {
+        delete legalState.results.deadline;
+        form.parentElement.querySelector('[data-legal-result="deadline"]').innerHTML = "";
+      }
       showError(error.message || "Não foi possível calcular. Confira os dados informados.");
     }
   }

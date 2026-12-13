@@ -377,3 +377,11 @@
   .legal-vehicle-tools .form-grid { grid-template-columns: 1fr; }
   .legal-vehicle-tools .section-head { flex-wrap: wrap; }
 }
+
+.legal-deadline-table { overflow: auto; max-height: 26rem; margin-top: 12px; }
+.legal-deadline-table table { width: 100%; border-collapse: collapse; }
+.legal-deadline-table :is(th, td) { border-bottom: 1px solid var(--line); padding: 8px; text-align: start; }
+.legal-deadline-table th { position: sticky; top: 0; background: var(--paper); }
+
+[data-legal-form="deadline"] [data-deadline-electronic][hidden] { display: none; }
+[data-deadline-coverage] { margin: 0; align-self: center; color: var(--muted); }
