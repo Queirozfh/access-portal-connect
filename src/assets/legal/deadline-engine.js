@@ -54,14 +54,23 @@ const legalDeadline = (() => {
     });
   }
 
-  function calculate({ start, days, penal, penalException, federalCalendar, closed = "", suspended = "" }) {
+  function calculate({
+    start, days, penal, penalException, calendar = {}, origin = "start",
+    electronic = true, closed = "", suspended = "", outages = "",
+  }) {
     const startTime = parseDate(start);
     if (!Number.isInteger(days) || days < 1 || days > 366) throw Error("Informe um prazo inteiro de 1 a 366 dias.");
     const closures = ranges(closed);
     const suspensions = ranges(suspended);
+    const termOutages = electronic ? ranges(outages) : [];
     const includes = (periods, time) => periods.some(([from, to]) => time >= from && time <= to);
     const easterDates = new Map();
-    const rows = [{ date: start, count: null, note: "Dia do começo excluído" }];
+    const startLabels = { start: "Dia do começo excluído", publication: "Data da publicação excluída", availability: "Data de disponibilização no diário eletrônico" };
+    if (!Object.hasOwn(startLabels, origin) || (origin === "availability" && !electronic)) {
+      throw Error("Selecione um marco inicial compatível com o formato do processo.");
+    }
+    const rows = [{ date: start, count: null, note: startLabels[origin] }];
+    let published = origin !== "availability";
     let count = 0;
     let originalDue;
     const startYear = Number(start.slice(0, 4));
@@ -76,14 +85,14 @@ const legalDeadline = (() => {
         || ({ "-48": "Segunda-feira de Carnaval", "-47": "Terça-feira de Carnaval", "-2": "Paixão de Cristo", "60": "Corpus Christi" })[fromEaster];
       const yearEnd = monthDay >= "12-20" || monthDay <= "01-20";
       const automaticSuspension = yearEnd && (!penal || !penalException);
-      const federalHoliday = federalCalendar && (federal[monthDay]
+      const federalHoliday = calendar.federal && (federal[monthDay]
         || ((monthDay >= "12-20" || monthDay <= "01-06") && "Recesso da Justiça Federal")
         || ((fromEaster >= -4 && fromEaster <= 0) && "Semana Santa na Justiça Federal"));
 
       return {
         suspension: (automaticSuspension && "Suspensão de 20/12 a 20/01")
           || (includes(suspensions, time) && "Suspensão informada"),
-        closure: holiday || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
+        closure: calendar.localHoliday?.(date) || holiday || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
           || (weekday === 0 && "Domingo") || (weekday === 6 && "Sábado"),
       };
     }
@@ -93,12 +102,19 @@ const legalDeadline = (() => {
       const date = iso(time);
       if (date >= "2100-01-01") break;
       const { suspension, closure } = dayStatus(time, date);
+      if (!published) {
+        published = !closure;
+        rows.push({ date, count: null, note: closure || "Publicação legal no primeiro dia útil após a disponibilização" });
+        continue;
+      }
       const alreadyCounted = count === days;
-      const counted = !alreadyCounted && !suspension && (penal || !closure);
+      const needsBusinessStart = origin !== "start" && count === 0;
+      const counted = !alreadyCounted && !suspension && (!closure || (penal && !needsBusinessStart));
       if (counted) count++;
       if (count === days && !originalDue) originalDue = date;
-      const due = count === days && !suspension && !closure;
-      const reason = [suspension, closure].filter(Boolean).join(" · ");
+      const outage = count === days && includes(termOutages, time) && "Indisponibilidade oficial do sistema";
+      const due = count === days && !suspension && !closure && !outage;
+      const reason = [suspension, closure, outage].filter(Boolean).join(" · ");
       const note = due ? "Vencimento" : count === days ? "Prorrogação · " + reason
         : reason || (penal ? "Dia corrido" : "Dia útil");
       rows.push({ date, count: counted ? count : null, note });
