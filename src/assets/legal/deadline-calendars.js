@@ -171,7 +171,6 @@ const legalDeadlineCalendars = (() => {
         if ((date >= "2026-12-20" && date <= "2027-01-06") ||
             (date >= "2027-12-20" && date <= "2028-01-06")) return "Recesso forense do TJCE";
         if (date === "2027-03-25") return "Data Magna do Ceará";
-        if (date === "2027-12-08") return "Dia da Justiça no TJCE";
         if (city && date.startsWith("2027-") && tjce2027[city].includes(date.slice(5))) return "Feriado municipal em " + city;
         return "";
       },

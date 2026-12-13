@@ -9,12 +9,13 @@ const legalDeadline = (() => {
     "11-02": "Finados",
     "11-15": "Proclamação da República",
     "11-20": "Dia Nacional de Zumbi e da Consciência Negra",
+    // Feriado forense em todo o território nacional (Decreto-Lei nº 8.292/1945).
+    "12-08": "Dia da Justiça (feriado forense)",
     "12-25": "Natal",
   };
   const federal = {
     "08-11": "Feriado forense de 11 de agosto",
     "11-01": "Todos os Santos",
-    "12-08": "Dia da Justiça",
   };
   const iso = time => new Date(time).toISOString().slice(0, 10);
 
@@ -92,7 +93,7 @@ const legalDeadline = (() => {
       return {
         suspension: (automaticSuspension && "Suspensão de 20/12 a 20/01")
           || (includes(suspensions, time) && "Suspensão informada"),
-        closure: calendar.localHoliday?.(date) || holiday || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
+        closure: holiday || calendar.localHoliday?.(date) || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
           || (weekday === 0 && "Domingo") || (weekday === 6 && "Sábado"),
       };
     }
