@@ -8,9 +8,10 @@ import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
 import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
 import legalDebtCalculator from "@/assets/legal/debt-calculator.js?raw";
+import legalDeadlineEngine from "@/assets/legal/deadline-engine.js?raw";
 import legalWorkbenchScript from "@/assets/legal/workbench.js?raw";
 
-const calculatorBundle = `(() => {\nconst legalIndices = ${JSON.stringify(legalIndexCatalog)};\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalWorkbenchScript}\n})();`;
+const calculatorBundle = `(() => {\nconst legalIndices = ${JSON.stringify(legalIndexCatalog)};\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalDeadlineEngine}\n${legalWorkbenchScript}\n})();`;
 
 function privateHeaders(cookie: string) {
   return { "Cache-Control": "private, no-store, max-age=0", "Set-Cookie": cookie };

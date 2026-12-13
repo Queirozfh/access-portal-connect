@@ -69,6 +69,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const dateBR = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "—";
   let debtPanel;
   const tiles = [
+    ["deadline", "Prazos processuais", "Contagem pelo CPC e CPP com memória dia a dia", "◷"],
     ["debt", "Atualização de débitos judiciais e cumprimento de sentença", "Correção, juros, abatimentos e memória de cálculo", "▤"],
     ["vehicle", "Financiamento veicular e troca de veículos", "Tabela Price, antecipação de parcelas e simulação de troca", "R$"],
     ["labor", "Calculadora trabalhista", "Estimativa de verbas rescisórias com parâmetros CLT", "⚖"],
@@ -77,7 +78,6 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     ["fees", "Honorários OAB-CE", "Referência da tabela com desconto informado", "R$"],
   ];
   const upcoming = [
-    ["Prazos processuais", "Data de vencimento, calendário dos dias contados e memória das exclusões. Escopo inicial de processo civil no TJCE, com feriados e suspensões identificados.", "◷"],
     ["Execução penal", "Projeções de progressão de regime e livramento condicional com datas-base, detração e dias de remição. Possibilidade de aproveitar o resultado da calculadora de remição.", "§"],
     ["Prescrição penal", "Linha do tempo com o prazo aplicável, a data estimada da prescrição e os marcos interruptivos e suspensivos informados.", "◷"],
     ["Repetição de indébito", "Comparação entre restituição simples e em dobro, com demonstrativo por cobrança e reaproveitamento da atualização monetária da calculadora de débitos judiciais.", "↺"],
@@ -330,7 +330,57 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     details.push(["Valor de referência considerado",moneyBR(recommended)],[`Desconto simulado (${discount}%)`,moneyBR(discountValue)],["Valor após desconto simulado",moneyBR(final)]);
     legalState.results.fees = resultCard("Referência de honorários", details, moneyBR(final), `Equivalente aproximado: ${(final/uad).toLocaleString("pt-BR",{maximumFractionDigits:2})} UAD. Nos itens com percentual e valor econômico informado, foi considerada a maior referência entre UAD e percentual. A redução simulada pode ficar abaixo da referência da tabela.`);
   }
+  function deadlineForm() {
+    return shell(`<form class="legal-form" data-legal-form="deadline">
+      <div class="legal-form-grid">
+        <label class="field"><span>Regime de contagem</span><select name="regime"><option value="civil">Processo civil · CPC (dias úteis)</option><option value="penal">Processo penal · CPP (dias corridos)</option><option value="penal-exception">Processo penal · exceção do art. 798-A</option></select></label>
+        <label class="field"><span>Calendário</span><select name="calendar"><option value="national">Base nacional</option><option value="federal">Justiça Federal · feriados forenses adicionais</option></select></label>
+        <label class="field"><span>Data do começo (excluída)</span><input name="start" type="date" min="2026-01-01" max="2099-12-31" required aria-describedby="legal-deadline-start"></label>
+        <label class="field"><span>Prazo em dias</span><input name="days" type="number" min="1" max="366" step="1" required></label>
+      </div>
+      <p id="legal-deadline-start">Informe a data do começo aplicável ao ato. Em publicação eletrônica, use a data legal da publicação, conforme a regra aplicável ao caso.</p>
+      <p>A suspensão de 20/12 a 20/01 segue o art. 220 do CPC e o art. 798-A do CPP. No CPP, selecione a exceção para processos vinculados à prisão de réu preso, procedimentos da Lei Maria da Penha ou medidas urgentes reconhecidas pelo juízo.</p>
+      <details>
+        <summary>Adicionar feriados, dias sem expediente e suspensões do tribunal</summary>
+        <p>Use AAAA-MM-DD por linha. Para um período, use AAAA-MM-DD a AAAA-MM-DD, com as duas datas incluídas.</p>
+        <div class="legal-form-grid">
+          <label class="field"><span>Feriados locais e dias sem expediente</span><textarea name="closed" rows="3"></textarea></label>
+          <label class="field"><span>Períodos de suspensão da contagem</span><textarea name="suspended" rows="3"></textarea></label>
+        </div>
+      </details>
+      <p>A base nacional inclui as datas do calendário de 2027, inclusive Carnaval, Paixão de Cristo e Corpus Christi. Confira o calendário e os atos oficiais do órgão competente.</p>
+      <button class="btn primary" type="submit">Calcular vencimento</button>
+    </form><div data-legal-result="deadline">${legalState.results.deadline || ""}</div>`);
+  }
+
+  function calculateDeadline(form) {
+    const inputs = new FormData(form);
+    const regime = inputs.get("regime");
+    const dateLabel = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full", timeZone: "UTC" });
+    const displayDate = date => dateLabel.format(new Date(date + "T00:00:00Z"));
+    const { due, originalDue, rows, includesOtherYear } = legalDeadline.calculate({
+      start: inputs.get("start"),
+      days: Number(inputs.get("days")),
+      penal: regime !== "civil",
+      penalException: regime === "penal-exception",
+      federalCalendar: inputs.get("calendar") === "federal",
+      closed: inputs.get("closed"),
+      suspended: inputs.get("suspended"),
+    });
+    legalState.results.deadline = `<section class="legal-result">
+      <h3>Vencimento estimado</h3>
+      <p><strong><time datetime="${due}">${displayDate(due)}</time></strong></p>
+      ${due !== originalDue ? `<p>Termo original em ${displayDate(originalDue)}, prorrogado até o próximo dia útil.</p>` : ""}
+      ${includesOtherYear ? "<p>O cálculo usa datas recorrentes fora de 2027. Confira os atos oficiais dos anos envolvidos.</p>" : ""}
+      <details open><summary>Memória da contagem</summary>
+        <div class="legal-deadline-table"><table><thead><tr><th scope="col">Data</th><th scope="col">Dia do prazo</th><th scope="col">Motivo</th></tr></thead>
+        <tbody>${rows.map(row => `<tr><td><time datetime="${row.date}">${displayDate(row.date)}</time></td><td>${row.count ?? "—"}</td><td>${row.note}</td></tr>`).join("")}</tbody></table></div>
+      </details>
+    </section>`;
+  }
+
   function toolMarkup(tool) {
+    if (tool === "deadline") return deadlineForm();
     if (tool === "debt") return shell("<div data-debt-mount></div>");
     if (tool === "vehicle") return shell('<div class="legal-vehicle-tools" data-vehicle-mount><p role="status">Carregando simuladores…</p></div>');
     if (tool === "labor") return laborForm();
@@ -339,7 +389,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (tool === "fees") return feesForm();
     return dashboard();
   }
-  const calculations = { dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
+  const calculations = { deadline: calculateDeadline, dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
 
   function showError(message) {
     const box = root.querySelector("[data-legal-error]");
@@ -521,6 +571,10 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       result.innerHTML = legalState.results[kind];
       result.setAttribute("role", "status");
     } catch (error) {
+      if (kind === "deadline") {
+        delete legalState.results.deadline;
+        form.parentElement.querySelector('[data-legal-result="deadline"]').innerHTML = "";
+      }
       showError(error.message || "Não foi possível calcular. Confira os dados informados.");
     }
   }
