@@ -251,10 +251,54 @@
 .legal-fee-empty{margin:4px 8px 9px;color:var(--muted);font-size:12px}
 @media(max-width:600px){.legal-fee-menu{min-width:0}.legal-fee-options{max-height:45vh}}
 
-.legal-tool-upcoming { margin: 22px 0 16px; }
-.legal-tool-upcoming h3 { margin: 0 0 10px; color: var(--muted); font-size: 13px; font-weight: 750; }
-@media (min-width: 1090px) {
-  .legal-tool-current { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.legal-calculator-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0 14px;
+  background: var(--bg);
+}
+.legal-calculator-filters { display: flex; gap: 8px; min-width: 0; max-width: 100%; padding: 3px; overflow-x: auto; scrollbar-width: thin; }
+.legal-calculator-filter, .legal-calculator-search {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.legal-calculator-filter { display: inline-flex; align-items: center; gap: 8px; flex: none; color: var(--muted); cursor: pointer; }
+.legal-calculator-filter span { font-size: 12px; }
+.legal-calculator-filter:hover { border-color: var(--gold); color: var(--ink); }
+.legal-calculator-filter[aria-pressed="true"] { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+.legal-calculator-menu :is(.legal-calculator-filter, .legal-calculator-search, button.legal-tool-card):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.legal-calculator-search { width: 240px; max-width: 100%; }
+.legal-calculator-search::placeholder { color: var(--muted); opacity: 1; }
+.legal-calculator-area { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+.legal-calculator-area:first-child { margin-top: 8px; }
+.legal-calculator-area-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 16px; }
+.legal-calculator-area-head h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+.legal-calculator-area-head > span { color: var(--gold); font-size: 13px; }
+.legal-calculator-area-head p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 14px; }
+.legal-calculator-menu .legal-calculator-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.legal-calculator-menu .legal-tool-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 196px; gap: 12px; padding: 20px; }
+.legal-calculator-menu .legal-tool-card em { margin-top: auto; }
+.legal-calculator-menu .legal-tool-card.locked { cursor: default; }
+.legal-calculator-empty { display: grid; align-content: center; gap: 4px; grid-column: 1 / -1; min-height: 120px; padding: 20px; border: 1px dashed var(--line); border-radius: 18px; }
+.legal-calculator-empty span, .legal-calculator-no-results { color: var(--muted); }
+.legal-calculator-no-results { padding: 36px 16px; text-align: center; }
+@media (max-width: 640px) {
+  .legal-calculator-search { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legal-calculator-menu .legal-tool-card { transition: none; }
 }
 
 .legal-debt { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }

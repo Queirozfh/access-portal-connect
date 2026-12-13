@@ -1,6 +1,8 @@
 /* Carregado somente após autorização na sessão jurídica. */
 window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) {
   const legalState = { tool: "dashboard", results: {}, feePickerOpen: false, feeService: null };
+  let calculatorArea = "all";
+  let calculatorQuery = "";
   const storageKeys = ["cvt_escritorio", "cvt_logo"];
   const storagePrefix = `meu-patrimonio-legal-calculator-${userId}-`;
   const feeDraftKey = storagePrefix + "fee-draft";
@@ -77,20 +79,65 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     ["remission", "Remição da pena", "Estimativa por trabalho, estudo e leitura", "▤"],
     ["fees", "Honorários OAB-CE", "Referência da tabela com desconto informado", "R$"],
   ];
+  const calculatorAreas = [
+    ["general", "Geral", "Geral", "Ferramentas úteis em qualquer área da advocacia", ["deadline", "fees"]],
+    ["labor", "Direito do Trabalho", "Trabalho", "Verbas e cálculos da Justiça do Trabalho", ["labor"]],
+    ["social-security", "Direito Previdenciário", "Previdenciário", "Benefícios, tempo de contribuição e atrasados", []],
+    ["civil", "Direito Cível", "Cível", "Débitos, contratos e cumprimento de sentença", ["debt", "vehicle"]],
+    ["criminal", "Direito Criminal", "Criminal", "Dosimetria e execução penal", ["dosimetry", "remission"]],
+  ];
   const upcoming = [
-    ["Execução penal", "Projeções de progressão de regime e livramento condicional com datas-base, detração e dias de remição. Possibilidade de aproveitar o resultado da calculadora de remição.", "§"],
-    ["Prescrição penal", "Linha do tempo com o prazo aplicável, a data estimada da prescrição e os marcos interruptivos e suspensivos informados.", "◷"],
-    ["Repetição de indébito", "Comparação entre restituição simples e em dobro, com demonstrativo por cobrança e reaproveitamento da atualização monetária da calculadora de débitos judiciais.", "↺"],
-    ["Pensão alimentícia e parcelas em atraso", "Demonstrativo mensal a partir do valor ou percentual fixado, com reajustes, pagamentos parciais e saldo por competência.", "R$"],
-    ["Inventário e partilha", "Simulação de meação e quinhões em cenários simples, com demonstrativo por bem e herdeiro. O ITCMD do Ceará fica para uma etapa posterior.", "▤"],
+    ["criminal", "Execução penal", "Projeções de progressão de regime e livramento condicional com datas-base, detração e dias de remição. Possibilidade de aproveitar o resultado da calculadora de remição.", "§"],
+    ["criminal", "Prescrição penal", "Linha do tempo com o prazo aplicável, a data estimada da prescrição e os marcos interruptivos e suspensivos informados.", "◷"],
+    ["civil", "Repetição de indébito", "Comparação entre restituição simples e em dobro, com demonstrativo por cobrança e reaproveitamento da atualização monetária da calculadora de débitos judiciais.", "↺"],
+    ["civil", "Pensão alimentícia e parcelas em atraso", "Demonstrativo mensal a partir do valor ou percentual fixado, com reajustes, pagamentos parciais e saldo por competência.", "R$"],
+    ["civil", "Inventário e partilha", "Simulação de meação e quinhões em cenários simples, com demonstrativo por bem e herdeiro. O ITCMD do Ceará fica para uma etapa posterior.", "▤"],
   ];
 
-  function dashboard() {
-    return `<div class="legal-tool-grid legal-tool-current">${tiles.map(([id, title, desc, icon]) => `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${desc}</span><em>Abrir calculadora →</em></button>`).join("")}</div>
-      <section class="legal-tool-upcoming" aria-labelledby="legal-upcoming"><h3 id="legal-upcoming">Em breve</h3><div class="legal-tool-grid legal-tool-current">
-      ${upcoming.map(([title, desc, icon]) => `<button type="button" class="card legal-tool-card locked" disabled><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>Primeira versão prevista</span><span>${desc}</span></button>`).join("")}</div></section>
-      <p class="notice legal-disclaimer">Os resultados são estimativas de apoio e não substituem análise dos autos, conferência de documentos, legislação e jurisprudência aplicáveis, nem decisão judicial. Os dados digitados ficam somente nesta sessão do navegador e não são salvos no sistema.</p>`;
+  function calculatorCard([id, title, description, icon]) {
+    return `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${description}</span><em>Abrir calculadora <span aria-hidden="true">→</span></em></button>`;
   }
+
+  function calculatorResults() {
+    const normalize = value => value.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{M}/gu, "").trim();
+    const query = normalize(calculatorQuery);
+    const matches = (title, description) => !query || normalize(title + " " + description).includes(query);
+    const areaMatches = id => calculatorArea === "all" || calculatorArea === id;
+    const sections = calculatorAreas.filter(([id]) => areaMatches(id)).map(([id, name, , description, tools]) => {
+      const cards = tools.map(tool => tiles.find(tile => tile[0] === tool)).filter(tile => matches(tile[1], tile[2]));
+      if (query && !cards.length) return "";
+      const count = tools.length;
+      return `<section class="legal-calculator-area" aria-labelledby="legal-calculator-area-${id}">
+        <div class="legal-calculator-area-head"><h2 id="legal-calculator-area-${id}">${name}</h2><span>${count} ${count === 1 ? "calculadora" : "calculadoras"}</span><p>${description}</p></div>
+        <div class="legal-tool-grid legal-calculator-grid">
+          ${cards.length ? cards.map(calculatorCard).join("") : '<div class="legal-calculator-empty"><strong>Nenhuma calculadora nesta área</strong><span>Em breve</span></div>'}
+        </div>
+      </section>`;
+    }).join("");
+    const planned = upcoming.filter(([area, title, description]) => areaMatches(area) && matches(title, description));
+    const plannedSection = planned.length ? `<section class="legal-calculator-area legal-tool-upcoming" aria-labelledby="legal-upcoming">
+      <div class="legal-calculator-area-head"><h2 id="legal-upcoming">Em breve</h2></div>
+      <div class="legal-tool-grid legal-calculator-grid">
+        ${planned.map(([, title, description, icon]) => `<div class="card legal-tool-card locked"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>Primeira versão prevista</span><span>${description}</span></div>`).join("")}
+      </div>
+    </section>` : "";
+    return sections + plannedSection || '<p class="legal-calculator-no-results" role="status">Nenhuma calculadora encontrada.</p>';
+  }
+
+  function dashboard() {
+    const filters = [["all", "Todas", tiles.length], ...calculatorAreas.map(([id, , label, , tools]) => [id, label, tools.length])];
+    return `<div class="legal-calculator-menu">
+      <div class="legal-calculator-bar">
+        <div class="legal-calculator-filters" role="group" aria-label="Filtrar por área">
+          ${filters.map(([id, label, count]) => `<button class="legal-calculator-filter" type="button" data-calculator-area="${id}" aria-pressed="${id === calculatorArea}" aria-controls="legal-calculator-results">${label} <span>${count}</span></button>`).join("")}
+        </div>
+        <input class="legal-calculator-search" type="search" data-calculator-search placeholder="Buscar calculadora" aria-label="Buscar calculadora" aria-controls="legal-calculator-results">
+      </div>
+      <div id="legal-calculator-results" data-calculator-results>${calculatorResults()}</div>
+      <p class="notice legal-disclaimer">Os resultados são estimativas de apoio e não substituem análise dos autos, conferência de documentos, legislação e jurisprudência aplicáveis, nem decisão judicial. Os dados digitados ficam somente nesta sessão do navegador e não são salvos no sistema.</p>
+    </div>`;
+  }
+
   function shell(content) {
     const selected = tiles.find(x => x[0] === legalState.tool);
     return `<section class="card legal-workbench"><div class="legal-workbench-head"><button class="btn secondary" type="button" data-legal-back>← Todas as calculadoras</button><div><span class="eyebrow">CALCULADORA JURÍDICA</span><h2 tabindex="-1" data-legal-tool-heading>${selected?.[1] || "Calculadora Jurídica"}</h2></div></div>${content}</section>`;
@@ -484,6 +531,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   function render(focus = false) {
     portal.dataset.legalTool = legalState.tool;
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
+    const calculatorSearch = root.querySelector("[data-calculator-search]");
+    if (calculatorSearch) calculatorSearch.value = calculatorQuery;
     const deadline = root.querySelector('[data-legal-form="deadline"]');
     if (deadline) updateDeadlineFields(deadline);
     const debtMount = root.querySelector("[data-debt-mount]");
@@ -512,16 +561,27 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     preferencesSent = false;
     if (focus) {
       const heading = root.querySelector("[data-legal-tool-heading]");
-      (heading ?? root.querySelector("[data-legal-back], [data-legal-tool]"))?.focus();
+      (heading ?? root.querySelector('[data-legal-back], [data-calculator-area][aria-pressed="true"]'))?.focus();
     }
   }
   function showAllTools() {
+    calculatorArea = "all";
+    calculatorQuery = "";
     legalState.tool = "dashboard";
     render(true);
   }
   window.addEventListener("hub-legal-show-all", showAllTools);
 
   async function handleClick(event) {
+    const areaFilter = event.target.closest("[data-calculator-area]");
+    if (areaFilter) {
+      calculatorArea = areaFilter.dataset.calculatorArea;
+      root.querySelectorAll("[data-calculator-area]").forEach(button => {
+        button.setAttribute("aria-pressed", String(button === areaFilter));
+      });
+      root.querySelector("[data-calculator-results]").innerHTML = calculatorResults();
+      return;
+    }
     const feeToggle = event.target.closest("[data-fee-toggle]");
     if (feeToggle) {
       const picker = feeToggle.closest(".legal-fee-picker");
@@ -599,6 +659,11 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (event.target.form?.dataset.legalForm === "fees") rememberFeeDraft(event.target.form);
   }
   function handleInput(event) {
+    if (event.target.matches("[data-calculator-search]")) {
+      calculatorQuery = event.target.value;
+      root.querySelector("[data-calculator-results]").innerHTML = calculatorResults();
+      return;
+    }
     if (event.target.form?.dataset.legalForm === "fees" && ["discount", "uad", "base", "custom"].includes(event.target.name)) {
       rememberFeeDraft(event.target.form);
       // Não descarte o último resultado enquanto o usuário ainda está
