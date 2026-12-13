@@ -58,12 +58,14 @@ const legalDeadline = (() => {
   function calculate({
     start, days, penal, penalException, calendar = {}, origin = "start",
     electronic = true, closed = "", suspended = "", outages = "",
+    publicServiceDate = "", publicServiceSuspends = false,
   }) {
     const startTime = parseDate(start);
     if (!Number.isInteger(days) || days < 1 || days > 366) throw Error("Informe um prazo inteiro de 1 a 366 dias.");
     const closures = ranges(closed);
     const suspensions = ranges(suspended);
     const termOutages = electronic ? ranges(outages) : [];
+    const publicServiceDay = publicServiceDate ? parseDate(publicServiceDate) : null;
     const includes = (periods, time) => periods.some(([from, to]) => time >= from && time <= to);
     const easterDates = new Map();
     const startLabels = { start: "Dia do começo excluído", publication: "Data da publicação excluída", availability: "Data de disponibilização no diário eletrônico" };
@@ -90,10 +92,13 @@ const legalDeadline = (() => {
         || ((monthDay >= "12-20" || monthDay <= "01-06") && "Recesso da Justiça Federal")
         || ((fromEaster >= -4 && fromEaster <= 0) && "Semana Santa na Justiça Federal"));
 
+      const publicService = time === publicServiceDay && "Dia do Servidor Público";
       return {
-        suspension: (automaticSuspension && "Suspensão de 20/12 a 20/01")
+        suspension: (publicService && publicServiceSuspends && "Suspensão · " + publicService)
+          || (automaticSuspension && "Suspensão de 20/12 a 20/01")
           || (includes(suspensions, time) && "Suspensão informada"),
-        closure: holiday || calendar.localHoliday?.(date) || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
+        closure: (publicService && !publicServiceSuspends && publicService)
+          || holiday || calendar.localHoliday?.(date) || federalHoliday || (includes(closures, time) && "Dia sem expediente informado")
           || (weekday === 0 && "Domingo") || (weekday === 6 && "Sábado"),
       };
     }

@@ -360,6 +360,14 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       <p>A suspensão de 20/12 a 20/01 segue o CPC, o CPP e a CLT. No CPP, selecione a exceção para processos vinculados à prisão de réu preso, procedimentos da Lei Maria da Penha ou medidas urgentes reconhecidas pelo juízo.</p>
       <details>
         <summary>Complementar com atos e ocorrências do tribunal</summary>
+        <p>Dia do Servidor Público (28 de outubro). Se houver ato do tribunal, informe a data observada, inclusive quando transferida, e o efeito previsto no ato.</p>
+        <div class="legal-form-grid">
+          <label class="field"><span>Dia do Servidor Público · data observada</span><input name="publicServiceDate" type="date" min="2026-01-01" max="2099-12-31"></label>
+          <label class="field"><span>Efeito do ato do tribunal</span><select name="publicServiceEffect">
+            <option value="closure">Sem expediente</option>
+            <option value="suspension">Suspensão da contagem dos prazos</option>
+          </select></label>
+        </div>
         <p>Use AAAA-MM-DD por linha. Para um período, use AAAA-MM-DD a AAAA-MM-DD, com as duas datas incluídas.</p>
         <div class="legal-form-grid">
           <label class="field"><span>Feriados locais e dias sem expediente</span><textarea name="closed" rows="3" maxlength="24000"></textarea></label>
@@ -423,6 +431,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       closed: inputs.get("closed"),
       suspended: inputs.get("suspended"),
       outages: inputs.get("outages") ?? "",
+      publicServiceDate: inputs.get("publicServiceDate"),
+      publicServiceSuspends: inputs.get("publicServiceEffect") === "suspension",
     });
     legalState.results.deadline = `<section class="legal-result">
       <h3>Vencimento estimado</h3>
