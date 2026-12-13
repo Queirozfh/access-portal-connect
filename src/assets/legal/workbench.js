@@ -70,6 +70,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   let debtPanel;
   const tiles = [
     ["debt", "Atualização de débitos judiciais e cumprimento de sentença", "Correção, juros, abatimentos e memória de cálculo", "▤"],
+    ["vehicle", "Financiamento veicular e troca de veículos", "Tabela Price, antecipação de parcelas e simulação de troca", "R$"],
     ["labor", "Calculadora trabalhista", "Estimativa de verbas rescisórias com parâmetros CLT", "⚖"],
     ["dosimetry", "Dosimetria da pena", "Memória de cálculo organizada nas três fases", "§"],
     ["remission", "Remição da pena", "Estimativa por trabalho, estudo e leitura", "▤"],
@@ -331,6 +332,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   }
   function toolMarkup(tool) {
     if (tool === "debt") return shell("<div data-debt-mount></div>");
+    if (tool === "vehicle") return shell('<div class="legal-vehicle-tools" data-vehicle-mount><p role="status">Carregando simuladores…</p></div>');
     if (tool === "labor") return laborForm();
     if (tool === "dosimetry") return dosimetryForm();
     if (tool === "remission") return remissionForm();
@@ -345,6 +347,31 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     box.hidden = !message;
   }
 
+  let vehicleScript;
+  function loadVehicleCalculators() {
+    if (typeof window.mountVehicleCalculators === "function") {
+      return Promise.resolve(window.mountVehicleCalculators);
+    }
+    vehicleScript ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/meu-patrimonio/financing.js?v=90";
+      script.onload = () => {
+        script.remove();
+        if (typeof window.mountVehicleCalculators === "function") resolve(window.mountVehicleCalculators);
+        else reject(new Error("Simuladores indisponíveis"));
+      };
+      script.onerror = () => {
+        script.remove();
+        reject(new Error("Simuladores indisponíveis"));
+      };
+      document.head.append(script);
+    }).catch(error => {
+      vehicleScript = undefined;
+      throw error;
+    });
+    return vehicleScript;
+  }
+
   function render(focus = false) {
     portal.dataset.legalTool = legalState.tool;
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
@@ -352,6 +379,16 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (debtMount) {
       debtPanel ??= createDebtCalculator();
       debtMount.append(debtPanel);
+    }
+    const vehicleMount = root.querySelector("[data-vehicle-mount]");
+    if (vehicleMount) {
+      loadVehicleCalculators().then(mount => {
+        if (root.contains(vehicleMount)) mount(vehicleMount);
+      }).catch(() => {
+        if (root.contains(vehicleMount)) {
+          vehicleMount.innerHTML = '<p role="alert">Não foi possível carregar os simuladores. Volte à lista e tente novamente.</p>';
+        }
+      });
     }
     const fees = root.querySelector('[data-legal-form="fees"]');
     if (fees) {
