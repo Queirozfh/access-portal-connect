@@ -389,11 +389,11 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (!changed || changed === "state" || changed === "regime") {
       const previous = court.value;
       const choices = legalDeadlineCalendars.courts(state.value, regime.value);
-      court.replaceChildren(new Option("Base nacional", ""), ...choices.map(name => new Option(name, name)));
+      court.replaceChildren(new Option("Base nacional", ""), ...choices.map(name => new Option(legalDeadlineCalendars.label(name), name)));
       court.value = choices.includes(previous) ? previous : choices[0] && state.value ? choices[0] : "";
     }
     if (!changed || ["court", "state", "regime"].includes(changed)) {
-      const municipalities = court.value === "TJCE" ? legalDeadlineCalendars.tjceCities : [];
+      const municipalities = court.value === "TJCE" ? legalDeadlineCalendars.tjceCities : court.value === "JFCE" ? ["Fortaleza"] : [];
       form.querySelector("datalist").replaceChildren(...municipalities.map(name => new Option(name, name)));
     }
     const origin = elements.namedItem("origin");
@@ -403,11 +403,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     form.querySelector("[data-deadline-electronic]").hidden = !electronic;
     elements.namedItem("outages").disabled = !electronic;
     const calendar = legalDeadlineCalendars.profile(court.value, cityInput.value);
-    form.querySelector("[data-deadline-coverage]").textContent = calendar.source
-      ? (calendar.city ? "TJCE · eventos de 2027 localizados para " + calendar.city + "."
-        : "TJCE · datas estaduais e forenses de 2027. Informe o município para incluir as datas locais disponíveis.")
-      : calendar.federal ? "Base nacional e feriados forenses da Justiça Federal. Acrescente os atos da região."
-      : "Base nacional disponível. Acrescente as datas específicas do tribunal e do município selecionados.";
+    form.querySelector("[data-deadline-coverage]").textContent = calendar.coverage || (calendar.federal
+      ? "Base nacional e feriados forenses da Justiça Federal. Acrescente os atos da região."
+      : "Base nacional disponível. Acrescente as datas específicas do tribunal e do município selecionados.");
   }
 
   function calculateDeadline(form) {
@@ -438,7 +436,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       <h3>Vencimento estimado</h3>
       <p><strong><time datetime="${due}">${displayDate(due)}</time></strong></p>
       ${due !== originalDue ? `<p>Termo original em ${displayDate(originalDue)}, prorrogado até o próximo dia útil.</p>` : ""}
-      ${calendar.source ? `<p>Fonte das datas locais de 2027: <a href="${calendar.source}" target="_blank" rel="noopener noreferrer">Calendário Eletrônico do TJCE</a>. Confira alterações e atos específicos da unidade.</p>`
+      ${calendar.source ? `<p>Fonte das datas locais de 2027: <a href="${calendar.source}" target="_blank" rel="noopener noreferrer">${calendar.sourceLabel}</a>. Confira alterações e atos específicos da unidade.</p>`
         : "<p>Resultado calculado com a base geral e os eventos informados. Confira feriados e atos específicos do tribunal e da unidade.</p>"}
       ${includesOtherYear ? "<p>Fora de 2027, a base nacional aplica as datas recorrentes. Confira os calendários dos anos envolvidos.</p>" : ""}
       <details open><summary>Memória da contagem</summary>
