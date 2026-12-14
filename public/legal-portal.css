@@ -429,3 +429,21 @@
 
 [data-legal-form="deadline"] [data-deadline-electronic][hidden] { display: none; }
 [data-deadline-coverage] { margin: 0; align-self: center; color: var(--muted); }
+
+.legal-inss { min-width: 0; }
+.legal-inss-intro, .legal-inss-section p { margin: 0; color: var(--muted); }
+.legal-inss-section { min-width: 0; padding: clamp(12px, 2vw, 18px); border: 1px solid var(--line); border-radius: 12px; }
+.legal-inss-section h3, .legal-inss-section summary { margin: 0; font-size: 15px; font-weight: 750; }
+.legal-inss-section summary { cursor: pointer; }
+.legal-inss-section :is(.legal-form-grid, p, dl) { margin-top: 10px; }
+.legal-inss-section input[readonly] { color: var(--muted); }
+.legal-inss-result { display: grid; gap: 14px; margin-top: 18px; }
+.legal-inss-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.legal-inss-metrics > div { display: grid; align-content: start; gap: 5px; }
+.legal-inss-metrics span, .legal-inss-metrics small { color: var(--muted); }
+.legal-inss-metrics strong { color: var(--gold); font-size: clamp(18px, 2.2vw, 24px); line-height: 1.25; }
+.legal-inss-target { margin: 0; }
+.legal-inss-section dl { display: grid; gap: 6px; margin-bottom: 0; font-size: 13px; }
+.legal-inss-section dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.legal-inss-section dt { color: var(--muted); }
+.legal-inss-section dd { margin: 0; font-weight: 650; }

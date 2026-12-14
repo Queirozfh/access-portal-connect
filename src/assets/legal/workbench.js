@@ -71,6 +71,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const dateBR = value => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "—";
   let debtPanel;
   const tiles = [
+    ["inss", "Aposentadoria do INSS por conta própria", "Recolhimento mensal, carência e projeção de benefício", "R$"],
     ["deadline", "Prazos processuais", "Contagem pelo CPC, CPP e CLT com calendário e memória dia a dia", "◷"],
     ["debt", "Atualização de débitos judiciais e cumprimento de sentença", "Correção, juros, abatimentos e memória de cálculo", "▤"],
     ["vehicle", "Financiamento veicular e troca de veículos", "Tabela Price, antecipação de parcelas e simulação de troca", "R$"],
@@ -82,7 +83,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   const calculatorAreas = [
     ["general", "Geral", "Geral", "Ferramentas úteis em qualquer área da advocacia", ["deadline", "fees"]],
     ["labor", "Direito do Trabalho", "Trabalho", "Verbas e cálculos da Justiça do Trabalho", ["labor"]],
-    ["social-security", "Direito Previdenciário", "Previdenciário", "Benefícios, tempo de contribuição e atrasados", []],
+    ["social-security", "Direito Previdenciário", "Previdenciário", "Benefícios, tempo de contribuição e atrasados", ["inss"]],
     ["civil", "Direito Cível", "Cível", "Débitos, contratos e cumprimento de sentença", ["debt", "vehicle"]],
     ["criminal", "Direito Criminal", "Criminal", "Dosimetria e execução penal", ["dosimetry", "remission"]],
   ];
@@ -485,7 +486,133 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     </section>`;
   }
 
+  function inssForm() {
+    const { floor, ceiling } = legalInss.reference2026;
+    return shell(`<div class="legal-inss">
+      <form class="legal-form" data-legal-form="inss">
+        <p class="legal-inss-intro">Simule a aposentadoria urbana por idade no INSS e o recolhimento por GPS. A projeção usa contribuições mensais contínuas e valores em reais da tabela informada.</p>
+        <section class="legal-inss-section" aria-labelledby="legal-inss-profile"><h3 id="legal-inss-profile">Perfil e contribuição</h3>
+          <div class="legal-form-grid">
+            <label class="field"><span>Data de nascimento</span><input type="date" name="birth" required></label>
+            <label class="field"><span>Requisitos de aposentadoria</span><select name="rule"><option value="female">Mulher</option><option value="male">Homem</option></select></label>
+            <label class="field"><span>Filiação ao INSS</span><select name="affiliation"><option value="after-reform">Após 13/11/2019 ou primeira contribuição</option><option value="through-reform">De agosto de 1994 a 13/11/2019</option><option value="before-jul-1994">Até julho de 1994</option></select></label>
+            <label class="field"><span>Última competência já contabilizada</span><input type="month" name="reference" min="2019-11" required></label>
+            <label class="field"><span>Forma de recolhimento</span><select name="plan">
+              <option value="individual-20">Autônomo · plano normal (20%)</option>
+              <option value="individual-11">Autônomo · plano simplificado (11%)</option>
+              <option value="optional-20">Facultativo · plano normal (20%)</option>
+              <option value="optional-11">Facultativo · plano simplificado (11%)</option>
+            </select></label>
+            <label class="field"><span>Salário de contribuição futuro (R$)</span><input name="base" type="number" inputmode="decimal" step="0.01" min="0.01" value="${floor}" required></label>
+          </div>
+          <p data-inss-plan-note></p>
+        </section>
+        <details class="legal-inss-section">
+          <summary>Histórico de contribuições e carência</summary>
+          <p>Use apenas meses válidos, sem repetir competências concomitantes. Tempo de contribuição e carência podem ser diferentes.</p>
+          <div class="legal-form-grid">
+            <label class="field"><span>Tempo de contribuição já reconhecido (meses)</span><input name="time" type="number" min="0" step="1" value="0" required></label>
+            <label class="field"><span>Carência já reconhecida (meses)</span><input name="carencia" type="number" min="0" step="1" value="0" required></label>
+            <label class="field"><span>Quantidade de salários já considerados desde julho de 1994</span><input name="salaryMonths" type="number" min="0" step="1" value="0" required></label>
+            <label class="field"><span>Média corrigida desses salários (R$)</span><input name="salaryAverage" type="number" min="0.01" inputmode="decimal" step="0.01"></label>
+          </div>
+          <p>Se já contribuiu desde julho de 1994, preencha a quantidade e a média dos salários corrigidos para que entrem na projeção de renda.</p>
+        </details>
+        <details class="legal-inss-section">
+          <summary>Meta de renda e faixa do INSS</summary>
+          <p>A meta é opcional. O salário mínimo e o teto vêm preenchidos com a tabela de 2026 e podem ser atualizados.</p>
+          <div class="legal-form-grid">
+            <label class="field"><span>Benefício mensal bruto desejado (R$)</span><input name="target" type="number" min="0.01" inputmode="decimal" step="0.01"></label>
+            <label class="field"><span>Salário mínimo da tabela (R$)</span><input name="floor" type="number" value="${floor}" min="0.01" inputmode="decimal" step="0.01" required></label>
+            <label class="field"><span>Teto do INSS da tabela (R$)</span><input name="ceiling" type="number" value="${ceiling}" min="0.01" inputmode="decimal" step="0.01" required></label>
+          </div>
+        </details>
+        <button class="btn primary" type="submit">Projetar aposentadoria</button>
+      </form><div data-legal-result="inss"></div>
+    </div>`);
+  }
+
+  function updateInssFields(form) {
+    const fields = form.elements;
+    const planName = fields.namedItem("plan").value;
+    const { rate } = legalInss.plans[planName];
+    const base = fields.namedItem("base");
+    const salaryMonths = fields.namedItem("salaryMonths");
+    const reference = fields.namedItem("reference");
+    if (!reference.value) {
+      const now = new Date();
+      reference.value = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1)).toISOString().slice(0, 7);
+    }
+    base.readOnly = rate === 0.11;
+    if (base.readOnly) base.value = fields.namedItem("floor").value;
+    fields.namedItem("salaryAverage").required = Number(salaryMonths.value) > 0;
+    form.querySelector("[data-inss-plan-note]").textContent = planName.startsWith("optional")
+      ? "Facultativo é o recolhimento de quem não exerce atividade remunerada. No plano de 11%, a base é o salário mínimo."
+      : "Para quem recolhe por conta própria. O plano de 11% usa o salário mínimo e é destinado ao autônomo que trabalha por conta própria sem prestar serviço a empresa.";
+  }
+
+  function calculateInss(form) {
+    const input = new FormData(form);
+    const get = name => input.get(name);
+    const number = name => Number(get(name));
+    if (number("time") > 0 && number("salaryMonths") === 0 && get("affiliation") !== "before-jul-1994") {
+      throw Error("Informe a quantidade e a média dos salários do histórico para estimar o benefício.");
+    }
+    const p = legalInss.project({
+      birth: get("birth"), reference: get("reference"), rule: get("rule"), affiliation: get("affiliation"), plan: get("plan"),
+      contributionBase: number("base"), floor: number("floor"), ceiling: number("ceiling"), time: number("time"),
+      carencia: number("carencia"), salaryMonths: number("salaryMonths"), salaryAverage: number("salaryAverage"),
+      target: get("target") === "" ? null : number("target"),
+    });
+    const month = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", year: "numeric", month: "long" })
+      .format(new Date(p.retirementMonth + "-01T00:00:00Z"));
+    const duration = months => {
+      const years = Math.floor(months / 12);
+      const rest = months % 12;
+      return [years && `${years} ${years === 1 ? "ano" : "anos"}`, rest && `${rest} ${rest === 1 ? "mês" : "meses"}`].filter(Boolean).join(" e ") || "0 meses";
+    };
+    const benefit = p.benefit === null ? "Histórico insuficiente" : moneyBR(p.benefit);
+    const metrics = [
+      ["GPS mensal", moneyBR(p.contribution), `Código ${p.code} · ${p.rate * 100}% de ${moneyBR(p.base)}`],
+      ["Prazo até os requisitos", duration(p.futureMonths), `Competência estimada: ${month}`],
+      ["Benefício mensal bruto", benefit, "Em reais da tabela selecionada"],
+    ];
+    const details = [
+      ["Idade e tempo mínimos", `${p.ageRequired} anos de idade e ${p.yearsRequired} anos de contribuição`],
+      ["Carência exigida", `${p.carenciaRequired} meses`],
+      ["Tempo mínimo que falta", duration(p.timeMissing)],
+      ["Carência que falta", duration(p.carenciaMissing)],
+      ["Idade mínima em", duration(p.ageMissing)],
+      ["Mínimo de recolhimentos adicionais", p.minimumAdditional + " competências"],
+      ["Contribuições assumidas na projeção", p.futureMonths + " competências"],
+      ["Média dos salários de contribuição", p.average === null ? "Indisponível" : moneyBR(p.average)],
+      ["Coeficiente sobre a média", (p.coefficient * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"],
+    ];
+    if (p.divisor > p.countedSalaries) details.push(["Divisor mínimo aplicado", String(p.divisor)]);
+    const targetMessages = {
+      "missing-history": "Informe o histórico de salários para calcular a meta.",
+      "met": "O cenário calculado já alcança a meta.",
+      "no-future-months": "A meta fica acima do benefício estimado e o cenário chega aos requisitos sem meses futuros de contribuição.",
+      "fixed-base": "A contribuição de 11% usa base fixa no salário mínimo. Nesse plano, a projeção fica abaixo da meta.",
+      "above-ceiling": "Para o mesmo prazo, a base necessária ficaria acima do teto da tabela informada.",
+    };
+    const target = p.targetResult?.status === "projected"
+      ? `Para a meta de ${moneyBR(number("target"))}, seriam necessários cerca de <strong>${moneyBR(p.targetResult.contribution)} por mês</strong> sobre uma base de ${moneyBR(p.targetResult.base)}. Para autônomos, essa base deve corresponder à remuneração sujeita à contribuição.`
+      : targetMessages[p.targetResult?.status];
+    legalState.results.inss = `<section class="legal-inss-result" aria-label="Resultado da projeção">
+      <div class="legal-inss-metrics">${metrics.map(([label, value, note]) => `<div class="card"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("")}</div>
+      ${target ? `<p class="card legal-inss-target">${target}</p>` : ""}
+      <details class="legal-inss-section" open>
+        <summary>Memória de cálculo</summary>
+        <dl>${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
+        <p>A média combina os salários corrigidos informados com as contribuições futuras projetadas. O coeficiente parte de 60% e acrescenta 2 pontos percentuais por ano completo acima de 15 anos para mulheres ou de 20 para homens. A renda respeita o piso e o teto.</p>
+        <p>Escopo: aposentadoria urbana por idade pela regra geral ou pela transição por idade da EC 103/2019. A competência estimada pressupõe recolhimentos válidos e consecutivos até o mês projetado. Consulte o CNIS para confirmar os períodos reconhecidos.</p>
+      </details>
+    </section>`;
+  }
+
   function toolMarkup(tool) {
+    if (tool === "inss") return inssForm();
     if (tool === "deadline") return deadlineForm();
     if (tool === "debt") return shell("<div data-debt-mount></div>");
     if (tool === "vehicle") return shell('<div class="legal-vehicle-tools" data-vehicle-mount><p role="status">Carregando simuladores…</p></div>');
@@ -495,7 +622,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (tool === "fees") return feesForm();
     return dashboard();
   }
-  const calculations = { deadline: calculateDeadline, dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
+  const calculations = { inss: calculateInss, deadline: calculateDeadline, dosimetry: calculateDosimetry, remission: calculateRemission, fees: calculateFees };
 
   function showError(message) {
     const box = root.querySelector("[data-legal-error]");
@@ -533,6 +660,8 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     root.innerHTML = '<p class="legal-error" data-legal-error role="status" hidden></p>' + toolMarkup(legalState.tool);
     const calculatorSearch = root.querySelector("[data-calculator-search]");
     if (calculatorSearch) calculatorSearch.value = calculatorQuery;
+    const inss = root.querySelector('[data-legal-form="inss"]');
+    if (inss) updateInssFields(inss);
     const deadline = root.querySelector('[data-legal-form="deadline"]');
     if (deadline) updateDeadlineFields(deadline);
     const debtMount = root.querySelector("[data-debt-mount]");
@@ -644,6 +773,13 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
 
   function handleChange(event) {
     const form = event.target.form;
+    if (form?.dataset.legalForm === "inss") {
+      updateInssFields(form);
+      delete legalState.results.inss;
+      form.parentElement.querySelector('[data-legal-result="inss"]').innerHTML = "";
+      showError("");
+      return;
+    }
     if (form?.dataset.legalForm === "deadline") {
       updateDeadlineFields(form, event.target.name);
       delete legalState.results.deadline;
@@ -705,9 +841,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       result.innerHTML = legalState.results[kind];
       result.setAttribute("role", "status");
     } catch (error) {
-      if (kind === "deadline") {
-        delete legalState.results.deadline;
-        form.parentElement.querySelector('[data-legal-result="deadline"]').innerHTML = "";
+      if (kind === "deadline" || kind === "inss") {
+        delete legalState.results[kind];
+        form.parentElement.querySelector(`[data-legal-result="${kind}"]`).innerHTML = "";
       }
       showError(error.message || "Não foi possível calcular. Confira os dados informados.");
     }
