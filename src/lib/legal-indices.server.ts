@@ -3,7 +3,7 @@ type IndexGroup = "Preços e custos" | "Taxas financeiras" | "Juros legais";
 
 const sgs = (id: string, label: string, code: number, publisher: string,
   group: IndexGroup = "Preços e custos", purpose: IndexPurpose = "correction") => ({
-  id, label, group, purpose, publisher, code: "SGS " + code,
+  id, label, group, purpose, publisher, code: "SGS " + code, seriesNumber: code,
   source: "https://www3.bcb.gov.br/sgspub/consultarvalores/consultarValoresSeries.do?method=consultarSeries&series=" + code,
   endpoint: "https://api.bcb.gov.br/dados/serie/bcdata.sgs." + code + "/dados?formato=json&dataInicial=01/07/1994",
   provider: "sgs" as const, closedOnly: code === 4390 || code === 4391,
@@ -38,7 +38,11 @@ export const legalIndexCatalog = definitions.map(({ id, label, group, purpose, p
 
 const freshnessMs = 15 * 60_000;
 const earliestMonth = "1994-07";
-const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" });
+const firstSgsDate = "01/07/1994";
+const sgsSoapUrl = "https://www3.bcb.gov.br/wssgs/services/FachadaWSSGS";
+const calendar = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
 type MonthlyFeed = {
   id: string;
@@ -59,9 +63,8 @@ function previousMonth(month: string) {
   return new Date(Date.UTC(year!, number! - 2, 1)).toISOString().slice(0, 7);
 }
 
-function normalize(payload: unknown, definition: Definition, now: Date): MonthlyFeed {
+function normalize(payload: unknown, definition: Definition, now: Date, currentMonth: string): MonthlyFeed {
   if (!Array.isArray(payload) || payload.length > 2000) throw new Error("Resposta de série inválida");
-  const currentMonth = calendar.format(now);
   const newest = definition.closedOnly ? previousMonth(currentMonth) : currentMonth;
   const rows = definition.provider === "sidra" ? payload.slice(1) : payload;
   const values = new Map<string, number>();
@@ -92,6 +95,64 @@ function normalize(payload: unknown, definition: Definition, now: Date): Monthly
   return { id: definition.id, asOf: now.toISOString(), first: sorted[0]![0], last: sorted.at(-1)![0], values: sorted };
 }
 
+async function readSgsSoap(seriesNumber: number, endDate: string) {
+  // Canal oficial de contingência durante a transição anunciada pelo BCB no Comunicado 46.468.
+  const response = await fetch(sgsSoapUrl, {
+    method: "POST",
+    headers: { Accept: "text/xml", "Content-Type": "text/xml; charset=utf-8", SOAPAction: '""' },
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+    body: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:enc="http://schemas.xmlsoap.org/soap/encoding/">
+      <soap:Body><sgs:getValoresSeriesXML xmlns:sgs="${sgsSoapUrl}" soap:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+        <in0 xsi:type="enc:Array" enc:arrayType="xsd:long[1]"><item xsi:type="xsd:long">${seriesNumber}</item></in0>
+        <in1 xsi:type="xsd:string">${firstSgsDate}</in1><in2 xsi:type="xsd:string">${endDate}</in2>
+      </sgs:getValoresSeriesXML></soap:Body></soap:Envelope>`,
+  });
+  if (!response.ok) throw new Error("SGS SOAP HTTP " + response.status);
+  const text = await response.text();
+  if (text.length > 500_000) throw new Error("Resposta SGS SOAP longa demais");
+
+  // O serviço encapsula o XML da série como texto escapado dentro do envelope SOAP.
+  const result = text.match(/<getValoresSeriesXMLReturn\b[^>]*>([\s\S]*?)<\/getValoresSeriesXMLReturn>/)?.[1];
+  const series = result?.match(/&lt;SERIES&gt;\s*&lt;SERIE ID='(\d+)'&gt;([\s\S]*?)&lt;\/SERIE&gt;\s*&lt;\/SERIES&gt;/);
+  if (!series || series[1] !== String(seriesNumber)) throw new Error("Série divergente na resposta SGS SOAP");
+  const items = series[2]!.trim().split(/\s*&lt;\/ITEM&gt;\s*/);
+  if (items.pop() !== "") throw new Error("Resposta SGS SOAP incompleta");
+  return items.flatMap(item => {
+    const observation = item.match(/^&lt;ITEM&gt;\s*&lt;DATA&gt;(\d{1,2})\/(\d{4})&lt;\/DATA&gt;\s*&lt;VALOR&gt;([^&]*)&lt;\/VALOR&gt;\s*&lt;BLOQUEADO&gt;(true|false)&lt;\/BLOQUEADO&gt;$/);
+    if (!observation) throw new Error("Competência inválida na resposta SGS SOAP");
+    const [, month, year, value, blocked] = observation;
+    return blocked === "true" ? [] : [{ data: "01/" + month!.padStart(2, "0") + "/" + year, valor: value }];
+  });
+}
+
+async function refreshIndex(definition: Definition, now: Date) {
+  const parts = calendar.formatToParts(now);
+  const year = parts.find(part => part.type === "year")!.value;
+  const month = parts.find(part => part.type === "month")!.value;
+  const day = parts.find(part => part.type === "day")!.value;
+  const currentMonth = year + "-" + month;
+  let records: unknown;
+  try {
+    const response = await fetch(definition.endpoint, {
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("API HTTP " + response.status);
+    records = await response.json();
+  } catch (primaryFailure) {
+    if (definition.provider !== "sgs") throw primaryFailure;
+    try {
+      records = await readSgsSoap(definition.seriesNumber, [day, month, year].join("/"));
+    } catch (fallbackFailure) {
+      throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do SGS indisponíveis");
+    }
+  }
+  return normalize(records, definition, now, currentMonth);
+}
+
 export async function loadLegalIndex(id: string): Promise<MonthlyFeed> {
   const definition = byId.get(id);
   if (!definition) throw new Error("Série desconhecida");
@@ -101,17 +162,10 @@ export async function loadLegalIndex(id: string): Promise<MonthlyFeed> {
   const pending = inFlight.get(id);
   if (pending) return pending;
 
-  const request = (async () => {
-    const response = await fetch(definition.endpoint, {
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) throw new Error("Fonte temporariamente indisponível");
-    const feed = normalize(await response.json(), definition, now);
+  const request = refreshIndex(definition, now).then(feed => {
     cached.set(id, feed);
     return feed;
-  })();
+  });
   inFlight.set(id, request);
   try {
     return await request;

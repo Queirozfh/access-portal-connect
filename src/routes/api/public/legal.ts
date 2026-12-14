@@ -95,11 +95,17 @@ export const Route = createFileRoute("/api/public/legal")({
             case "indices": {
               const ids = url.searchParams.getAll("index");
               if (!validLegalIndexIds(ids)) return privateJson({ error: "Selecione um índice oficial válido." }, 400, cookie);
-              try {
-                return privateJson({ series: await Promise.all(ids.map(loadLegalIndex)) }, 200, cookie);
-              } catch {
-                return privateJson({ error: "A fonte oficial do índice está indisponível. Tente novamente em instantes." }, 503, cookie);
+              const results = await Promise.allSettled(ids.map(loadLegalIndex));
+              const failed = ids.filter((_, index) => results[index]?.status === "rejected");
+              if (failed.length) {
+                console.warn("[legal] Official indices unavailable", failed);
+                const names = legalIndexCatalog.filter(index => failed.includes(index.id)).map(index => index.label);
+                return privateJson({
+                  error: `A consulta oficial de ${names.join(" e ")} está temporariamente indisponível. Tente calcular novamente em instantes.`,
+                }, 503, cookie);
               }
+              const series = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
+              return privateJson({ series }, 200, cookie);
             }
             case "tools":
               return new Response(calculatorBundle, {
