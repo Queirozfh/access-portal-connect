@@ -552,7 +552,7 @@ function adminHistoryMarkup() {
 }
 
 function adminTabsMarkup() {
-  return `<div class="admin-tabbar"><label class="admin-section-switch"><span>Área administrativa</span><select data-admin-tab-select aria-label="Selecionar área administrativa"><optgroup label="Gestão de usuários"><option value="users" selected>Usuários</option><option value="access">Níveis e regras de acesso</option><option value="history">Auditoria e recuperação</option></optgroup><optgroup label="Planos e pagamentos"><option value="plans">Planos comerciais</option><option value="payments">Pagamentos e conciliação</option></optgroup></select></label></div>`;
+  return `<div class="admin-tabbar"><label class="admin-section-switch"><span>Área administrativa</span><select data-admin-tab-select aria-label="Selecionar área administrativa"><optgroup label="Gestão de usuários"><option value="users" selected>Usuários</option><option value="access">Níveis e regras de acesso</option><option value="history">Auditoria e recuperação</option></optgroup><optgroup label="Planos e pagamentos"><option value="plans">Planos comerciais</option><option value="payments">Pagamentos e conciliação</option></optgroup></select></label><a class="btn secondary" href="/calculadoras-juridicas/index.html#admin">Admin do Hub e Jurídico</a></div>`;
 }
 
 function mountAdminTabs() {

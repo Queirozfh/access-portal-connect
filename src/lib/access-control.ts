@@ -1,3 +1,5 @@
+import { LEGAL_FEATURE, legalAccountEntitlement } from "./legal-entitlement";
+
 export const ACCESS_FEATURE_GROUPS: ReadonlyArray<{
   readonly id: string;
   readonly label: string;
@@ -131,7 +133,6 @@ export async function accessPolicyForUser(userId: string) {
   if (adminError || !admin.user) throw adminError || new Error('Administrador principal não encontrado.');
   const metadata = target.user.app_metadata as {
     access_level?: number;
-    manual_feature_grants?: string[];
   } | undefined;
   let subscribedLevel: number | null = null;
   const { data: subscription } = await supabaseAdmin
@@ -171,8 +172,6 @@ export async function accessPolicyForUser(userId: string) {
     if (level >= 2 && !features.includes('budgets.manage')) features.push('budgets.manage');
   }
   if (level === 5 && !features.includes('profile.pj')) features.push('profile.pj');
-  const manualFeatureGrants = Array.isArray(metadata?.manual_feature_grants)
-    ? metadata.manual_feature_grants.filter(feature => feature === 'legal.calculators')
-    : [];
+  const manualFeatureGrants = legalAccountEntitlement(target.user.app_metadata).enabled ? [LEGAL_FEATURE] : [];
   return { level, features: [...new Set([...features, ...manualFeatureGrants])] };
 }

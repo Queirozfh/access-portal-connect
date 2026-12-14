@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { aiMonth, MONTHLY_AI_LIMIT } from "@/lib/ai-quota";
+import { legalAccountEntitlement } from "@/lib/legal-entitlement";
 import {
   ACCESS_ADMIN_USER_ID,
   ACCESS_POLICY_VERSION,
@@ -278,7 +279,6 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 ? Number(sub?.access_level_override || plan?.access_level || metadataLevel || defaultUserAccessLevel(user.created_at))
                 : Number(metadataLevel || defaultUserAccessLevel(user.created_at));
               const aiLimit = Number(user.app_metadata?.["ai_monthly_limit"]);
-              const manualFeatures: unknown = user.app_metadata?.["manual_feature_grants"];
               const recovery = recoveryByUser.get(user.id);
               let profileType = "PF";
               try {
@@ -299,7 +299,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 active: isActive,
                 access_level: accessLevel,
                 access_expires_at: effectiveExpiry,
-                legal_calculators_enabled: Array.isArray(manualFeatures) && manualFeatures.includes("legal.calculators"),
+                legal_calculators_enabled: legalAccountEntitlement(user.app_metadata).enabled,
                 ai_enabled: aiPermissionByUser.get(user.id) ?? true,
                 ai_used: aiUsageByUser.get(user.id) || 0,
                 ai_limit: Number.isInteger(aiLimit) && aiLimit >= 0 && aiLimit <= 10000 ? aiLimit : MONTHLY_AI_LIMIT,
@@ -473,7 +473,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
             const key = (id: string) => (id === adminId ? (stats[id] ? id : "main") : id);
             const users = pageUsers.map((u) => {
                 const metadata = u.app_metadata as
-                  { expires_at?: string; access_level?: number; ai_monthly_limit?: number; manual_feature_grants?: string[] } | undefined;
+                  { expires_at?: string; access_level?: number; ai_monthly_limit?: number } | undefined;
                 const subscription = subscriptionByUser.get(u.id);
                 const plan = subscription?.plan_id ? accessPlanById.get(subscription.plan_id) : null;
                 const userStateRow = rows?.find((row) => row.id === u.id);
@@ -541,7 +541,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                         ? Number(metadata?.ai_monthly_limit)
                         : MONTHLY_AI_LIMIT,
                   access_levels_ready: true,
-                  legal_calculators_enabled: Array.isArray(metadata?.manual_feature_grants) && metadata.manual_feature_grants.includes("legal.calculators"),
+                  legal_calculators_enabled: legalAccountEntitlement(u.app_metadata).enabled,
                 };
               });
             const requestUserById = new Map<string, { id: string; name: string; email: string }>(users.map((user) => [user.id, { id: user.id, name: user.name, email: user.email || "" }]));
@@ -594,7 +594,9 @@ export const Route = createFileRoute("/api/public/admin-users")({
               .filter((request): request is NonNullable<typeof request> => Boolean(request))
               .filter((request) => !dismissedPlanRequestKeys.has(request.notificationKey))
               .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
-            return json({ users, planRequests, pagination: { page, perPage, hasMore: hasMoreUsers } });
+            const { listIndexIncidents } = await import("@/lib/hub-operations.server");
+            const indexIncidents = await listIndexIncidents().catch(() => []);
+            return json({ users, planRequests, indexIncidents, pagination: { page, perPage, hasMore: hasMoreUsers } });
           }
           case "access-policies": {
             const { data, error } = await a.getUserById(ACCESS_ADMIN_USER_ID);

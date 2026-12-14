@@ -1,6 +1,16 @@
 /* Carregado somente após autorização na sessão jurídica. */
-window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) {
+window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify, options) {
   const legalState = { tool: "dashboard", results: {}, feePickerOpen: false, feeService: null };
+  let settings = options;
+  const feeReference = () => settings?.fees ?? {
+    amountCents: 17380, effectiveFrom: null,
+    source: "https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf",
+  };
+  const feeKey = () => JSON.stringify(feeReference());
+  const defaultUad = () => (feeReference().amountCents / 100).toFixed(2);
+  const accessState = id => settings?.tools[id] ?? "available";
+  const mayOpen = id => accessState(id) === "available" || (accessState(id) === "pilot" && settings?.isAdmin);
+  const stateLabel = id => accessState(id) === "pilot" ? "Em teste" : "Em manutenção";
   let calculatorArea = "all";
   let calculatorQuery = "";
   const storageKeys = ["cvt_escritorio", "cvt_logo"];
@@ -11,7 +21,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (draft && typeof draft.service === "string") legalState.feeService = draft.service;
     if (draft && typeof draft.discount === "string") legalState.feeDiscount = draft.discount;
     if (draft && typeof draft.base === "string") legalState.feeBase = draft.base;
-    if (draft && typeof draft.uad === "string") legalState.feeUad = draft.uad;
+    if (draft && draft.uadReference === feeKey() && typeof draft.uad === "string") legalState.feeUad = draft.uad;
     if (draft && typeof draft.custom === "string") legalState.feeCustom = draft.custom;
   } catch { /* O rascunho é opcional. */ }
   function rememberFeeDraft(form) {
@@ -23,7 +33,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
       legalState.feeUad = value("uad");
       legalState.feeCustom = value("custom");
     }
-    try { sessionStorage.setItem(feeDraftKey, JSON.stringify({ service: legalState.feeService, discount: legalState.feeDiscount ?? "0", base: legalState.feeBase ?? "", uad: legalState.feeUad ?? "173.80", custom: legalState.feeCustom ?? "0" })); }
+    try { sessionStorage.setItem(feeDraftKey, JSON.stringify({ service: legalState.feeService, discount: legalState.feeDiscount ?? "0", base: legalState.feeBase ?? "", uad: legalState.feeUad, uadReference: feeKey(), custom: legalState.feeCustom ?? "0" })); }
     catch { /* O cálculo continua disponível sem armazenamento. */ }
   }
   const portal = root.closest(".legal-portal");
@@ -96,7 +106,11 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
   ];
 
   function calculatorCard([id, title, description, icon]) {
-    return `<button type="button" class="card legal-tool-card" data-legal-tool="${id}"><span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${description}</span><em>Abrir calculadora <span aria-hidden="true">→</span></em></button>`;
+    const body = `<span class="legal-tool-icon" aria-hidden="true">${icon}</span><strong>${title}</strong><span>${description}</span>`;
+    const status = accessState(id);
+    return mayOpen(id)
+      ? `<button type="button" class="card legal-tool-card" data-legal-tool="${id}">${body}<em>${status === "pilot" ? "Testar calculadora" : "Abrir calculadora"} <span aria-hidden="true">→</span></em></button>`
+      : `<div class="card legal-tool-card locked">${body}<em>${stateLabel(id)}</em></div>`;
   }
 
   function calculatorResults() {
@@ -275,12 +289,15 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     return feeCatalog.map(([group, entries]) => `<div class="legal-fee-group"><strong>${group}</strong>${entries.map(([item, label, uads, percent = 0]) => `<button type="button" role="option" data-fee-option="${item}">${feeOptionLabel(item, label, uads, percent)}</button>`).join("")}</div>`).join("") + '<div class="legal-fee-group"><button type="button" role="option" data-fee-option="custom">Valor fixo personalizado (informado pelo profissional)</button></div>';
   }
   function feesForm() {
+    const reference = feeReference();
+    const referenceUrl = new URL(reference.source);
+    const safeSource = referenceUrl.protocol === "https:" ? referenceUrl.href.replace(/&/g, "&amp;").replace(/"/g, "&quot;") : "";
     const [firstItem, firstLabel, firstUads, firstPercent = 0] = feeCatalog[0][1][0];
     const selected = Object.hasOwn(feeRules, legalState.feeService) ? legalState.feeService : firstItem;
     const selectedLabel = selected === firstItem ? feeOptionLabel(firstItem, firstLabel, firstUads, firstPercent)
       : selected === "custom" ? "Valor fixo personalizado (informado pelo profissional)"
       : feeCatalog.flatMap(([, entries]) => entries).filter(([item]) => item === selected).map(([item, label, uads, percent = 0]) => feeOptionLabel(item, label, uads, percent))[0];
-    return shell(`<p class="legal-intro">Referência dos serviços: tabela OAB-CE indicada abaixo. UAD aplicada: R$ 173,80, conforme valor informado pelo administrador. Confira o valor vigente antes de usar a estimativa.</p>
+    return shell(`<p class="legal-intro">UAD de referência cadastrada: ${moneyBR(reference.amountCents / 100)}${reference.effectiveFrom ? " · Vigência desde " + dateBR(reference.effectiveFrom) : ""}. Confira a fonte e o valor vigente antes de usar a estimativa.</p>
       <form class="legal-form" data-legal-form="fees"><div class="legal-form-grid">
         <div class="field legal-fee-field"><span id="legal-fee-label">Serviço de referência</span><input name="service" type="hidden" value="${selected}"><div class="legal-fee-picker" data-open="${legalState.feePickerOpen}"><button class="legal-fee-toggle" data-fee-toggle type="button" aria-labelledby="legal-fee-label legal-fee-selection" aria-expanded="${legalState.feePickerOpen}" aria-controls="legal-fee-menu"><span id="legal-fee-selection" data-fee-selection>${selectedLabel}</span><span aria-hidden="true">⌄</span></button><div class="legal-fee-menu" id="legal-fee-menu" ${legalState.feePickerOpen ? "" : "hidden"}><input type="search" data-fee-search aria-label="Buscar serviço de referência" placeholder="Buscar por serviço, código ou área" autocomplete="off"><div class="legal-fee-options" role="listbox" aria-label="Serviços de referência">${feeOptions()}</div><p class="legal-fee-empty" hidden>Nenhum serviço encontrado.</p></div></div></div>
         <label class="field legal-economic-base" ${feeRules[selected]?.percent ? "" : "hidden"}>
@@ -294,7 +311,9 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
         <label class="field"><span>UAD aplicada (R$)</span><input name="uad" type="number" min="0.01" step="0.01" required></label>
         <label class="field legal-custom-fee" ${selected === "custom" ? "" : "hidden"}><span>Honorário fixo informado (R$)</span><input name="custom" type="number" min="0" step="0.01"></label>
       </div><button class="btn primary" type="submit">Calcular referência</button></form><div data-legal-result="fees">${legalState.results.fees||""}</div>
-      <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar. PDF de referência: <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener">Tabela de Honorários OAB-CE</a>.</p>`);
+      <p class="notice legal-disclaimer">O desconto é apenas uma simulação informada pelo usuário, não uma recomendação de preço nem uma autorização para reduzir honorários abaixo dos parâmetros éticos. Confirme item, escopo, base, percentual e versão da tabela antes de contratar.
+        <a href="https://oabce.org.br/wp-content/uploads/2024/05/TABELA-DE-HONORARIOS-23032023.pdf" target="_blank" rel="noopener noreferrer">Tabela de Honorários OAB-CE</a>
+        ${safeSource ? ` · <a href="${safeSource}" target="_blank" rel="noopener noreferrer">Fonte cadastrada da UAD</a>` : ""}</p>`);
   }
   function fraction(text) {
     return String(text || "").split(",").map(part => part.trim()).filter(Boolean).map(part => {
@@ -683,7 +702,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     if (fees) {
       fees.elements.namedItem("discount").value = legalState.feeDiscount ?? "0";
       fees.elements.namedItem("base").value = legalState.feeBase ?? "";
-      fees.elements.namedItem("uad").value = legalState.feeUad ?? "173.80";
+      fees.elements.namedItem("uad").value = legalState.feeUad ?? defaultUad();
       fees.elements.namedItem("custom").value = legalState.feeCustom ?? "0";
     }
     frame = root.querySelector("[data-labor-calculator-frame]");
@@ -700,6 +719,29 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     render(true);
   }
   window.addEventListener("hub-legal-show-all", showAllTools);
+
+  function applySettings(next) {
+    if (!next || JSON.stringify(next) === JSON.stringify(settings)) return;
+    const oldFee = feeKey();
+    settings = next;
+    const feeChanged = feeKey() !== oldFee;
+    if (feeChanged) {
+      delete legalState.feeUad;
+      delete legalState.results.fees;
+      rememberFeeDraft();
+    }
+    if (legalState.tool === "dashboard") {
+      root.querySelector("[data-calculator-results]").innerHTML = calculatorResults();
+    } else if (!mayOpen(legalState.tool)) {
+      legalState.tool = "dashboard";
+      render(true);
+      showError("A disponibilidade desta calculadora mudou. Confira o estado no menu.");
+    } else if (feeChanged && legalState.tool === "fees") {
+      render();
+    }
+  }
+  const receiveSettings = event => applySettings(event.detail);
+  window.addEventListener("hub-legal-settings", receiveSettings);
 
   async function handleClick(event) {
     const areaFilter = event.target.closest("[data-calculator-area]");
@@ -759,9 +801,15 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     tile.disabled = true;
     showError("");
     try {
-      await verify();
+      const current = await verify();
       if (disposed) return;
-      legalState.tool = tile.dataset.legalTool;
+      applySettings(current?.workbench);
+      const id = tile.dataset.legalTool;
+      if (!mayOpen(id)) {
+        showError(stateLabel(id));
+        return;
+      }
+      legalState.tool = id;
       render(true);
     } catch (error) {
       if (!disposed) showError(error.message);
@@ -861,6 +909,7 @@ window.mountLegalWorkbench = function mountLegalWorkbench(root, userId, verify) 
     themeObserver.disconnect();
     window.removeEventListener("message", rememberLaborMessage);
     window.removeEventListener("hub-legal-show-all", showAllTools);
+    window.removeEventListener("hub-legal-settings", receiveSettings);
     delete portal.dataset.legalTool;
     root.removeEventListener("click", handleClick);
     root.removeEventListener("change", handleChange);

@@ -8,9 +8,10 @@ const fixture = vi.hoisted(() => {
     id: memberId,
     email: "member@example.test",
     user_metadata: { name: "Usuária de teste" },
-    app_metadata: { access_level: 2, manual_feature_grants: ["another.feature"] },
+    app_metadata: { access_level: 2, manual_feature_grants: ["another.feature"], legal_calculator_grant: {} as Record<string, unknown> },
   };
-  return { admin, member, listUsers: vi.fn(), update: vi.fn(), audit: vi.fn(), refresh: vi.fn() };
+  return { admin, member, listUsers: vi.fn(), update: vi.fn(), audit: vi.fn(), refresh: vi.fn(), search: vi.fn(),
+    settings: vi.fn(), adminSettings: vi.fn(), saveSettings: vi.fn(), health: vi.fn(), observation: vi.fn() };
 });
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -39,11 +40,21 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
+vi.mock("@/lib/hub-operations.server", () => ({
+  searchLegalAccounts: fixture.search,
+  readHubSettings: fixture.settings,
+  readAdminHubSettings: fixture.adminSettings,
+  saveHubSettings: fixture.saveSettings,
+  listIndexHealth: fixture.health,
+  recordIndexObservation: fixture.observation,
+}));
+
 import { Route } from "@/routes/api/public/legal";
+import { hubDefaults } from "@/lib/hub-settings";
 
-const handlers = Route.options.server!.handlers as Record<"GET" | "PATCH", (context: { request: Request }) => Promise<Response>>;
+const handlers = Route.options.server!.handlers as Record<"GET" | "PATCH" | "POST", (context: { request: Request }) => Promise<Response>>;
 
-function request(method: "GET" | "PATCH", token: string, resource: string, enabled?: boolean, origin = "https://hub.example.test") {
+function request(method: "GET" | "PATCH" | "POST", token: string, resource: string, change?: boolean | Record<string, unknown>, origin = "https://hub.example.test") {
   return handlers[method]({
     request: new Request(`https://hub.example.test/api/public/legal${resource}`, {
       method,
@@ -51,7 +62,7 @@ function request(method: "GET" | "PATCH", token: string, resource: string, enabl
         Origin: origin,
         Cookie: token === "finance" ? "__Host-access_portal_refresh=admin" : `__Secure-hub_legal_refresh=${token}`,
       },
-      ...(method === "PATCH" ? { body: JSON.stringify({ id: fixture.member.id, enabled }) } : {}),
+      ...(method === "PATCH" ? { body: JSON.stringify(typeof change === "boolean" ? { id: fixture.member.id, enabled: change } : change) } : {}),
     }),
   });
 }
@@ -61,6 +72,13 @@ describe("Legal access administration", () => {
     vi.stubEnv("SUPABASE_URL", "https://supabase.example.test");
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test-only");
     fixture.member.app_metadata.manual_feature_grants = ["another.feature"];
+    fixture.member.app_metadata.legal_calculator_grant = {};
+    fixture.settings.mockReset().mockResolvedValue(hubDefaults);
+    fixture.adminSettings.mockReset().mockResolvedValue({ version: 0, settings: hubDefaults, history: [] });
+    fixture.saveSettings.mockReset();
+    fixture.health.mockReset().mockResolvedValue([]);
+    fixture.observation.mockReset().mockResolvedValue(undefined);
+    fixture.search.mockReset();
     fixture.listUsers.mockReset().mockResolvedValue({ data: { users: [fixture.admin, fixture.member], total: 2 }, error: null });
     fixture.audit.mockReset().mockResolvedValue({ error: null });
     fixture.update.mockReset().mockImplementation(async (_id, { app_metadata }) => {
@@ -111,20 +129,68 @@ describe("Legal access administration", () => {
     expect(list.headers.get("cache-control")).toContain("no-store");
     expect(await list.json()).toMatchObject({ users: [
       { id: fixture.admin.id, isAdmin: true },
-      { id: fixture.member.id, enabled: false, isAdmin: false },
+      { id: fixture.member.id, grant: { enabled: false }, isAdmin: false },
     ] });
     expect((await request("GET", "member", "")).status).toBe(403);
-    expect(await (await request("PATCH", "admin", "?resource=admin", true)).json()).toEqual({ enabled: true });
-    expect(await (await request("GET", "member", "")).json()).toEqual({ userId: fixture.member.id, isAdmin: false });
-    expect(await (await request("PATCH", "admin", "?resource=admin", false)).json()).toEqual({ enabled: false });
+    expect(await (await request("PATCH", "admin", "?resource=admin", true)).json()).toMatchObject({ enabled: true });
+    expect(await (await request("GET", "member", "")).json()).toMatchObject({ userId: fixture.member.id, isAdmin: false });
+    expect(await (await request("PATCH", "admin", "?resource=admin", false)).json()).toMatchObject({ enabled: false, grant: { status: "revoked" } });
     expect((await request("GET", "member", "?resource=tools")).status).toBe(403);
-    expect(fixture.member.app_metadata).toEqual({ access_level: 2, manual_feature_grants: ["another.feature"] });
+    expect(fixture.member.app_metadata).toMatchObject({ access_level: 2, manual_feature_grants: ["another.feature"] });
     expect(fixture.audit).toHaveBeenCalledTimes(2);
     expect(fixture.audit).toHaveBeenLastCalledWith(expect.objectContaining({
       actor_user_id: fixture.admin.id,
       target_user_id: fixture.member.id,
-      before_data: { features: ["another.feature", "legal.calculators"] },
-      after_data: { features: ["another.feature"] },
+      before_data: { features: ["another.feature", "legal.calculators"], valid_until: null },
+      after_data: { features: ["another.feature"], valid_until: null },
     }));
+  });
+
+  it("pesquisa o diretório paginado e encerra o acesso jurídico ao fim da data de Brasília", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
+    try {
+      const result = await request("PATCH", "admin", "?resource=admin", {
+        id: fixture.member.id, enabled: true, validUntil: "2026-12-14", reason: "Teste jurídico",
+      });
+      expect(await result.json()).toMatchObject({ grant: { enabled: true, validUntil: "2026-12-14", reason: "Teste jurídico" } });
+      expect(fixture.member.app_metadata.access_level).toBe(2);
+      vi.setSystemTime(new Date("2026-12-15T02:59:59Z"));
+      expect((await request("GET", "member", "?resource=tools")).status).toBe(200);
+      vi.setSystemTime(new Date("2026-12-15T03:00:00Z"));
+      expect((await request("GET", "member", "?resource=tools")).status).toBe(403);
+
+      fixture.search.mockResolvedValue({ data: [{
+        id: fixture.member.id, email: fixture.member.email, name: fixture.member.user_metadata.name, banned_until: null,
+        has_grant: true, grant_details: fixture.member.app_metadata.legal_calculator_grant,
+      }], error: null });
+      const page = await request("GET", "admin", "?resource=admin&page=2&q=Teste");
+      expect(fixture.search).toHaveBeenCalledWith("Teste", 30);
+      expect(await page.json()).toMatchObject({
+        page: 2, users: [{ id: fixture.member.id, grant: { enabled: false, status: "expired" } }],
+      });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("protege configurações, testes de integração e calculadoras em piloto ou manutenção", async () => {
+    fixture.member.app_metadata.manual_feature_grants.push("legal.calculators");
+    fixture.settings.mockResolvedValue({
+      ...hubDefaults, tools: { ...hubDefaults.tools, labor: "maintenance", debt: "pilot" },
+    });
+    expect((await request("GET", "member", "?resource=hub-settings")).status).toBe(403);
+    expect((await request("GET", "member", "?resource=integrations")).status).toBe(403);
+    expect((await request("POST", "member", "?resource=integrations&index=selic")).status).toBe(403);
+    expect((await request("GET", "member", "?resource=labor&embed=1")).status).toBe(403);
+    expect((await request("GET", "admin", "?resource=labor&embed=1")).status).toBe(403);
+    expect((await request("GET", "member", "?resource=indices&index=igpm")).status).toBe(403);
+    expect((await request("GET", "admin", "?resource=hub-settings")).status).toBe(200);
+    expect((await request("PATCH", "admin", "?resource=hub-settings", {
+      version: 0, settings: { ...hubDefaults, supportUrl: "javascript:alert(1)" },
+    })).status).toBe(400);
+    expect(fixture.saveSettings).not.toHaveBeenCalled();
+
+    fixture.saveSettings.mockResolvedValue({ status: 409, error: "As configurações mudaram." });
+    expect((await request("PATCH", "admin", "?resource=hub-settings", { version: 2, restoreId: 1 })).status).toBe(409);
+    expect(fixture.saveSettings).toHaveBeenCalledWith(fixture.admin, 2, null, 1);
   });
 });

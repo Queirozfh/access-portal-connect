@@ -147,6 +147,16 @@
 }
 .legal-admin-status[data-enabled="true"] { border-color: var(--gold); color: var(--gold); }
 .legal-admin-pagination { justify-content: center; }
+.hub-admin-panel { display: grid; gap: 14px; min-width: 0; }
+fieldset.hub-admin-panel, .hub-admin-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.hub-admin-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; align-items: start; }
+.hub-admin-fields .field { min-width: 0; }
+.hub-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.hub-admin-actions button[aria-pressed="true"] { border-color: var(--gold); }
+.hub-admin-actions input[type="search"] { min-width: 0; width: min(100%, 330px); }
+.hub-admin-inline { grid-column: 1 / -1; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.hub-admin-history { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.legal-admin-status[data-failed="true"] { border-color: currentColor; color: var(--danger, #d65c68); }
 .legal-dosimetry-section{display:grid;gap:13px;padding:clamp(14px,2vw,20px);border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--gold,#c39d60) 3%,var(--paper))}
 .legal-dosimetry-section h3{margin:0;font:750 16px Manrope,sans-serif}
 .legal-dosimetry-limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -209,6 +219,7 @@
 @media (max-width: 560px) {
   .legal-admin-user { grid-template-columns: minmax(0, 1fr) auto; }
   .legal-admin-identity { grid-column: 1 / -1; }
+  .legal-admin-head { align-items: flex-start; flex-wrap: wrap; }
 }
 .legal-labor-view{display:grid;gap:12px;min-width:0}
 .legal-labor-view>.btn{justify-self:start}

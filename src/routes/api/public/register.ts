@@ -180,7 +180,10 @@ export const Route = createFileRoute("/api/public/register")({
             }
             if (!access.allowed) {
               await authClient.auth.signOut({ scope: "local" });
-              return json({ error: "Esta conta precisa de liberação individual do administrador." }, 403);
+                return json({
+                  error: access.expired ? "Seu acesso às Calculadoras Jurídicas venceu. Solicite a renovação ao administrador."
+                    : "Esta conta precisa de liberação individual do administrador.",
+                }, 403);
             }
             return json({ ok: true, userId: data.user.id, isAdmin: access.isAdmin }, 200, {
               "Set-Cookie": legalSessionCookie(data.session.refresh_token),

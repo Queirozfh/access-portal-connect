@@ -1,12 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { LegalAdmin } from "@/features/legal/legal-admin";
+import type { LegalWorkbenchSettings } from "@/lib/hub-settings";
 
 const API = "/api/public/legal";
 const THEME_KEY = "hub-legal-theme";
 type Theme = "dark" | "light";
-type LegalSession = { userId: string; isAdmin: boolean };
-type Workbench = (element: HTMLElement, userId: string, verify: () => Promise<void>) => () => void;
+type LegalSession = { userId: string; isAdmin: boolean; workbench?: LegalWorkbenchSettings };
+type Workbench = (element: HTMLElement, userId: string, verify: () => Promise<LegalSession>, settings?: LegalWorkbenchSettings) => () => void;
 
 declare global {
   interface Window {
@@ -20,7 +21,7 @@ class LegalAccessError extends Error {
   }
 }
 
-async function legalRequest(url: string, options: RequestInit = {}) {
+async function legalRequest(url: string, options: RequestInit = {}): Promise<LegalSession> {
   const response = await fetch(url, {
     credentials: "same-origin",
     cache: "no-store",
@@ -31,7 +32,7 @@ async function legalRequest(url: string, options: RequestInit = {}) {
   if (!response.ok || typeof data?.userId !== "string") {
     throw new LegalAccessError(data?.error || "Não foi possível acessar as Calculadoras Jurídicas. Tente novamente.", response.status);
   }
-  return { userId: data.userId as string, isAdmin: data.isAdmin === true };
+  return { userId: data.userId as string, isAdmin: data.isAdmin === true, workbench: data.workbench };
 }
 
 function loadWorkbench(): Promise<Workbench> {
@@ -60,7 +61,7 @@ export const Route = createFileRoute("/calculadoras-juridicas_/index.html")({
       { title: "Calculadoras Jurídicas • Hub Centralizado" },
       { name: "description", content: "Área de acesso às Calculadoras Jurídicas do Hub Centralizado." },
     ],
-    links: [{ rel: "stylesheet", href: "/legal-portal.css" }],
+    links: [{ rel: "stylesheet", href: "/legal-portal.css" }, { rel: "stylesheet", href: "/hub.css" }],
   }),
   component: LegalPortal,
 });
@@ -103,6 +104,7 @@ function LegalPortal() {
       if (current.userId !== userId) throw new LegalAccessError("Entre novamente para continuar.", 401);
       setSession(current);
       if (!current.isAdmin) setShowAdmin(false);
+      return current;
     } catch (cause) {
       if (cause instanceof LegalAccessError && [401, 403].includes(cause.status)) {
         setSession(undefined);
@@ -114,6 +116,13 @@ function LegalPortal() {
   }, [userId]);
 
   const checkSession = useCallback(() => { void verify().catch(() => {}); }, [verify]);
+
+  useEffect(() => {
+    if (isAdmin && /^#admin(?:-integracoes)?$/.test(window.location.hash)) setShowAdmin(true);
+  }, [isAdmin]);
+  useEffect(() => {
+    if (session?.workbench) window.dispatchEvent(new CustomEvent("hub-legal-settings", { detail: session.workbench }));
+  }, [session?.workbench]);
 
   useEffect(() => {
     if (!userId || isAdmin || workbenchLoading) return;
@@ -136,7 +145,11 @@ function LegalPortal() {
 
     setWorkbenchLoading(true);
     void loadWorkbench()
-      .then((mount) => { if (!cancelled) dispose = mount(element, userId, verify); })
+      .then(async (mount) => {
+        if (cancelled) return;
+        const current = await verify();
+        if (!cancelled) dispose = mount(element, userId, verify, current.workbench);
+      })
       .catch(async (cause: unknown) => {
         if (cancelled) return;
         try {
@@ -226,7 +239,10 @@ function LegalPortal() {
         <div className="legal-topbar-actions">
           {isAdmin && (
             <button type="button" className="btn secondary" aria-pressed={showAdmin} disabled={workbenchLoading || busy}
-              onClick={() => setShowAdmin((current) => !current)}>⚙ &nbsp;Admin</button>
+              onClick={() => {
+                if (showAdmin) checkSession();
+                setShowAdmin(!showAdmin);
+              }}>⚙ &nbsp;Admin</button>
           )}
           <button type="button" className="btn secondary" onClick={toggleTheme}>
             ☼ &nbsp;{theme === "dark" ? "Tema claro" : "Tema escuro"}
@@ -241,11 +257,13 @@ function LegalPortal() {
             <div><h1 id="legal-title">Calculadoras Jurídicas</h1><p>Selecione uma ferramenta para começar.</p></div>
             <button type="button" className="btn secondary legal-all-tools" onClick={() => {
               setShowAdmin(false);
+              if (showAdmin) checkSession();
               window.dispatchEvent(new Event("hub-legal-show-all"));
             }}>▦ &nbsp;Todas as calculadoras</button>
           </div>
           {error && <p className="legal-error" role="alert">{error}</p>}
-          {showAdmin && isAdmin && <LegalAdmin checkSession={checkSession} />}
+          {showAdmin && isAdmin && <LegalAdmin checkSession={checkSession}
+            initialSection={window.location.hash === "#admin-integracoes" ? "integrations" : "access"} />}
           {!showAdmin && workbenchLoading && <p role="status">Carregando calculadoras…</p>}
           <div className="legal-calculator-page" ref={mountPoint} hidden={showAdmin && isAdmin} />
         </section>

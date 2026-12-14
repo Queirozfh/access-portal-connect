@@ -1,7 +1,38 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { hubDefaults, type LegalWorkbenchSettings } from "@/lib/hub-settings";
 
 describe("seletor de serviços OAB-CE", () => {
+  it("aplica a referência administrada e respeita a mudança para manutenção", async () => {
+    new Function(readFileSync("src/assets/legal/workbench.js", "utf8"))();
+    document.body.innerHTML = '<div class="legal-portal" data-theme="dark"><div id="workbench"></div></div>';
+    const root = document.querySelector<HTMLElement>("#workbench")!;
+    const settings: LegalWorkbenchSettings = {
+      tools: hubDefaults.tools, isAdmin: false, fees: { ...hubDefaults.fees, amountCents: 18500, effectiveFrom: "2026-12-01" },
+    };
+    const mount = (window as typeof window & {
+      mountLegalWorkbench: (root: HTMLElement, id: string, verify: () => Promise<void>, settings: LegalWorkbenchSettings) => () => void;
+    }).mountLegalWorkbench;
+    const dispose = mount(root, "settings-test", async () => {}, settings);
+    try {
+      root.querySelector<HTMLButtonElement>('button[data-legal-tool="fees"]')!.click();
+      await Promise.resolve();
+      expect(root.querySelector<HTMLInputElement>('input[name="uad"]')?.value).toBe("185.00");
+      expect(root.textContent?.replace(/\s/g, " ")).toContain("R$ 185,00");
+      root.querySelector<HTMLButtonElement>('[data-legal-form="fees"] button[type="submit"]')!.click();
+      expect(root.querySelector('[data-legal-result="fees"]')?.textContent?.replace(/\s/g, " ")).toContain("R$ 925,00");
+
+      window.dispatchEvent(new CustomEvent("hub-legal-settings", {
+        detail: { ...settings, tools: { ...settings.tools, fees: "maintenance" } },
+      }));
+      expect(root.querySelector('button[data-legal-tool="fees"]')).toBeNull();
+      expect(root.textContent).toContain("Em manutenção");
+    } finally {
+      dispose();
+      sessionStorage.removeItem("meu-patrimonio-legal-calculator-settings-test-fee-draft");
+    }
+  });
+
   it("permanece aberto durante a busca e aplica o serviço escolhido", async () => {
     new Function(readFileSync("src/assets/legal/workbench.js", "utf8"))();
     document.body.innerHTML = '<div class="legal-portal" data-theme="dark"><div id="workbench"></div></div>';

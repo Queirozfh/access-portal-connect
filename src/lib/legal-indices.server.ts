@@ -52,7 +52,9 @@ type MonthlyFeed = {
   first: string;
   last: string;
   values: [month: string, ratePercent: number][];
+  channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap";
 };
+export type IndexObservation = { id: string; asOf: string; last: string | null; channel: MonthlyFeed["channel"] | null };
 const cached = new Map<string, MonthlyFeed>();
 const inFlight = new Map<string, Promise<MonthlyFeed>>();
 
@@ -65,7 +67,7 @@ function previousMonth(month: string) {
   return new Date(Date.UTC(year!, number! - 2, 1)).toISOString().slice(0, 7);
 }
 
-function normalize(payload: unknown, definition: Definition, now: Date, currentMonth: string): MonthlyFeed {
+function normalize(payload: unknown, definition: Definition, now: Date, currentMonth: string, channel: MonthlyFeed["channel"]): MonthlyFeed {
   if (!Array.isArray(payload) || payload.length > 2000) throw new Error("Resposta de série inválida");
   const newest = definition.closedOnly ? previousMonth(currentMonth) : currentMonth;
   const values = new Map<string, number>();
@@ -93,7 +95,7 @@ function normalize(payload: unknown, definition: Definition, now: Date, currentM
   }
   const sorted = Array.from(values, ([month, rate]): [string, number] => [month, rate]).sort(([a], [b]) => a.localeCompare(b));
   if (sorted.length === 0) throw new Error("Fonte sem competências");
-  return { id: definition.id, asOf: now.toISOString(), first: sorted[0]![0], last: sorted.at(-1)![0], values: sorted };
+  return { id: definition.id, asOf: now.toISOString(), first: sorted[0]![0], last: sorted.at(-1)![0], values: sorted, channel };
 }
 
 async function readJson(endpoint: string): Promise<unknown> {
@@ -162,12 +164,12 @@ async function refreshIndex(definition: Definition, now: Date) {
   const currentMonth = year + "-" + month;
   if (definition.provider === "sidra") {
     try {
-      return normalize(await readIbgeAggregate(definition), definition, now, currentMonth);
+      return normalize(await readIbgeAggregate(definition), definition, now, currentMonth, "ibge-agregados");
     } catch (primaryFailure) {
       try {
         const rows = await readJson(definition.endpoint);
         if (!Array.isArray(rows)) throw new Error("Resposta APISIDRA inválida");
-        return normalize(rows.slice(1), definition, now, currentMonth);
+        return normalize(rows.slice(1), definition, now, currentMonth, "ibge-sidra");
       } catch (fallbackFailure) {
         throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do IBGE indisponíveis");
       }
@@ -175,30 +177,41 @@ async function refreshIndex(definition: Definition, now: Date) {
   }
 
   let records: unknown;
+  let channel: MonthlyFeed["channel"] = "bcb-bcdata";
   try {
     records = await readJson(definition.endpoint);
   } catch (primaryFailure) {
     try {
       records = await readSgsSoap(definition.seriesNumber, [day, month, year].join("/"));
+      channel = "bcb-soap";
     } catch (fallbackFailure) {
       throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do SGS indisponíveis");
     }
   }
-  return normalize(records, definition, now, currentMonth);
+  return normalize(records, definition, now, currentMonth, channel);
 }
 
-export async function loadLegalIndex(id: string): Promise<MonthlyFeed> {
+export async function loadLegalIndex(id: string, options?: {
+  force?: boolean;
+  observe?: (observation: IndexObservation) => Promise<void>;
+}): Promise<MonthlyFeed> {
   const definition = byId.get(id);
   if (!definition) throw new Error("Série desconhecida");
   const now = new Date();
   const previous = cached.get(id);
-  if (previous && now.getTime() - Date.parse(previous.asOf) < freshnessMs) return previous;
+  if (!options?.force && previous && now.getTime() - Date.parse(previous.asOf) < freshnessMs) return previous;
   const pending = inFlight.get(id);
   if (pending) return pending;
 
-  const request = refreshIndex(definition, now).then(feed => {
+  const request = refreshIndex(definition, now).then(async (feed) => {
     cached.set(id, feed);
+    await options?.observe?.({ id, asOf: feed.asOf, last: feed.last, channel: feed.channel });
     return feed;
+  }, async error => {
+    // Uma verificação que falhou deve impedir o reaproveitamento de uma resposta anterior.
+    cached.delete(id);
+    await options?.observe?.({ id, asOf: now.toISOString(), last: null, channel: null });
+    throw error;
   });
   inFlight.set(id, request);
   try {

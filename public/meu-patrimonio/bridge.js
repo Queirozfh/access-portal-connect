@@ -619,7 +619,7 @@ async function logoutPortalAccount() {
 }
 function closeAccessNotifications(){const button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(!button||!panel)return;panel.hidden=true;button.setAttribute('aria-expanded','false')}
 function setAccessNotificationError(){const wrap=document.querySelector('#accessNotifications'),button=document.querySelector('#accessNotificationsButton'),panel=document.querySelector('#accessNotificationsPanel');if(authUser?.role!=='admin'||!wrap||!button||!panel)return;wrap.hidden=false;panel.innerHTML='<h2>Acessos próximos do vencimento</h2><div class="access-notification-empty">Não foi possível carregar as notificações agora.</div><button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar acessos</button>';panel.querySelector('[data-open-admin-users]').onclick=()=>{closeAccessNotifications();setPage('admin')};button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
-function renderAccessNotifications(users, planRequests = []) {
+function renderAccessNotifications(users, planRequests = [], indexIncidents = []) {
   const wrap = document.querySelector('#accessNotifications'), button = document.querySelector('#accessNotificationsButton'), panel = document.querySelector('#accessNotificationsPanel'), count = document.querySelector('#accessNotificationCount');
   if (!wrap || !button || !panel || !count) return;
   wrap.hidden = authUser?.role !== 'admin';
@@ -627,17 +627,21 @@ function renderAccessNotifications(users, planRequests = []) {
   const now = Date.now();
   const warnings = (users || []).filter(user => !user.admin && !user.suspended && user.expires_at && new Date(user.expires_at).getTime() > now && new Date(user.expires_at).getTime() - now <= 604800000).sort((a,b) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime());
   const requests = Array.isArray(planRequests) ? planRequests : [];
-  const total = warnings.length + requests.length;
+  const incidents = Array.isArray(indexIncidents) ? indexIncidents : [];
+  const total = warnings.length + requests.length + incidents.length;
   count.hidden = total === 0;
   count.textContent = total > 99 ? '99+' : String(total);
-  button.setAttribute('aria-label', total ? `${total} notificação(ões), incluindo ${requests.length} solicitação(ões) de plano` : 'Notificações; nenhuma solicitação ou acesso próximo do vencimento');
+  button.setAttribute('aria-label', total ? `Notificações administrativas (${total})` : 'Notificações administrativas sem pendências');
   const requestRows = requests.map(request => `<article class="access-notification-item plan-request-notification"><strong>${esc(request.name || request.email || 'Usuário')}</strong><span>${esc(request.planName)} · Nível ${Number(request.accessLevel) || 1} · ${esc(request.period)}</span><small>${esc(request.email)} · ${Number(request.durationDays) || 30} dias · ${money(Number(request.priceCents || 0) / 100)}${request.requestedAt ? ` · solicitado em ${esc(new Date(request.requestedAt).toLocaleString('pt-BR'))}` : ''}</small><button type="button" class="access-notification-dismiss" data-dismiss-plan-notification="${esc(request.notificationKey || '')}">Dispensar notificação</button></article>`).join('');
   const expiryRows = warnings.map(user => {
     const remaining = new Date(user.expires_at).getTime() - now, days = Math.floor(remaining / 86400000), hours = Math.floor((remaining % 86400000) / 3600000);
     const until = days > 0 ? `vence em ${days} dia(s) e ${hours} h` : remaining < 3600000 ? 'vence em menos de 1 hora' : `vence em ${hours} hora(s)`;
     return `<article class="access-notification-item"><strong>${esc(user.name || user.email || 'Usuário')}</strong><span>${esc(until)}</span><small>Data limite: ${esc(new Date(user.expires_at).toLocaleString('pt-BR'))}</small></article>`;
   }).join('');
-  panel.innerHTML = `<h2>Notificações administrativas</h2>${requests.length ? `<section class="access-notification-group"><h3>Solicitações de plano (${requests.length})</h3><div class="access-notification-list">${requestRows}</div></section>` : ''}${warnings.length ? `<section class="access-notification-group"><h3>Acessos próximos do vencimento (${warnings.length})</h3><div class="access-notification-list">${expiryRows}</div></section>` : ''}${total ? '' : '<div class="access-notification-empty">Nenhuma solicitação ou acesso próximo do vencimento.</div>'}<button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar no Admin</button>`;
+  const indexWarnings = incidents.length ? `<section class="access-notification-group"><h3>Falhas em fontes oficiais (${incidents.length})</h3>
+    <div class="access-notification-item"><span>${esc(incidents.map(index => index.label).join(', '))}</span>
+    <a href="/calculadoras-juridicas/index.html#admin-integracoes">Ver integrações</a></div></section>` : '';
+  panel.innerHTML = `<h2>Notificações administrativas</h2>${requests.length ? `<section class="access-notification-group"><h3>Solicitações de plano (${requests.length})</h3><div class="access-notification-list">${requestRows}</div></section>` : ''}${warnings.length ? `<section class="access-notification-group"><h3>Acessos próximos do vencimento (${warnings.length})</h3><div class="access-notification-list">${expiryRows}</div></section>` : ''}${indexWarnings}${total ? '' : '<div class="access-notification-empty">Nenhuma pendência administrativa.</div>'}<button type="button" class="access-notification-footer" data-open-admin-users>Gerenciar no Admin</button>`;
   panel.querySelector('[data-open-admin-users]').onclick = () => { closeAccessNotifications(); setPage('admin'); };
   button.onclick = () => { panel.hidden = !panel.hidden; button.setAttribute('aria-expanded', String(!panel.hidden)); };
 }
@@ -650,7 +654,7 @@ document.addEventListener('click', async (event) => {
   try {
     await adminCall({ action: 'dismiss-plan-notification', notification_key: notificationKey });
     const result = await adminCall({ action: 'list' });
-    renderAccessNotifications(result.users, result.planRequests);
+    renderAccessNotifications(result.users, result.planRequests, result.indexIncidents);
     toast('Notificação dispensada. O pedido continua disponível em Pagamentos e conciliação.');
   } catch (error) {
     toast(error.message || 'Não foi possível dispensar a notificação.');
@@ -666,7 +670,7 @@ document.addEventListener('click',event=>{const wrap=document.querySelector('#ac
     const target = document.querySelector("#accessNotice");
     if (authUser.role === "admin") {
       const result = await adminCall({ action: "list" });
-      renderAccessNotifications(result.users, result.planRequests);
+      renderAccessNotifications(result.users, result.planRequests, result.indexIncidents);
       if (target) target.innerHTML = "";
     } else {
       const wrap = document.querySelector("#accessNotifications");

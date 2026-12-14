@@ -1,7 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-
-export const LEGAL_FEATURE = "legal.calculators";
+import { LEGAL_FEATURE, legalAccountEntitlement } from "./legal-entitlement";
 
 export function isSuspended(user: User) {
   return Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now());
@@ -12,7 +11,9 @@ export function manualFeatures(user: User): string[] {
   return Array.isArray(grants) ? grants.filter((feature): feature is string => typeof feature === "string") : [];
 }
 
-export async function updateLegalGrant(actor: { id: string; email?: string }, id: string, enabled: boolean, reason: string) {
+export async function updateLegalGrant(
+  actor: { id: string; email?: string }, id: string, enabled: boolean, reason: string, validUntil: string | null = null,
+) {
   const admin = supabaseAdmin.auth.admin;
   const { data, error } = await admin.getUserById(id);
   if (error || !data.user) {
@@ -30,9 +31,16 @@ export async function updateLegalGrant(actor: { id: string; email?: string }, id
   }
 
   const previous = manualFeatures(data.user);
-  if (previous.includes(LEGAL_FEATURE) === enabled) return { enabled };
-  const next = enabled ? [...previous, LEGAL_FEATURE] : previous.filter((feature) => feature !== LEGAL_FEATURE);
-  const { error: updateError } = await admin.updateUserById(id, { app_metadata: { manual_feature_grants: next } });
+  const previousGrant = legalAccountEntitlement(data.user.app_metadata);
+  if (previous.includes(LEGAL_FEATURE) === enabled && previousGrant.validUntil === validUntil &&
+      (!enabled || (previousGrant.enabled && previousGrant.reason === reason))) {
+    return { enabled, grant: previousGrant };
+  }
+  const next = previous.filter((feature) => feature !== LEGAL_FEATURE);
+  if (enabled) next.push(LEGAL_FEATURE);
+  const details = { valid_until: enabled ? validUntil : null, reason, revoked: !enabled, changed_at: new Date().toISOString() };
+  const metadata = { manual_feature_grants: next, legal_calculator_grant: details };
+  const { error: updateError } = await admin.updateUserById(id, { app_metadata: metadata });
   if (updateError) return { status: 503, error: "Não foi possível atualizar a liberação individual." };
 
   const { error: auditError } = await supabaseAdmin.from("admin_audit_log").insert({
@@ -42,9 +50,9 @@ export async function updateLegalGrant(actor: { id: string; email?: string }, id
     target_email: data.user.email || "",
     action: "access.manual_feature_changed",
     reason,
-    before_data: { features: previous },
-    after_data: { features: next },
+    before_data: { features: previous, valid_until: previousGrant.validUntil },
+    after_data: { features: next, valid_until: details.valid_until },
   });
   if (auditError) console.error("[admin] Failed to write manual feature audit event");
-  return { enabled };
+  return { enabled, grant: legalAccountEntitlement(metadata) };
 }
