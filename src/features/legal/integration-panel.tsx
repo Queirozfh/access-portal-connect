@@ -5,7 +5,8 @@ type IndexStatus = {
   id: string; label: string; code: string; publisher: string; source: string;
   checkedAt: string | null; ok: boolean | null; lastSuccessAt: string | null; lastCompetence: string | null; channel: string | null;
 };
-type Report = { indices: IndexStatus[]; ok?: boolean };
+type Report = { indices: IndexStatus[]; ok?: boolean; lastCompetence?: string; details?: string[] };
+const formatCompetence = (value: string | null | undefined) => value?.split("-").reverse().join("/") ?? "—";
 const channelNames: Record<string, string> = {
   "ibge-agregados": "API de Agregados", "ibge-sidra": "APISIDRA",
   "bcb-bcdata": "BCData", "bcb-soap": "SGS por SOAP", "bcb-odata": "SGS por OData",
@@ -34,7 +35,13 @@ export function IntegrationPanel({ checkSession }: { checkSession: () => void })
         ? await adminRequest<Report>(`integrations&index=${encodeURIComponent(index.id)}`, { method: "POST" }, checkSession)
         : await adminRequest<Report>("integrations", {}, checkSession);
       setReport(report);
-      if (index) setNotice(report.ok ? `${index.label}: fonte oficial respondeu.` : `${index.label}: fontes oficiais indisponíveis nesta consulta.`);
+      if (index) {
+        if (report.ok) setNotice(`${index.label}: fonte oficial respondeu. Última competência ${formatCompetence(report.lastCompetence)}.`);
+        else {
+          const details = report.details?.join(" · ");
+          setNotice(`${index.label}: fontes oficiais indisponíveis nesta consulta.${details ? ` ${details}.` : ""}`);
+        }
+      }
     } catch (cause) {
       setError((cause as Error).message);
     } finally { setPending(""); }
@@ -56,7 +63,7 @@ export function IntegrationPanel({ checkSession }: { checkSession: () => void })
               <strong>{index.label}</strong>
               <span>{index.publisher} · {index.code}{index.channel && ` · ${channelNames[index.channel] || index.channel}`}</span>
               <span>Último teste {when(index.checkedAt)} · Último sucesso {when(index.lastSuccessAt)}</span>
-              <span>Última competência {index.lastCompetence?.split("-").reverse().join("/") ?? "—"}</span>
+              <span>Última competência {formatCompetence(index.lastCompetence)}</span>
               <a href={index.source} target="_blank" rel="noopener noreferrer">Fonte oficial</a>
             </div>
             <span className="legal-admin-status" data-enabled={index.ok === true} data-failed={index.ok === false}>

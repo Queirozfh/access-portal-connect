@@ -82,6 +82,23 @@ describe("séries oficiais de atualização judicial", () => {
     await expect(loadLegalIndex("cdi")).rejects.toThrow("duplicada");
   });
 
+  it("consulta o IPCA nacional no SGS 433 quando ambos os canais do IBGE falham", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T13:00:00Z"));
+    const fetchStub = vi.fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(Response.json([{ data: "01/11/2026", valor: "0.36" }]));
+    vi.stubGlobal("fetch", fetchStub);
+    const observe = vi.fn();
+
+    const feed = await loadLegalIndex("ipca", { force: true, observe });
+
+    expect(fetchStub.mock.calls[2]?.[0]).toContain("bcdata.sgs.433");
+    expect(feed.values).toEqual([["2026-11", 0.36]]);
+    expect(observe).toHaveBeenCalledWith({ id: "ipca", last: "2026-11", channel: "bcb-bcdata", asOf: feed.asOf });
+  });
+
   it("consulta a mesma série do SGS por SOAP quando o BCData está indisponível", async () => {
     vi.useFakeTimers();
     // Ainda é dezembro em São Paulo, embora o servidor já esteja em janeiro UTC.

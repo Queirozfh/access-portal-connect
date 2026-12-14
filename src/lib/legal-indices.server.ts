@@ -35,6 +35,8 @@ const definitions = [
 ];
 type Definition = (typeof definitions)[number];
 const byId = new Map(definitions.map(definition => [definition.id, definition]));
+const ipcaSgs = sgs("ipca", "IPCA", 433, "IBGE via Banco Central");
+export const ipcaSgsSource = { code: ipcaSgs.code, publisher: ipcaSgs.publisher, source: ipcaSgs.source };
 export const legalIndexCatalog = definitions.map(({ id, label, group, purpose, publisher, code, source }) =>
   ({ id, label, group, purpose, publisher, code, source }));
 
@@ -98,14 +100,34 @@ function normalize(payload: unknown, definition: Definition, now: Date, currentM
   return { id: definition.id, asOf: now.toISOString(), first: sorted[0]![0], last: sorted.at(-1)![0], values: sorted, channel };
 }
 
+class IndexHttpError extends Error {
+  constructor(readonly status: number) { super(`API HTTP ${status}`); }
+}
+
 async function readJson(endpoint: string): Promise<unknown> {
-  const response = await fetch(endpoint, {
-    headers: { Accept: "application/json" },
-    redirect: "error",
-    signal: AbortSignal.timeout(5000),
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(endpoint, {
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new IndexHttpError(response.status);
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export function indexFailureDetails(error: unknown): string[] {
+  if (!(error instanceof AggregateError)) return [];
+  return error.errors.map(cause => {
+    if (cause instanceof IndexHttpError) return `HTTP ${cause.status}`;
+    if (cause instanceof Error && (cause.name === "AbortError" || cause.name === "TimeoutError")) return "tempo limite excedido";
+    if (cause instanceof TypeError) return "falha de conexão";
+    return "resposta inválida ou indisponível";
   });
-  if (!response.ok) throw new Error("API HTTP " + response.status);
-  return response.json();
 }
 
 async function readIbgeAggregate(definition: Extract<Definition, { provider: "sidra" }>) {
@@ -171,6 +193,13 @@ async function refreshIndex(definition: Definition, now: Date) {
         if (!Array.isArray(rows)) throw new Error("Resposta APISIDRA inválida");
         return normalize(rows.slice(1), definition, now, currentMonth, "ibge-sidra");
       } catch (fallbackFailure) {
+        if (definition.id === "ipca") {
+          try {
+            return normalize(await readJson(ipcaSgs.endpoint), ipcaSgs, now, currentMonth, "bcb-bcdata");
+          } catch (sgsFailure) {
+            throw new AggregateError([primaryFailure, fallbackFailure, sgsFailure], "Canais oficiais do IPCA indisponíveis");
+          }
+        }
         throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do IBGE indisponíveis");
       }
     }

@@ -7,7 +7,7 @@ import { legalAccountEntitlement, legalEntitlement } from "@/lib/legal-entitleme
 import { brasiliaDate, dateField, hubSettingsSchema, mayOpenTool } from "@/lib/hub-settings";
 import { listIndexHealth, readAdminHubSettings, readHubSettings, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
-import { legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
+import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
 import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
@@ -207,10 +207,12 @@ export const Route = createFileRoute("/api/public/legal")({
           return withLegalSession(request, true, async (_actor, _isAdmin, cookie) => {
             const ids = url.searchParams.getAll("index");
             if (ids.length !== 1 || !validLegalIndexIds(ids)) return privateJson({ error: "Selecione uma série oficial." }, 400, cookie);
-            let ok = true;
-            try { await loadLegalIndex(ids[0]!, { force: true, observe: recordIndexObservation }); }
-            catch { ok = false; }
-            return privateJson({ ok, indices: await listIndexHealth() }, 200, cookie);
+            try {
+              const result = await loadLegalIndex(ids[0]!, { force: true, observe: recordIndexObservation });
+              return privateJson({ ok: true, lastCompetence: result.last, indices: await listIndexHealth() }, 200, cookie);
+            } catch (error) {
+              return privateJson({ ok: false, details: indexFailureDetails(error), indices: await listIndexHealth() }, 200, cookie);
+            }
           });
         }
         if (rejectCrossSiteRequest(request)) {

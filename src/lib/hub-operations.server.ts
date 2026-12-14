@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { brasiliaDate, hubDefaults, hubSettingsSchema, type AdminHubSettings, type HubSettings } from "./hub-settings";
-import { legalIndexCatalog, type IndexObservation } from "./legal-indices.server";
+import { ipcaSgsSource, legalIndexCatalog, type IndexObservation } from "./legal-indices.server";
 
 type SettingsRow = {
   id: number; previous_version: number; settings: unknown; uad_effective_on: string | null;
@@ -121,7 +121,8 @@ export async function listIndexHealth() {
   const byId = new Map(data.map(row => [row.index_id, row]));
   return legalIndexCatalog.map(index => {
     const health = byId.get(index.id);
-    return { ...index, checkedAt: health?.checked_at ?? null, ok: health?.ok ?? null,
+    const source = index.id === "ipca" && health?.last_channel === "bcb-bcdata" ? ipcaSgsSource : {};
+    return { ...index, ...source, checkedAt: health?.checked_at ?? null, ok: health?.ok ?? null,
       lastSuccessAt: health?.last_success_at ?? null, lastCompetence: health?.last_competence ?? null, channel: health?.last_channel ?? null };
   });
 }
