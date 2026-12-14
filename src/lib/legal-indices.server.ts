@@ -13,6 +13,8 @@ const sidra = (id: string, label: string, table: number, variable: number) => ({
   id, label, group: "Preços e custos" as const, purpose: "correction" as const, publisher: "IBGE / SIDRA",
   code: "SIDRA " + table + " / " + variable, source: "https://sidra.ibge.gov.br/tabela/" + table,
   endpoint: "https://apisidra.ibge.gov.br/values/t/" + table + "/n1/1/v/" + variable + "/p/all",
+  aggregateEndpoint: `https://servicodados.ibge.gov.br/api/v3/agregados/${table}/periodos/all/variaveis/${variable}?localidades=N1%5B1%5D`,
+  variable,
   provider: "sidra" as const, closedOnly: false,
 });
 
@@ -66,9 +68,8 @@ function previousMonth(month: string) {
 function normalize(payload: unknown, definition: Definition, now: Date, currentMonth: string): MonthlyFeed {
   if (!Array.isArray(payload) || payload.length > 2000) throw new Error("Resposta de série inválida");
   const newest = definition.closedOnly ? previousMonth(currentMonth) : currentMonth;
-  const rows = definition.provider === "sidra" ? payload.slice(1) : payload;
   const values = new Map<string, number>();
-  for (const row of rows) {
+  for (const row of payload) {
     if (!row || typeof row !== "object") throw new Error("Linha da série inválida");
     const rawDate = definition.provider === "sidra" ? row.D3C : row.data;
     const match = typeof rawDate === "string" && rawDate.match(definition.provider === "sidra"
@@ -93,6 +94,32 @@ function normalize(payload: unknown, definition: Definition, now: Date, currentM
   const sorted = Array.from(values, ([month, rate]): [string, number] => [month, rate]).sort(([a], [b]) => a.localeCompare(b));
   if (sorted.length === 0) throw new Error("Fonte sem competências");
   return { id: definition.id, asOf: now.toISOString(), first: sorted[0]![0], last: sorted.at(-1)![0], values: sorted };
+}
+
+async function readJson(endpoint: string): Promise<unknown> {
+  const response = await fetch(endpoint, {
+    headers: { Accept: "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("API HTTP " + response.status);
+  return response.json();
+}
+
+async function readIbgeAggregate(definition: Extract<Definition, { provider: "sidra" }>) {
+  const payload = await readJson(definition.aggregateEndpoint);
+  if (!Array.isArray(payload) || payload.length !== 1 || payload[0]?.id !== String(definition.variable)) {
+    throw new Error("Variável divergente na API de Agregados do IBGE");
+  }
+  const results = payload[0].resultados;
+  const series = Array.isArray(results) && results.length === 1 ? results[0]?.series : null;
+  const national = series?.[0];
+  if (!Array.isArray(series) || series.length !== 1 || national?.localidade?.id !== "1" ||
+      national.localidade.nivel?.id !== "N1" || !national.serie ||
+      typeof national.serie !== "object" || Array.isArray(national.serie)) {
+    throw new Error("Série nacional inválida na API de Agregados do IBGE");
+  }
+  return Object.entries(national.serie).map(([month, value]) => ({ D3C: month, V: value }));
 }
 
 async function readSgsSoap(seriesNumber: number, endDate: string) {
@@ -133,17 +160,24 @@ async function refreshIndex(definition: Definition, now: Date) {
   const month = parts.find(part => part.type === "month")!.value;
   const day = parts.find(part => part.type === "day")!.value;
   const currentMonth = year + "-" + month;
+  if (definition.provider === "sidra") {
+    try {
+      return normalize(await readIbgeAggregate(definition), definition, now, currentMonth);
+    } catch (primaryFailure) {
+      try {
+        const rows = await readJson(definition.endpoint);
+        if (!Array.isArray(rows)) throw new Error("Resposta APISIDRA inválida");
+        return normalize(rows.slice(1), definition, now, currentMonth);
+      } catch (fallbackFailure) {
+        throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do IBGE indisponíveis");
+      }
+    }
+  }
+
   let records: unknown;
   try {
-    const response = await fetch(definition.endpoint, {
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error("API HTTP " + response.status);
-    records = await response.json();
+    records = await readJson(definition.endpoint);
   } catch (primaryFailure) {
-    if (definition.provider !== "sgs") throw primaryFailure;
     try {
       records = await readSgsSoap(definition.seriesNumber, [day, month, year].join("/"));
     } catch (fallbackFailure) {

@@ -15,6 +15,12 @@ function soapResponse(series: number, observations: [string, string, boolean][])
     </getValoresSeriesXMLReturn></soapenv:Body></soapenv:Envelope>`, { headers: { "Content-Type": "text/xml" } });
 }
 
+function aggregateResponse(variable: string, months: Record<string, string | null>, localId = "1") {
+  return Response.json([{
+    id: variable, resultados: [{ series: [{ localidade: { id: localId, nivel: { id: "N1" } }, serie: months }] }],
+  }]);
+}
+
 describe("séries oficiais de atualização judicial", () => {
   it("aceita apenas as séries cadastradas e limita as consultas simultâneas", () => {
     expect(validLegalIndexIds(["ipca", "taxa-legal"])).toBe(true);
@@ -23,30 +29,41 @@ describe("séries oficiais de atualização judicial", () => {
     expect(validLegalIndexIds(["origem-arbitraria"])).toBe(false);
   });
 
-  it("preserva as competências disponíveis no SIDRA e renova o cache em 15 minutos", async () => {
+  it("preserva as competências disponíveis no IBGE e renova o cache em 15 minutos", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T13:00:00Z"));
     const fetchStub = vi.fn()
-      .mockResolvedValueOnce(Response.json([
-        { "D3C": "Mês (Código)", "V": "Valor" },
-        { "D3C": "202609", "V": "0.41" },
-        { "D3C": "202610", "V": "-" },
-        { "D3C": "202611", "V": "0.00" },
-      ]))
-      .mockResolvedValueOnce(Response.json([
-        { "D3C": "Mês (Código)", "V": "Valor" },
-        { "D3C": "202611", "V": "0.00" },
-        { "D3C": "202612", "V": "0.20" },
-      ]));
+      .mockResolvedValueOnce(aggregateResponse("63", { "202609": "0.41", "202610": "-", "202611": "0.00" }))
+      .mockResolvedValueOnce(aggregateResponse("63", { "202611": "0.00", "202612": "0.20" }));
     vi.stubGlobal("fetch", fetchStub);
     const [first, concurrent] = await Promise.all([loadLegalIndex("ipca"), loadLegalIndex("ipca")]);
     expect(first).toEqual(concurrent);
     expect(first.values).toEqual([["2026-09", 0.41], ["2026-11", 0]]);
     expect(fetchStub).toHaveBeenCalledTimes(1);
-    expect(fetchStub.mock.calls[0]?.[0]).toContain("/t/1737/n1/1/v/63/");
+    expect(fetchStub.mock.calls[0]?.[0]).toContain("/agregados/1737/periodos/all/variaveis/63?localidades=N1%5B1%5D");
     vi.setSystemTime(new Date("2026-12-11T13:15:00Z"));
     expect((await loadLegalIndex("ipca")).last).toBe("2026-12");
     expect(fetchStub).toHaveBeenCalledTimes(2);
+  });
+
+  it("consulta a mesma tabela e variável no APISIDRA quando a API de Agregados falha", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T13:00:00Z"));
+    const fetchStub = vi.fn()
+      .mockResolvedValueOnce(new Response("Serviço indisponível", { status: 503 }))
+      .mockResolvedValueOnce(Response.json([
+        { D3C: "Mês (Código)", V: "Valor" },
+        { D3C: "202610", V: "0.20" },
+        { D3C: "202611", V: "0.41" },
+      ]))
+      .mockResolvedValueOnce(aggregateResponse("44", { "202611": "99.99" }, "33"))
+      .mockResolvedValueOnce(new Response("Serviço indisponível", { status: 503 }));
+    vi.stubGlobal("fetch", fetchStub);
+
+    expect((await loadLegalIndex("inpc")).values).toEqual([["2026-10", 0.20], ["2026-11", 0.41]]);
+    expect(fetchStub.mock.calls[1]?.[0]).toContain("/t/1736/n1/1/v/44/p/all");
+    vi.setSystemTime(new Date("2026-12-14T13:15:00Z"));
+    await expect(loadLegalIndex("inpc")).rejects.toThrow("Canais oficiais do IBGE indisponíveis");
   });
 
   it("exclui a Selic mensal ainda em formação e não trata registros duplicados como válidos", async () => {
