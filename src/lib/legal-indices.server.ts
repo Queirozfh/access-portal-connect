@@ -54,7 +54,7 @@ type MonthlyFeed = {
   first: string;
   last: string;
   values: [month: string, ratePercent: number][];
-  channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap";
+  channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap" | "ibge-agregados-banco";
 };
 export type IndexObservation = { id: string; asOf: string; last: string | null; channel: MonthlyFeed["channel"] | null };
 const cached = new Map<string, MonthlyFeed>();
@@ -130,9 +130,8 @@ export function indexFailureDetails(error: unknown): string[] {
   });
 }
 
-async function readIbgeAggregate(definition: Extract<Definition, { provider: "sidra" }>) {
-  const payload = await readJson(definition.aggregateEndpoint);
-  if (!Array.isArray(payload) || payload.length !== 1 || payload[0]?.id !== String(definition.variable)) {
+function parseIbgeAggregate(payload: unknown, variable: number) {
+  if (!Array.isArray(payload) || payload.length !== 1 || payload[0]?.id !== String(variable)) {
     throw new Error("Variável divergente na API de Agregados do IBGE");
   }
   const results = payload[0].resultados;
@@ -178,7 +177,7 @@ async function readSgsSoap(seriesNumber: number, endDate: string) {
   });
 }
 
-async function refreshIndex(definition: Definition, now: Date) {
+async function refreshIndex(definition: Definition, now: Date, readIpcaFallback?: () => Promise<unknown>) {
   const parts = calendar.formatToParts(now);
   const year = parts.find(part => part.type === "year")!.value;
   const month = parts.find(part => part.type === "month")!.value;
@@ -186,7 +185,8 @@ async function refreshIndex(definition: Definition, now: Date) {
   const currentMonth = year + "-" + month;
   if (definition.provider === "sidra") {
     try {
-      return normalize(await readIbgeAggregate(definition), definition, now, currentMonth, "ibge-agregados");
+      const payload = await readJson(definition.aggregateEndpoint);
+      return normalize(parseIbgeAggregate(payload, definition.variable), definition, now, currentMonth, "ibge-agregados");
     } catch (primaryFailure) {
       try {
         const rows = await readJson(definition.endpoint);
@@ -197,7 +197,16 @@ async function refreshIndex(definition: Definition, now: Date) {
           try {
             return normalize(await readJson(ipcaSgs.endpoint), ipcaSgs, now, currentMonth, "bcb-bcdata");
           } catch (sgsFailure) {
-            throw new AggregateError([primaryFailure, fallbackFailure, sgsFailure], "Canais oficiais do IPCA indisponíveis");
+            const failures = [primaryFailure, fallbackFailure, sgsFailure];
+            if (readIpcaFallback) {
+              try {
+                const payload = await readIpcaFallback();
+                return normalize(parseIbgeAggregate(payload, definition.variable), definition, now, currentMonth, "ibge-agregados-banco");
+              } catch (databaseFailure) {
+                failures.push(databaseFailure);
+              }
+            }
+            throw new AggregateError(failures, "Canais oficiais do IPCA indisponíveis");
           }
         }
         throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do IBGE indisponíveis");
@@ -223,6 +232,7 @@ async function refreshIndex(definition: Definition, now: Date) {
 export async function loadLegalIndex(id: string, options?: {
   force?: boolean;
   observe?: (observation: IndexObservation) => Promise<void>;
+  readIpcaFallback?: () => Promise<unknown>;
 }): Promise<MonthlyFeed> {
   const definition = byId.get(id);
   if (!definition) throw new Error("Série desconhecida");
@@ -232,7 +242,7 @@ export async function loadLegalIndex(id: string, options?: {
   const pending = inFlight.get(id);
   if (pending) return pending;
 
-  const request = refreshIndex(definition, now).then(async (feed) => {
+  const request = refreshIndex(definition, now, options?.readIpcaFallback).then(async (feed) => {
     cached.set(id, feed);
     await options?.observe?.({ id, asOf: feed.asOf, last: feed.last, channel: feed.channel });
     return feed;

@@ -24,6 +24,10 @@ type HubDatabase = { public: {
   };
   Views: Record<never, never>;
   Functions: {
+    read_official_ipca: {
+      Args: { p_force: boolean };
+      Returns: { state: "pending" | "failed" } | { state: "ready"; payload: unknown };
+    };
     record_hub_index_check: {
       Args: { p_index_id: string; p_checked_at: string; p_competence: string | null; p_channel: string | null };
       Returns: undefined;
@@ -112,6 +116,16 @@ export async function recordIndexObservation(observation: IndexObservation) {
   } catch {
     console.warn("[hub] Failed to record index check", observation.id);
   }
+}
+
+export async function readIpcaThroughDatabase(force = false): Promise<unknown> {
+  for (const delay of [0, 400, 800, 1500, 2000, 2500]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const { data, error } = await db.rpc("read_official_ipca", { p_force: force && delay === 0 });
+    if (error || !data || data.state === "failed") throw new Error("Consulta ao IBGE pelo banco indisponível");
+    if (data.state === "ready") return data.payload;
+  }
+  throw new Error("Tempo limite na consulta ao IBGE pelo banco");
 }
 
 export async function listIndexHealth() {

@@ -121,6 +121,18 @@ describe("séries oficiais de atualização judicial", () => {
     expect(fetchStub.mock.calls[1]?.[1].body).toContain("31/12/2026");
   });
 
+  it("valida a resposta oficial obtida pelo banco quando as conexões diretas falham", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T13:00:00Z"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    const payload = await aggregateResponse("63", { "202610": "0.41", "202611": "0.36" }).json();
+    const readIpcaFallback = vi.fn().mockResolvedValue(payload);
+
+    const feed = await loadLegalIndex("ipca", { force: true, readIpcaFallback });
+    expect(feed).toMatchObject({ last: "2026-11", channel: "ibge-agregados-banco" });
+    expect(readIpcaFallback).toHaveBeenCalledOnce();
+  });
+
   it("rejeita outra série na contingência e permite uma nova consulta", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));

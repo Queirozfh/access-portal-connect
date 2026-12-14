@@ -9,6 +9,7 @@ type Report = { indices: IndexStatus[]; ok?: boolean; lastCompetence?: string; d
 const formatCompetence = (value: string | null | undefined) => value?.split("-").reverse().join("/") ?? "—";
 const channelNames: Record<string, string> = {
   "ibge-agregados": "API de Agregados", "ibge-sidra": "APISIDRA",
+  "ibge-agregados-banco": "API de Agregados via servidor de contingência",
   "bcb-bcdata": "BCData", "bcb-soap": "SGS por SOAP", "bcb-odata": "SGS por OData",
 };
 

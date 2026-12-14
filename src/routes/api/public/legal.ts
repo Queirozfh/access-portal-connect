@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isSuspended, updateLegalGrant } from "@/lib/legal-grants.server";
 import { legalAccountEntitlement, legalEntitlement } from "@/lib/legal-entitlement";
 import { brasiliaDate, dateField, hubSettingsSchema, mayOpenTool } from "@/lib/hub-settings";
-import { listIndexHealth, readAdminHubSettings, readHubSettings, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
+import { listIndexHealth, readAdminHubSettings, readHubSettings, readIpcaThroughDatabase, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
 import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
@@ -141,7 +141,9 @@ export const Route = createFileRoute("/api/public/legal")({
               if (!mayOpenTool((await readHubSettings()).tools.debt, isAdmin)) {
                 return privateJson({ error: "A calculadora de débitos está indisponível para esta conta." }, 403, cookie);
               }
-              const results = await Promise.allSettled(ids.map(id => loadLegalIndex(id, { observe: recordIndexObservation })));
+              const results = await Promise.allSettled(ids.map(id => loadLegalIndex(id, {
+                observe: recordIndexObservation, readIpcaFallback: () => readIpcaThroughDatabase(),
+              })));
               const failed = ids.filter((_, index) => results[index]?.status === "rejected");
               if (failed.length) {
                 console.warn("[legal] Official indices unavailable", failed);
@@ -208,7 +210,9 @@ export const Route = createFileRoute("/api/public/legal")({
             const ids = url.searchParams.getAll("index");
             if (ids.length !== 1 || !validLegalIndexIds(ids)) return privateJson({ error: "Selecione uma série oficial." }, 400, cookie);
             try {
-              const result = await loadLegalIndex(ids[0]!, { force: true, observe: recordIndexObservation });
+              const result = await loadLegalIndex(ids[0]!, {
+                force: true, observe: recordIndexObservation, readIpcaFallback: () => readIpcaThroughDatabase(true),
+              });
               return privateJson({ ok: true, lastCompetence: result.last, indices: await listIndexHealth() }, 200, cookie);
             } catch (error) {
               return privateJson({ ok: false, details: indexFailureDetails(error), indices: await listIndexHealth() }, 200, cookie);
