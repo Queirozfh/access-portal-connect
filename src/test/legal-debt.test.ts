@@ -106,7 +106,7 @@ describe("atualização de débitos judiciais", () => {
     expect(csv).toContain('"Abatimentos aplicados";-510,00');
   });
 
-  it("abre a ferramenta no portal, exibe os cartões planejados e bloqueia exportação desatualizada", async () => {
+  it("abre a ferramenta no portal e bloqueia exportação desatualizada", async () => {
     new Function(portalScript)();
     document.body.innerHTML = '<main class="legal-portal" data-theme="dark"><div id="test"></div></main>';
     const root = document.querySelector<HTMLElement>("#test")!;
@@ -116,8 +116,9 @@ describe("atualização de débitos judiciais", () => {
     const dispose = mount(root, "debt-test", async () => {});
     const print = vi.spyOn(window, "print").mockImplementation(() => {});
     try {
-      expect(root.querySelectorAll(".legal-tool-upcoming button:disabled")).toHaveLength(5);
-      root.querySelector<HTMLButtonElement>('[data-legal-tool="debt"]')!.click();
+      const tool = root.querySelector<HTMLButtonElement>('button[data-legal-tool="debt"]')!;
+      expect(tool.disabled).toBe(false);
+      tool.click();
       await Promise.resolve();
       const submit = root.querySelector<HTMLButtonElement>('.legal-debt-form [type="submit"]')!;
       submit.click();
