@@ -11,12 +11,16 @@ function canonical(value: unknown): string {
 
 function same(a: unknown, b: unknown): boolean { return canonical(a) === canonical(b); }
 
+function isJsonObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 /** Three-way merge: unchanged fields follow the other writer; divergent edits collide. */
 function mergeValue(base: any, local: any, remote: any, path: string, conflicts: string[]): any {
   if (same(local, base)) return remote;
   if (same(remote, base) || same(local, remote)) return local;
 
-  if (base && local && remote && !Array.isArray(base) && !Array.isArray(local) && !Array.isArray(remote)) {
+  if (isJsonObject(base) && isJsonObject(local) && isJsonObject(remote)) {
     const result: JsonObject = {};
     const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
     for (const key of keys) {
