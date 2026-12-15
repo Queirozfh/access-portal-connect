@@ -5,8 +5,9 @@ type IndexStatus = {
   id: string; label: string; code: string; publisher: string; source: string;
   checkedAt: string | null; ok: boolean | null; lastSuccessAt: string | null; lastCompetence: string | null; channel: string | null;
 };
-type Report = { indices: IndexStatus[]; ok?: boolean; lastCompetence?: string; details?: string[] };
+type Report = { indices: IndexStatus[]; ok?: boolean; lastCompetence?: string; lastRate?: number; details?: string[] };
 const formatCompetence = (value: string | null | undefined) => value?.split("-").reverse().join("/") ?? "—";
+const rateFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 const channelNames: Record<string, string> = {
   "ibge-agregados": "API de Agregados", "ibge-sidra": "APISIDRA",
   "ibge-agregados-banco": "API de Agregados via servidor de contingência",
@@ -37,7 +38,10 @@ export function IntegrationPanel({ checkSession }: { checkSession: () => void })
         : await adminRequest<Report>("integrations", {}, checkSession);
       setReport(report);
       if (index) {
-        if (report.ok) setNotice(`${index.label}: fonte oficial respondeu. Última competência ${formatCompetence(report.lastCompetence)}.`);
+        if (report.ok) {
+          const rate = typeof report.lastRate === "number" ? ` · ${rateFormat.format(report.lastRate)}%` : "";
+          setNotice(`${index.label}: fonte oficial respondeu. Última competência ${formatCompetence(report.lastCompetence)}${rate}.`);
+        }
         else {
           const details = report.details?.join(" · ");
           setNotice(`${index.label}: fontes oficiais indisponíveis nesta consulta.${details ? ` ${details}.` : ""}`);

@@ -215,7 +215,10 @@ export const Route = createFileRoute("/api/public/legal")({
                 force: true, observe: recordIndexObservation, readIbgeFallback: index => readIbgeThroughDatabase(index, true),
                 readSgsThroughDatabase: (series, channel) => readSgsThroughDatabase(series, channel, true),
               });
-              return privateJson({ ok: true, lastCompetence: result.last, indices: await listIndexHealth() }, 200, cookie);
+              return privateJson({
+                ok: true, lastCompetence: result.last, lastRate: result.values.at(-1)?.[1],
+                indices: await listIndexHealth(),
+              }, 200, cookie);
             } catch (error) {
               return privateJson({ ok: false, details: indexFailureDetails(error), indices: await listIndexHealth() }, 200, cookie);
             }
