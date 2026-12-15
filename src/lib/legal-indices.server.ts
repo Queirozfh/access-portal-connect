@@ -69,7 +69,8 @@ const cached = new Map<string, MonthlyFeed>();
 const inFlight = new Map<string, Promise<MonthlyFeed>>();
 
 export function validLegalIndexIds(ids: string[]) {
-  return ids.length > 0 && ids.length <= 2 && new Set(ids).size === ids.length && ids.every(id => byId.has(id));
+  const transition = ids.length === 3 && ["ipca", "selic", "taxa-legal"].every(id => ids.includes(id));
+  return ids.length > 0 && (ids.length <= 2 || transition) && new Set(ids).size === ids.length && ids.every(id => byId.has(id));
 }
 
 function previousMonth(month: string) {

@@ -31,6 +31,7 @@ function odataResponse(series: number, values: [string, number][]) {
 describe("séries oficiais de atualização judicial", () => {
   it("aceita apenas as séries cadastradas e limita as consultas simultâneas", () => {
     expect(validLegalIndexIds(["ipca", "taxa-legal"])).toBe(true);
+    expect(validLegalIndexIds(["ipca", "taxa-legal", "selic"])).toBe(true);
     expect(validLegalIndexIds(["ipca", "ipca"])).toBe(false);
     expect(validLegalIndexIds(["ipca", "inpc", "igpm"])).toBe(false);
     expect(validLegalIndexIds(["origem-arbitraria"])).toBe(false);

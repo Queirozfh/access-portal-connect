@@ -30,8 +30,8 @@ function createDebtCalculator() {
         <div class="legal-form-grid">
           <label class="field legal-full-row"><span>Critério de cálculo</span><select name="calculationMode">
             <option value="daily">Por data (critério do Hub)</option>
-            <option value="drcalc">Mensal (DrCalc, sem pró-rata)</option></select>
-            <small data-debt-monthly-note hidden>Usa competências fechadas e juros simples sobre o valor corrigido de cada crédito. Para abatimentos, Taxa Legal ou art. 523, use o cálculo por data.</small></label>
+            <option value="drcalc">Mensal (DrCalc)</option></select>
+            <small data-debt-monthly-note hidden>Configure juros, multa e honorários abaixo. Para lançar abatimentos com data, use o critério do Hub.</small></label>
           <label class="field" data-debt-end><span>Atualizar até</span><input type="date" name="end" value="${today}" required></label>
           <label class="field" data-debt-reference hidden><span>Mês de referência</span>
             <input type="month" name="referenceMonth" value="${today.slice(0, 7)}" placeholder="AAAA-MM" disabled>
@@ -50,10 +50,11 @@ function createDebtCalculator() {
             <small>Uma competência por linha, no formato AAAA-MM;taxa percentual. Inclua as competências necessárias, inclusive as de taxa zero.</small></label>
           <label class="field legal-full-row" data-debt-source hidden><span>Índice, fonte ou critério da correção</span>
             <input type="text" name="source" maxlength="200" placeholder="Ex.: IPCA, tabela informada no processo" disabled></label>
-          <label class="field"><span>Juros simples ao mês (%)</span><input type="text" name="interestRate" value="0" inputmode="decimal" maxlength="18" required>
+          <label class="field"><span data-debt-interest-label>Juros simples ao mês (%)</span><input type="text" name="interestRate" value="0" inputmode="decimal" maxlength="18" required>
             <small>Use zero se o fator de atualização adotado já incluir juros.</small></label>
-          <label class="field"><span>Início dos juros</span><input type="date" name="interestStart"><small>Preencha se houver juros. Cada crédito só gera juros após entrar no saldo.</small></label>
-          <label class="field legal-full-row legal-debt-check"><input type="checkbox" name="legalInterest">
+          <label class="field"><span data-debt-interest-start-label>Início dos juros</span><input type="date" name="interestStart">
+            <small data-debt-interest-start-note>Preencha se houver juros. Cada crédito só gera juros após entrar no saldo.</small></label>
+          <label class="field legal-full-row legal-debt-check" data-debt-legacy-rate><input type="checkbox" name="legalInterest">
             <span>Consultar e aplicar a Taxa Legal do art. 406 do CC, a partir de 30/08/2024</span></label>
         </div>
         <details class="legal-debt-index-sources">
@@ -63,6 +64,37 @@ function createDebtCalculator() {
           <a href="https://www.cjf.jus.br/cjf/corregedoria-da-justica-federal/corregedoria-geral-da-justica-federal/comissao_manual_de_calculos/" target="_blank" rel="noopener">Manual de cálculos da Justiça Federal</a>
           <a href="https://www.ibge.gov.br/estatisticas/economicas/precos-e-custos/9262-indice-nacional-de-precos-ao-consumidor-amplo-especial.html" target="_blank" rel="noopener">IPCA-E (IBGE)</a>
         </details>
+      </section>
+      <section class="legal-debt-section" data-debt-advanced hidden>
+        <h3>Juros e encargos do critério mensal</h3>
+        <div class="legal-form-grid">
+          <label class="field"><span>Tipo dos juros compensatórios</span><select name="compType">
+            <option value="simple">Capitalização simples</option><option value="compound">Capitalização composta</option>
+            <option value="historical">Taxa Legal com critério histórico de 6% e 12% a.a.</option></select></label>
+          <label class="field"><span>Período dos juros compensatórios</span><select name="compPeriod">
+            <option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+          <label class="field legal-full-row legal-debt-check"><input type="checkbox" name="compProrata"><span>Juros compensatórios pró-rata</span></label>
+          <label class="field"><span>Tipo dos juros moratórios</span><select name="moraType">
+            <option value="simple">Capitalização simples</option><option value="compound">Capitalização composta</option>
+            <option value="historical">Taxa Legal com critério histórico de 6% e 12% a.a.</option>
+            <option value="stj">Taxa Legal + Tema 1368/STJ</option></select></label>
+          <label class="field"><span>Taxa dos juros moratórios (%)</span><input name="moraRate" type="text" value="0" inputmode="decimal" maxlength="18"></label>
+          <label class="field"><span>Período dos juros moratórios</span><select name="moraPeriod">
+            <option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+          <label class="field"><span>Início dos juros moratórios</span><input name="moraStart" type="date">
+            <small>Deixe em branco para contar desde o vencimento de cada crédito.</small></label>
+          <label class="field legal-debt-check"><input type="checkbox" name="moraProrata"><span>Juros moratórios pró-rata</span></label>
+          <label class="field legal-debt-check"><input type="checkbox" name="moratoryOnCompensatory"><span>Incidir juros moratórios sobre os compensatórios</span></label>
+          <p class="legal-intro legal-full-row" data-debt-statutory-note hidden>As modalidades de Taxa Legal usam a série oficial do Banco Central e juros simples proporcionais. O critério histórico de 6% e 12% deve ser adotado quando previsto no título. O Tema 1368 exige IPCA como índice selecionado e usa Selic como fator único no período de mora anterior a 30/08/2024.</p>
+          <label class="field"><span>Multa informada (%)</span><input name="fineRate" type="text" value="0" inputmode="decimal" maxlength="18"></label>
+          <label class="field legal-debt-check"><input type="checkbox" name="fineOnCompensatory"><span>Incidir multa sobre juros compensatórios</span></label>
+          <label class="field legal-debt-check"><input type="checkbox" name="fineOnMoratory"><span>Incidir multa sobre juros moratórios</span></label>
+          <label class="field legal-debt-check"><input type="checkbox" name="fineOnUpcoming"><span>Incidir multa sobre parcelas a vencer</span></label>
+          <label class="field"><span>Tipo de honorários</span><select name="feeMode">
+            <option value="percent">Percentual (%)</option><option value="fixed">Valor fixo (R$)</option></select></label>
+          <label class="field"><span data-debt-fee-label>Honorários informados (%)</span><input name="feeValue" type="text" value="0" inputmode="decimal" maxlength="24"></label>
+          <label class="field legal-full-row legal-debt-check"><input type="checkbox" name="feeOnFine"><span>Incidir honorários percentuais sobre a multa informada</span></label>
+        </div>
       </section>
       <section class="legal-debt-section" aria-labelledby="debt-credits">
         <div class="legal-debt-section-head"><h3 id="debt-credits">Créditos a atualizar</h3>
@@ -85,9 +117,11 @@ function createDebtCalculator() {
           <label class="field"><span>Exequente e CPF/CNPJ (opcional)</span><input type="text" name="claimant" maxlength="180"></label>
           <label class="field"><span>Executado e CPF/CNPJ (opcional)</span><input type="text" name="defendant" maxlength="180"></label>
           <label class="field legal-full-row"><span>Bens indicados à penhora (opcional)</span><input type="text" name="assets" maxlength="240"></label>
-          <label class="field legal-full-row legal-debt-check"><input type="checkbox" name="include523"><span>Aplicar multa e honorários do art. 523 do CPC</span></label>
+          <label class="field legal-full-row"><span>Encargos do art. 523 do CPC</span><select name="article523">
+            <option value="none">Não aplicar</option><option value="both">Multa e honorários de 10% cada</option>
+            <option value="fine">Somente multa de 10%</option></select></label>
           <label class="field legal-full-row" data-debt-deadline hidden><span>Último dia do prazo de pagamento voluntário</span><input type="date" name="deadline" disabled>
-            <small>Informe o vencimento já conferido nos autos. Após o prazo, aplica 10% de multa e 10% de honorários ao saldo apurado no vencimento.</small></label>
+            <small>Informe o vencimento conferido nos autos. Os encargos selecionados incidem sobre o saldo apurado no vencimento. No modo mensal, o prazo precisa terminar antes do mês de referência.</small></label>
         </div>
       </details>
       <div class="legal-debt-actions"><button class="btn primary" type="submit">Calcular débito</button>
@@ -148,18 +182,33 @@ function createDebtCalculator() {
   }
 
   function updateFields() {
+    const field = name => form.elements.namedItem(name);
     const method = form.elements.namedItem("method").value;
     const index = catalog.get(method);
     const monthly = form.elements.namedItem("calculationMode").value === "drcalc";
     const useSelic = index?.id === "selic";
     const legalOption = form.elements.namedItem("legalInterest");
-    legalOption.disabled = useSelic;
-    const useLegal = !useSelic && legalOption.checked;
-    form.elements.namedItem("interestRate").disabled = useSelic || useLegal;
+    setField("[data-debt-legacy-rate]", !monthly && !useSelic);
+    const useLegal = !monthly && !useSelic && legalOption.checked;
+    const compManual = ["simple", "compound"].includes(field("compType").value);
+    const moraManual = ["simple", "compound"].includes(field("moraType").value);
+    field("interestRate").disabled = useSelic || useLegal || (monthly && !compManual);
     form.elements.namedItem("interestStart").disabled = useSelic;
     setField("[data-debt-end]", !monthly);
     setField("[data-debt-reference]", monthly);
     form.querySelector("[data-debt-monthly-note]").hidden = !monthly;
+    form.querySelector("[data-debt-advanced]").hidden = !monthly;
+    form.querySelector("[data-debt-interest-label]").textContent = monthly ? "Taxa dos juros compensatórios (%)" : "Juros simples ao mês (%)";
+    form.querySelector("[data-debt-interest-start-label]").textContent = monthly ? "Início dos juros compensatórios" : "Início dos juros";
+    form.querySelector("[data-debt-interest-start-note]").textContent = monthly
+      ? "Deixe em branco para contar desde o vencimento de cada crédito."
+      : "Preencha se houver juros. Cada crédito só gera juros após entrar no saldo.";
+    form.querySelector("[data-debt-statutory-note]").hidden = compManual && moraManual;
+    for (const name of ["compPeriod", "compProrata"]) field(name).disabled = !compManual;
+    for (const name of ["moraRate", "moraPeriod", "moraProrata"]) field(name).disabled = !moraManual;
+    const fixedFee = field("feeMode").value === "fixed";
+    field("feeOnFine").disabled = fixedFee;
+    form.querySelector("[data-debt-fee-label]").textContent = fixedFee ? "Honorários informados (R$)" : "Honorários informados (%)";
     setField("[data-debt-basis]", Boolean(index) && !monthly);
     panel.querySelector("[data-debt-source-description]").textContent = index
       ? index.publisher + " · " + index.code + ". Consulta automática ao calcular. " + (useSelic
@@ -168,7 +217,7 @@ function createDebtCalculator() {
     setField("[data-debt-fixed]", method === "fixed");
     setField("[data-debt-series]", method === "series");
     setField("[data-debt-source]", method === "series" || method === "fixed");
-    setField("[data-debt-deadline]", form.elements.namedItem("include523").checked);
+    setField("[data-debt-deadline]", field("article523").value !== "none");
   }
 
   async function consult(indices, signal) {
@@ -208,10 +257,10 @@ function createDebtCalculator() {
       moneyCell(row.allocations.penalty), moneyCell(row.allocations.attorneyFee), moneyCell(row.excess)]);
     const indices = Array.from(result.appliedRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
     const legalInterest = Array.from(result.appliedLegalRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
-    const sources = [result.index, result.legalInterest].filter(Boolean).map(index =>
+    const sources = legalDebt.sources(result).map(index =>
       '<a href="' + escape(index.source) + '" target="_blank" rel="noopener">' + escape(index.label) +
       ' (' + escape(index.code) + ')</a>');
-    if (result.legalInterest) sources.push('<a href="' + legalDebt.legalRateRule +
+    if (result.legalInterest || result.statutoryIndex) sources.push('<a href="' + legalDebt.legalRateRule +
       '" target="_blank" rel="noopener">Resolução CMN nº 5.171/2024</a>');
     report.innerHTML = `<header class="legal-debt-report-head">
       <span class="eyebrow">HUB CENTRALIZADO / CALCULADORAS JURÍDICAS</span><h3>Memória de cálculo judicial</h3>
@@ -227,6 +276,8 @@ function createDebtCalculator() {
       ${payments.length ? table("Distribuição dos abatimentos", ["Data", "Descrição", "Informado", "Capital", "Juros", "Multa", "Honorários do art. 523", "Excedente"], payments) : ""}
       ${indices.length ? table("Índices utilizados", ["Competência", "Correção mensal"], indices) : ""}
       ${legalInterest.length ? table("Taxa Legal utilizada", ["Competência", "Juros do mês"], legalInterest) : ""}
+      ${result.temporal?.selicRates.size ? table("Selic anterior à Taxa Legal", ["Competência", "Taxa acumulada no mês"],
+        Array.from(result.temporal.selicRates, ([month, rate]) => [month, legalDebt.percent(rate)])) : ""}
       <footer class="legal-debt-report-footer">Referências. <a href="${legalDebt.cpc}" target="_blank" rel="noopener">CPC, arts. 523 e 524</a>
         e <a href="${legalDebt.civilCode}" target="_blank" rel="noopener">Código Civil, art. 354</a>.
         ${sources.length ? "Séries consultadas. " + sources.join(" · ") + "." : ""}
@@ -268,29 +319,49 @@ function createDebtCalculator() {
       const fields = new FormData(form);
       const get = name => String(fields.get(name) ?? "").trim();
       const index = catalog.get(get("method"));
-      const useLegal = fields.has("legalInterest") && index?.id !== "selic";
+      const monthly = get("calculationMode") === "drcalc";
+      const useLegal = !monthly && fields.has("legalInterest") && index?.id !== "selic";
       const input = {
         end: get("end"), calculationMode: get("calculationMode"), referenceMonth: get("referenceMonth"),
         method: index ? "official" : get("method"), fixedRate: get("fixedRate"),
         series: get("series"), source: get("source"), interestRate: index?.id === "selic" ? "0" : get("interestRate"),
         interestStart: get("interestStart"), paymentOrder: get("paymentOrder"),
-        include523: fields.has("include523"), deadline: get("deadline"), caseId: get("caseId"),
+        article523: get("article523"), deadline: get("deadline"), caseId: get("caseId"),
         claimant: get("claimant"), defendant: get("defendant"), assets: get("assets"),
         credits: readEntries("credit"), payments: readEntries("payment"),
         monthlyBasis: get("monthlyBasis"),
       };
-      if (index || useLegal) {
+      if (monthly) input.monthlyCharges = {
+        compensatory: { type: get("compType"), rate: get("interestRate"), start: get("interestStart"),
+          period: get("compPeriod"), prorata: fields.has("compProrata") },
+        moratory: { type: get("moraType"), rate: get("moraRate"), start: get("moraStart"),
+          period: get("moraPeriod"), prorata: fields.has("moraProrata") },
+        moratoryOnCompensatory: fields.has("moratoryOnCompensatory"),
+        fineRate: get("fineRate"), fineOnCompensatory: fields.has("fineOnCompensatory"),
+        fineOnMoratory: fields.has("fineOnMoratory"), fineOnUpcoming: fields.has("fineOnUpcoming"),
+        feeMode: get("feeMode"), feeValue: get("feeValue"), feeOnFine: fields.has("feeOnFine"),
+      };
+      const tema = monthly && get("moraType") === "stj";
+      const historical = monthly && (get("compType") === "historical" || get("moraType") === "historical");
+      if (tema && index?.id !== "ipca") throw new Error("Selecione IPCA para calcular a Taxa Legal com o Tema 1368.");
+      if (index || useLegal || tema || historical) {
         const reference = input.calculationMode === "drcalc" ? input.referenceMonth : input.end;
         if (!reference || input.credits.some(credit => !credit.date || !credit.value.trim())) {
           throw new Error("Informe a referência da atualização e as datas e valores dos créditos antes de consultar os índices.");
         }
         submit.disabled = true;
         fetchStatus.textContent = "Consultando as séries oficiais…";
-        const requested = [index, useLegal ? catalog.get("taxa-legal") : null].filter(Boolean);
+        const needsHistoricalSelic = tema && input.credits.some(credit =>
+          credit.date < "2024-08-30" && (!get("moraStart") || get("moraStart") < "2024-08-30"));
+        const requested = [...new Set([index, (useLegal || tema || historical) ? catalog.get("taxa-legal") : null,
+          needsHistoricalSelic ? catalog.get("selic") : null].filter(Boolean))];
         const consulted = await consult(requested, controller.signal);
         if (controller.signal.aborted) return;
-        input.index = consulted.find(series => series.purpose === "correction");
-        input.legalInterest = consulted.find(series => series.purpose === "legal-interest");
+        input.index = consulted.find(series => series.id === index?.id);
+        const tax = consulted.find(series => series.id === "taxa-legal");
+        if (useLegal) input.legalInterest = tax;
+        if (tema || historical) input.statutoryIndex = tax;
+        if (needsHistoricalSelic) input.historicalSelic = consulted.find(series => series.id === "selic");
         fetchStatus.textContent = consulted.map(series =>
           series.label + " disponível até " + series.feed.last).join(" · ") + ".";
       }

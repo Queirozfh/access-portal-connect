@@ -3,6 +3,9 @@ const legalDebt = (() => {
   const cpc = "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105compilada.htm#art523";
   const civilCode = "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm#art354";
   const legalRateRule = "https://www.bcb.gov.br/estabilidadefinanceira/exibenormativo?numero=5171&tipo=resolu%C3%A7%C3%A3o+cmn";
+  const stj1368 = "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?cod_tema_final=1368&cod_tema_inicial=1368&novaConsulta=true&tipo_pesquisa=T";
+  const legalStart = Date.UTC(2024, 7, 30);
+  const historicalChange = Date.UTC(2003, 0, 11);
   const sourceTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
   const creditLabels = { principal: "Principal", costs: "Custas", fees: "Honorários do título" };
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -20,6 +23,7 @@ const legalDebt = (() => {
     return value.getUTCFullYear() * 12 + value.getUTCMonth();
   };
   const monthKey = number => iso(Date.UTC(Math.floor(number / 12), number % 12, 1)).slice(0, 7);
+  const monthFloor = time => Date.parse(monthKey(monthNumber(time)) + "-01T00:00:00Z");
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
 
   function timestamp(value, field) {
@@ -75,25 +79,76 @@ const legalDebt = (() => {
     return series;
   }
 
+  function monthlyInterestConfig(config, label) {
+    const type = config.type || "simple";
+    assert(["simple", "compound", "historical", "stj"].includes(type), "Selecione o tipo de " + label + ".");
+    const rate = ["simple", "compound"].includes(type) ? readRate(config.rate || "0", "A taxa de " + label) : 0;
+    const start = config.start ? timestamp(config.start, "O início de " + label) : null;
+    return { type, rate, start, annual: config.period === "annual", prorata: config.prorata, active: rate > 0 || type === "historical" || type === "stj" };
+  }
+
+  function forMonths(start, end, visit) {
+    while (start < end) {
+      const base = monthFloor(start);
+      const nextMonth = Date.parse(monthKey(monthNumber(base) + 1) + "-01T00:00:00Z");
+      const next = Math.min(end, nextMonth);
+      visit(iso(base).slice(0, 7), (next - start) / (nextMonth - base));
+      start = next;
+    }
+  }
+
+  function monthlyInterestFactor(rule, start, end, statutoryRate) {
+    if (!rule.active || start >= end) return 0;
+    if (rule.type === "historical" || rule.type === "stj") {
+      let factor = 0;
+      if (rule.type === "historical") {
+        forMonths(start, Math.min(end, historicalChange), (_, fraction) => { factor += 0.06 / 12 * fraction; });
+        forMonths(Math.max(start, historicalChange), Math.min(end, legalStart), (_, fraction) => { factor += 0.12 / 12 * fraction; });
+      }
+      forMonths(Math.max(start, legalStart), end, (key, fraction) => { factor += statutoryRate(key) * fraction; });
+      return factor;
+    }
+    let periods = monthNumber(end) - monthNumber(start);
+    if (rule.prorata) {
+      periods = 0;
+      forMonths(start, end, (_, fraction) => { periods += fraction; });
+    }
+    if (rule.annual) periods /= 12;
+    return rule.type === "compound" ? Math.expm1(Math.log1p(rule.rate) * periods) : rule.rate * periods;
+  }
+
   function calculate(input) {
     const monthly = input.calculationMode === "drcalc";
     const end = timestamp(monthly ? input.referenceMonth + "-01" : input.end, "A data de atualização");
     const official = input.index;
     const legal = input.legalInterest;
-    const interestRate = legal ? 0 : readRate(input.interestRate, "A taxa de juros");
+    const advanced = monthly ? input.monthlyCharges : null;
+    const compensatory = advanced && monthlyInterestConfig(advanced.compensatory, "juros compensatórios");
+    const moratory = advanced && monthlyInterestConfig(advanced.moratory, "juros moratórios");
+    const tema = moratory?.type === "stj";
+    const statutory = tema || compensatory?.type === "historical" || moratory?.type === "historical";
+    const interestRate = legal || advanced ? 0 : readRate(input.interestRate, "A taxa de juros");
     const interestStart = interestRate || legal ? timestamp(input.interestStart, "O início dos juros") : null;
     const fixedRate = input.method === "fixed" ? readRate(input.fixedRate, "A taxa de correção", true) : 0;
     const officialRates = feed => new Map(feed.values.map(([month, rate]) => [month, rate / 100]));
     assert(input.method !== "official" || official, "O índice oficial precisa ser consultado antes do cálculo.");
     const series = official ? officialRates(official.feed) : input.method === "series" ? readSeries(input.series) : null;
     const legalRates = legal ? officialRates(legal.feed) : null;
+    const statutoryRates = input.statutoryIndex ? officialRates(input.statutoryIndex.feed) : null;
+    const selicRates = input.historicalSelic ? officialRates(input.historicalSelic.feed) : null;
     const closedMonths = monthly || Boolean(official && input.monthlyBasis === "closed");
-    assert(!monthly || (!legal && !input.include523 && !input.payments.length),
-      "O critério mensal DrCalc cobre créditos e juros simples. Para Taxa Legal, abatimentos ou art. 523, use o cálculo por data.");
+    assert(!monthly || (!legal && !input.payments.length),
+      "Para Taxa Legal no critério do Hub ou para abatimentos, use o cálculo por data.");
+    assert(!tema || (official?.id === "ipca" && !compensatory.active && !advanced.moratoryOnCompensatory),
+      "Para o Tema 1368, selecione IPCA e deixe os juros compensatórios desativados. A Selic anterior à Taxa Legal já inclui correção e juros de mora.");
+    assert(!statutory || statutoryRates, "A série oficial da Taxa Legal precisa ser consultada.");
     assert(input.method !== "series" || input.source, "Identifique o índice ou a fonte das taxas mensais.");
-    assert(official?.id !== "selic" || (!legal && interestRate === 0),
+    assert(official?.id !== "selic" || (!legal && interestRate === 0 && !compensatory?.active && !moratory?.active),
       "Ao usar a Selic como fator único, selecione juros de 0% e desmarque a Taxa Legal.");
-    const deadline = input.include523 ? timestamp(input.deadline, "O fim do prazo para pagamento voluntário") : null;
+    const article = input.article523 || (input.include523 ? "both" : "none");
+    assert(["none", "both", "fine"].includes(article), "Selecione os encargos do art. 523.");
+    assert(!monthly || advanced || article === "none", "Configure os encargos no formulário do critério mensal.");
+    const deadline = article !== "none" ? timestamp(input.deadline, "O fim do prazo para pagamento voluntário") : null;
     assert(input.credits.length > 0, "Adicione ao menos um valor a atualizar.");
     assert(input.credits.length + input.payments.length <= 250, "O cálculo aceita até 250 lançamentos.");
     const credits = input.credits.map((item, index) => {
@@ -106,7 +161,7 @@ const legalDebt = (() => {
       };
     });
     const first = Math.min(...credits.map(credit => credit.time));
-    assert(credits.every(credit => monthly ? monthNumber(credit.time) <= monthNumber(end) : credit.time <= end),
+    assert(advanced || credits.every(credit => monthly ? monthNumber(credit.time) <= monthNumber(end) : credit.time <= end),
       "Há crédito com data posterior à atualização.");
     assert(!official || first >= Date.UTC(1994, 6, 1),
       "Use os índices automáticos apenas para valores em reais com data-base a partir de julho de 1994.");
@@ -134,6 +189,17 @@ const legalDebt = (() => {
     const rows = [];
     const appliedRates = new Map();
     const appliedLegalRates = new Map();
+    const temporal = advanced ? {
+      compensatory, moratory, moratoryOnCompensatory: advanced.moratoryOnCompensatory,
+      fine: 0, fee: 0, fineBase: 0, feeBase: 0, upcoming: 0, compensatoryTotal: 0, moratoryTotal: 0,
+      fineRate: readRate(advanced.fineRate || "0", "O percentual da multa"),
+      feeRate: advanced.feeMode === "percent" ? readRate(advanced.feeValue || "0", "O percentual dos honorários") : 0,
+      fixedFee: advanced.feeMode === "fixed" && !/^0*(?:[,.]0{1,2})?$/.test(advanced.feeValue || "")
+        ? cents(advanced.feeValue, "O valor fixo dos honorários") : 0,
+      fineOnCompensatory: advanced.fineOnCompensatory, fineOnMoratory: advanced.fineOnMoratory,
+      fineOnUpcoming: advanced.fineOnUpcoming, feeOnFine: advanced.feeOnFine,
+      selicRates: new Map(),
+    } : null;
     const requiredRate = (rates, month, metadata) => {
       assert(rates.has(month), metadata
         ? "A fonte de " + metadata.label + " não publicou a competência " + month +
@@ -141,7 +207,8 @@ const legalDebt = (() => {
         : "Falta a taxa de correção da competência " + month + ".");
       return rates.get(month);
     };
-    const balance = () => outstanding.capital + outstanding.interest + outstanding.penalty + outstanding.attorneyFee;
+    const balance = () => outstanding.capital + outstanding.interest + outstanding.penalty + outstanding.attorneyFee +
+      (temporal ? temporal.fine + temporal.fee : 0);
     const row = (time, description, details = {}) => {
       assert(Number.isSafeInteger(balance()) && balance() <= 100_000_000_000_000,
         "O saldo excedeu o limite suportado. Confira os valores, as taxas e o período.");
@@ -150,7 +217,82 @@ const legalDebt = (() => {
         payment: 0, penalty: 0, attorneyFee: 0, balance: balance(), ...details,
       });
     };
-    if (monthly) {
+    if (advanced) {
+      const reportDate = Date.parse(monthKey(monthNumber(end) + 1) + "-01T00:00:00Z") - day;
+      const statutoryRate = (key, record) => {
+        const rate = requiredRate(statutoryRates, key, input.statutoryIndex);
+        if (record) appliedLegalRates.set(key, rate);
+        return rate;
+      };
+      function updateCredit(credit, cutoff, record) {
+        let factor = 1;
+        const startMora = Math.max(credit.time, moratory.start ?? credit.time);
+        const ordinary = (key, fraction) => {
+          const rate = series ? requiredRate(series, key, official) : fixedRate;
+          if (series && record) appliedRates.set(key, rate);
+          factor *= (1 + rate) ** fraction;
+        };
+        const correctionStart = monthFloor(credit.time);
+        const correctionEnd = monthFloor(cutoff);
+        if (tema && startMora < Math.min(correctionEnd, legalStart)) {
+          forMonths(correctionStart, startMora, ordinary);
+          assert(selicRates, "Consulte a Selic histórica para o Tema 1368.");
+          forMonths(startMora, Math.min(correctionEnd, legalStart), (key, fraction) => {
+            const rate = requiredRate(selicRates, key, input.historicalSelic);
+            if (record) temporal.selicRates.set(key, rate);
+            factor *= (1 + rate) ** fraction;
+          });
+          forMonths(legalStart, correctionEnd, ordinary);
+        } else {
+          forMonths(correctionStart, correctionEnd, ordinary);
+        }
+        const capital = Math.round(credit.amount * factor);
+        const getInterest = (rule, dateStart, base) => Math.round(base *
+          monthlyInterestFactor(rule, dateStart, cutoff, key => statutoryRate(key, record)));
+        const comp = getInterest(compensatory, Math.max(credit.time, compensatory.start ?? credit.time), capital);
+        const mora = getInterest(moratory, startMora, capital + (advanced.moratoryOnCompensatory ? comp : 0));
+        return { capital, comp, mora };
+      }
+      const matured = credits.filter(credit => credit.time <= reportDate).sort((a, b) => a.time - b.time);
+      temporal.upcoming = credits.filter(credit => credit.time > reportDate).reduce((sum, credit) => sum + credit.amount, 0);
+      for (const credit of matured) {
+        original[credit.kind] += credit.amount;
+        outstanding.capital += credit.amount;
+        row(credit.time, credit.label, { original: credit.amount });
+      }
+      for (const credit of matured) {
+        const { capital, comp, mora } = updateCredit(credit, end, true);
+        const correction = capital - credit.amount;
+        outstanding.capital += correction;
+        outstanding.interest += comp + mora;
+        totals.correction += correction;
+        totals.interest += comp + mora;
+        temporal.compensatoryTotal += comp;
+        temporal.moratoryTotal += mora;
+        row(reportDate, "Atualização de " + credit.label + " (compensatórios " + money(comp) + " · moratórios " + money(mora) + ")",
+          { correction, interest: comp + mora });
+      }
+      temporal.fineBase = outstanding.capital + (temporal.fineOnUpcoming ? temporal.upcoming : 0) +
+        (temporal.fineOnCompensatory ? temporal.compensatoryTotal : 0) + (temporal.fineOnMoratory ? temporal.moratoryTotal : 0);
+      temporal.feeBase = outstanding.capital + outstanding.interest;
+      temporal.fine = Math.round(temporal.fineBase * temporal.fineRate);
+      temporal.feeBase += temporal.feeOnFine ? temporal.fine : 0;
+      temporal.fee = temporal.fixedFee + Math.round(temporal.feeBase * temporal.feeRate);
+      if (temporal.fine || temporal.fee) {
+        row(reportDate, "Multa informada " + money(temporal.fine) + " · honorários informados " + money(temporal.fee),
+          { contractualFine: temporal.fine, contractualFee: temporal.fee });
+      }
+      if (deadline !== null && deadline < end) {
+        const base = matured.filter(credit => credit.time <= deadline).reduce((sum, credit) => {
+          const { capital, comp, mora } = updateCredit(credit, deadline, false);
+          return sum + capital + comp + mora;
+        }, 0);
+        outstanding.penalty = totals.penalty = Math.round(base / 10);
+        outstanding.attorneyFee = totals.attorneyFee = article === "both" ? totals.penalty : 0;
+        row(reportDate, "Art. 523: encargos apurados em " + date(iso(deadline)) + " sobre " + money(base),
+          { penalty: totals.penalty, attorneyFee: totals.attorneyFee });
+      }
+    } else if (monthly) {
       const reference = monthNumber(end);
       const nextMonth = new Date(end);
       nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
@@ -259,9 +401,10 @@ const legalDebt = (() => {
         const base = outstanding.capital + outstanding.interest;
         const charge = Math.round(base / 10);
         outstanding.penalty = totals.penalty = charge;
-        outstanding.attorneyFee = totals.attorneyFee = charge;
-        row(last, "Art. 523: multa e honorários de 10% cada sobre o saldo no vencimento (" + money(base) + ")", {
-          penalty: charge, attorneyFee: charge,
+        outstanding.attorneyFee = totals.attorneyFee = article === "both" ? charge : 0;
+        row(last, "Art. 523: " + (article === "both" ? "multa e honorários de 10% cada" : "multa de 10%") +
+          " sobre o saldo no vencimento (" + money(base) + ")", {
+          penalty: charge, attorneyFee: totals.attorneyFee,
         });
       }
     }
@@ -269,21 +412,29 @@ const legalDebt = (() => {
       original, totals, outstanding, rows, balance: balance(), appliedRates, appliedLegalRates,
       first: iso(first), end: iso(end), monthly, interestRate, interestStart: input.interestStart,
       source: input.source, method: input.method, fixedRate, caseId: input.caseId,
-      index: official, legalInterest: legal, closedMonths,
+      index: official, legalInterest: legal, closedMonths, temporal, article,
+      statutoryIndex: input.statutoryIndex, historicalSelic: input.historicalSelic,
       claimant: input.claimant, defendant: input.defendant, assets: input.assets,
-      paymentOrder: input.paymentOrder, deadline: input.include523 ? input.deadline : "",
+      paymentOrder: input.paymentOrder, deadline: deadline === null ? "" : input.deadline,
       assessed: deadline !== null && deadline < end,
     };
   }
 
   function summary(result) {
-    const { original, totals, outstanding } = result;
+    const { original, totals, outstanding, temporal } = result;
     return [
       ["Principal lançado", original.principal],
       ["Custas lançadas", original.costs],
       ["Honorários do título lançados", original.fees],
       ["Correção monetária acumulada", totals.correction],
       ["Juros acumulados", totals.interest],
+      ...(temporal ? [
+        ["Juros compensatórios", temporal.compensatoryTotal],
+        ["Juros moratórios", temporal.moratoryTotal],
+        ["Parcelas a vencer", temporal.upcoming],
+        ["Multa informada", temporal.fine],
+        ["Honorários informados", temporal.fee],
+      ] : []),
       ["Multa do art. 523 lançada", totals.penalty],
       ["Honorários do art. 523 lançados", totals.attorneyFee],
       ["Abatimentos aplicados", totals.payments ? -totals.payments : 0],
@@ -295,7 +446,24 @@ const legalDebt = (() => {
     ];
   }
 
+  function describeInterest(rule) {
+    if (!rule.active) return "Sem incidência.";
+    const start = rule.start === null ? "Desde o vencimento de cada crédito." : "A partir de " + date(iso(rule.start)) + ", respeitado o vencimento.";
+    if (rule.type === "historical") {
+      return "Critério informado de 6% a.a. até 10/01/2003, 12% a.a. de 11/01/2003 a 29/08/2024 e Taxa Legal oficial a partir de 30/08/2024. Juros simples por fração da competência. " + start;
+    }
+    if (rule.type === "stj") {
+      return "Tema 1368/STJ. Selic como fator único no período de mora anterior a 30/08/2024, incorporada à atualização. A partir de 30/08/2024, IPCA e Taxa Legal oficial proporcional aos dias da competência. " + start;
+    }
+    return percent(rule.rate) + (rule.annual ? " ao ano" : " ao mês") +
+      (rule.type === "compound" ? ", compostos. " : ", simples. ") +
+      (rule.prorata ? "Pró-rata pelos dias da competência. " : "Diferença entre as competências. ") + start;
+  }
+
+  const sources = result => [result.index, result.legalInterest, result.statutoryIndex, result.historicalSelic].filter(Boolean);
+
   function criteria(result) {
+    const { temporal } = result;
     const correction = result.monthly
       ? result.method === "none" ? "Sem correção monetária."
         : (result.index?.label ?? (result.method === "fixed" ? "Taxa fixa de " + percent(result.fixedRate) + " ao mês" : "Série mensal informada")) +
@@ -311,11 +479,27 @@ const legalDebt = (() => {
         : "Sem correção monetária.";
     return [
       result.monthly ? ["Mês de referência", monthDate(result.end)] : ["Data de atualização", date(result.end)],
-      ...(result.monthly ? [["Critério de cálculo", "Mensal (DrCalc), sem pró-rata."]] : []),
+      ...(result.monthly ? [["Critério de cálculo", temporal &&
+        [temporal.compensatory, temporal.moratory].some(rule => rule.active && (rule.prorata || rule.type === "stj" || rule.type === "historical"))
+        ? "Mensal (DrCalc), com apropriação proporcional nos juros indicados abaixo."
+        : "Mensal (DrCalc), sem pró-rata."]] : []),
       ["Primeiro termo da correção", date(result.first)],
       ["Correção monetária", correction],
       ...(result.source ? [["Fonte do índice ou critério do título", result.source]] : []),
-      ["Juros", result.legalInterest
+      ...(temporal ? [
+        ["Juros compensatórios", describeInterest(temporal.compensatory)],
+        ["Juros moratórios", describeInterest(temporal.moratory)],
+        ["Base dos juros moratórios", temporal.moratoryOnCompensatory
+          ? "Capital corrigido mais os juros compensatórios apurados no mesmo crédito." : "Capital corrigido."],
+        ["Multa informada", percent(temporal.fineRate) + " sobre " + money(temporal.fineBase) + ". Base: capital corrigido" +
+          (temporal.fineOnCompensatory ? " + juros compensatórios" : "") +
+          (temporal.fineOnMoratory ? " + juros moratórios" : "") +
+          (temporal.fineOnUpcoming ? " + parcelas a vencer pelo valor nominal" : "") + "."],
+        ["Honorários informados", temporal.fixedFee ? money(temporal.fixedFee) + " em valor fixo."
+          : percent(temporal.feeRate) + " sobre " + money(temporal.feeBase) + ". Base: capital corrigido + juros" +
+            (temporal.feeOnFine ? " + multa informada." : ".")],
+        ...(temporal.moratory.type === "stj" ? [["Referência do Tema 1368", stj1368]] : []),
+      ] : [["Juros", result.legalInterest
         ? "Taxa Legal do art. 406 do CC, desde " + date(result.interestStart) +
           ". Juros simples sobre o capital corrigido, proporcionais aos dias corridos da competência."
         : result.interestRate
@@ -323,17 +507,18 @@ const legalDebt = (() => {
           (result.monthly
             ? ". Diferença entre as competências × taxa mensal sobre o capital corrigido de cada crédito. O mês de referência é excluído."
             : ". Mês de 30 dias sobre o capital atualizado na abertura de cada dia.")
-        : "Sem juros."],
-      ...[result.index, result.legalInterest].filter(Boolean).map(index => [
+        : "Sem juros."]]),
+      ...sources(result).map(index => [
         "Fonte oficial: " + index.label, index.publisher + " (" + index.code + "). Última competência disponível: " +
         index.feed.last + ". Consulta em " + sourceTime.format(new Date(index.feed.asOf)) + " (Brasília).",
       ]),
-      ["Abatimentos", result.paymentOrder === "capital"
+      ["Abatimentos", result.monthly ? "Para pagamentos e descontos com data, use o critério do Hub." : result.paymentOrder === "capital"
         ? "Capital, depois juros, multa e honorários do art. 523."
         : "Juros, depois capital, multa e honorários do art. 523."],
       ["Art. 523", result.deadline
-        ? "Fim do prazo em " + date(result.deadline) + ". " + (result.assessed
-            ? "Base apurada após os abatimentos até essa data. Encargos sem nova incidência de correção e juros neste cálculo."
+        ? (result.article === "both" ? "Multa e honorários de 10% cada. " : "Multa de 10%. ") +
+          "Fim do prazo em " + date(result.deadline) + ". " + (result.assessed
+            ? "Base apurada no vencimento. Encargos sem nova incidência de correção e juros neste cálculo."
             : "Encargos ainda não lançados na data da atualização.")
         : "Encargos não selecionados."],
       ["Arredondamento", result.monthly
@@ -358,8 +543,8 @@ const legalDebt = (() => {
       [safeText("Memória de cálculo judicial")],
       ...identity(result).concat(criteria(result)).map(pair => pair.map(safeText)),
       [safeText("Referências normativas"), safeText(cpc), safeText(civilCode)],
-      ...[result.index, result.legalInterest].filter(Boolean).map(index => [safeText(index.label), safeText(index.source)]),
-      ...(result.legalInterest ? [[safeText("Resolução CMN nº 5.171/2024"), safeText(legalRateRule)]] : []),
+      ...sources(result).map(index => [safeText(index.label), safeText(index.source)]),
+      ...(result.legalInterest || result.statutoryIndex ? [[safeText("Resolução CMN nº 5.171/2024"), safeText(legalRateRule)]] : []),
       [],
       [safeText("Composição do saldo"), safeText("Valor (R$)")],
       ...summary(result).map(([label, amount]) => [safeText(label), number(amount)]),
@@ -382,8 +567,12 @@ const legalDebt = (() => {
       records.push([], [safeText("Competência"), safeText("Taxa Legal mensal (%)")],
         ...Array.from(result.appliedLegalRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100)]));
     }
+    if (result.temporal?.selicRates.size) {
+      records.push([], [safeText("Competência"), safeText("Selic anterior à Taxa Legal (%)")],
+        ...Array.from(result.temporal.selicRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100)]));
+    }
     return "\uFEFF" + records.map(record => record.join(";")).join("\r\n") + "\r\n";
   }
 
-  return { calculate, summary, criteria, identity, csv, money, percent, date, monthDate, cpc, civilCode, legalRateRule };
+  return { calculate, summary, criteria, identity, csv, sources, money, percent, date, monthDate, cpc, civilCode, legalRateRule };
 })();

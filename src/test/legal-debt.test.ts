@@ -112,7 +112,71 @@ describe("atualização de débitos judiciais", () => {
     expect(engine.csv(result)).toContain('"Critério de cálculo";"Mensal (DrCalc), sem pró-rata."');
     expect(engine.calculate(input).balance).toBe(1268441);
     expect(() => engine.calculate({ ...input, calculationMode: "drcalc", payments: scenario.payments }))
-      .toThrow("Para Taxa Legal, abatimentos ou art. 523");
+      .toThrow("para abatimentos");
+  });
+
+  const monthly = {
+    calculationMode: "drcalc", referenceMonth: "2026-03", method: "none", interestRate: "0",
+    credits: [{ date: "2026-01-01", value: "1000,00", kind: "principal" }],
+    payments: [],
+  };
+  const configuredRates = {
+    compensatory: { type: "simple", rate: "2" },
+    moratory: { type: "compound", rate: "12", period: "annual", start: "2026-02-15", prorata: true },
+  };
+
+  it("calcula juros independentes, incidência sobre compensatórios, multa, parcelas futuras e honorários", () => {
+    const result = engine.calculate({
+      ...monthly,
+      credits: [...monthly.credits, { date: "2026-04-01", value: "500,00", kind: "principal" }],
+      monthlyCharges: { ...configuredRates, moratoryOnCompensatory: true, fineRate: "10",
+        fineOnCompensatory: true, fineOnMoratory: true, fineOnUpcoming: true,
+        feeMode: "percent", feeValue: "5", feeOnFine: true },
+    });
+    expect(result.temporal).toMatchObject({
+      compensatoryTotal: 4000, moratoryTotal: 492, upcoming: 50000, fineBase: 154492,
+      fine: 15449, feeBase: 119941, fee: 5997,
+    });
+    expect(result.balance).toBe(125938);
+    expect(result.rows.at(-1)?.balance).toBe(result.balance);
+    expect(engine.csv(result)).toContain('"Juros moratórios";4,92');
+  });
+
+  it("preserva a referência do print com o formulário ampliado e aplica somente a multa do art. 523 quando selecionada", () => {
+    const index = feed("ipca", [0.33, 0.7, 0.88, 0.67, 0.58, 0.16, 0.07, -0.32, 0.82, 0.14]
+      .map((rate, offset) => ["2026-" + String(offset + 1).padStart(2, "0"), rate]));
+    const input = { ...monthly, referenceMonth: "2026-11", method: "official", index,
+      credits: [{ date: "2026-01-01", value: "10000,00", kind: "principal" }],
+      monthlyCharges: { ...configuredRates, moratory: { type: "simple", rate: "0" } },
+    };
+    expect(engine.calculate(input).balance).toBe(1249162);
+    const fine = engine.calculate({ ...input, article523: "fine", deadline: "2026-01-10" });
+    expect(fine.totals).toMatchObject({ penalty: 100000, attorneyFee: 0 });
+    expect(fine.balance).toBe(1349162);
+    expect(engine.calculate({ ...input, article523: "both", deadline: "2026-11-01" }).assessed).toBe(false);
+    expect(engine.calculate({ ...input, monthlyCharges: { ...input.monthlyCharges, feeMode: "fixed", feeValue: "100,00" } }).balance)
+      .toBe(1259162);
+  });
+
+  it("separa Selic anterior do IPCA e da Taxa Legal no Tema 1368 e distingue a opção histórica", () => {
+    const base = { ...monthly, referenceMonth: "2024-09",
+      credits: [{ date: "2024-08-01", value: "1000,00", kind: "principal" }],
+      statutoryIndex: feed("taxa-legal", [["2024-08", 1.55]]),
+    };
+    const result = engine.calculate({ ...base, method: "official", index: feed("ipca", [["2024-08", 0.31]]),
+      historicalSelic: feed("selic", [["2024-08", 3.1]]),
+      monthlyCharges: { compensatory: { type: "simple" }, moratory: { type: "stj" } },
+    });
+    expect(result.outstanding.capital).toBe(Math.round(100000 * 1.031 ** (29 / 31) * 1.0031 ** (2 / 31)));
+    expect(result.temporal.moratoryTotal).toBe(Math.round(result.outstanding.capital * 0.0155 * 2 / 31));
+    expect(engine.csv(result)).toContain("Selic anterior à Taxa Legal");
+    const historical = engine.calculate({ ...base,
+      monthlyCharges: { compensatory: { type: "simple" }, moratory: { type: "historical" } },
+    });
+    expect(historical.temporal.moratoryTotal).toBe(1035);
+    expect(() => engine.calculate({ ...base,
+      monthlyCharges: { compensatory: { type: "simple" }, moratory: { type: "stj" } },
+    })).toThrow("selecione IPCA");
   });
 
   it("exporta os totais, o histórico e os parâmetros com valores em formato pt-BR", () => {
