@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isSuspended, updateLegalGrant } from "@/lib/legal-grants.server";
 import { legalAccountEntitlement, legalEntitlement } from "@/lib/legal-entitlement";
 import { brasiliaDate, dateField, hubSettingsSchema, mayOpenTool } from "@/lib/hub-settings";
-import { listIndexHealth, readAdminHubSettings, readHubSettings, readIpcaThroughDatabase, readSgsThroughDatabase, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
+import { listIndexHealth, readAdminHubSettings, readHubSettings, readIbgeThroughDatabase, readSgsThroughDatabase, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
 import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
@@ -142,7 +142,7 @@ export const Route = createFileRoute("/api/public/legal")({
                 return privateJson({ error: "A calculadora de débitos está indisponível para esta conta." }, 403, cookie);
               }
               const results = await Promise.allSettled(ids.map(id => loadLegalIndex(id, {
-                observe: recordIndexObservation, readIpcaFallback: () => readIpcaThroughDatabase(),
+                observe: recordIndexObservation, readIbgeFallback: index => readIbgeThroughDatabase(index),
                 readSgsThroughDatabase: (series, channel) => readSgsThroughDatabase(series, channel),
               })));
               const failed = ids.filter((_, index) => results[index]?.status === "rejected");
@@ -212,7 +212,7 @@ export const Route = createFileRoute("/api/public/legal")({
             if (ids.length !== 1 || !validLegalIndexIds(ids)) return privateJson({ error: "Selecione uma série oficial." }, 400, cookie);
             try {
               const result = await loadLegalIndex(ids[0]!, {
-                force: true, observe: recordIndexObservation, readIpcaFallback: () => readIpcaThroughDatabase(true),
+                force: true, observe: recordIndexObservation, readIbgeFallback: index => readIbgeThroughDatabase(index, true),
                 readSgsThroughDatabase: (series, channel) => readSgsThroughDatabase(series, channel, true),
               });
               return privateJson({ ok: true, lastCompetence: result.last, indices: await listIndexHealth() }, 200, cookie);

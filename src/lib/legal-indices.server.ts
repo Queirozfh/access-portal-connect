@@ -59,8 +59,9 @@ type MonthlyFeed = {
   channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap" | "bcb-odata" | "ibge-agregados-banco";
 };
 export type SgsChannel = "odata" | "bcdata";
+export type IbgeIndex = "ipca" | "inpc";
 type IndexReaders = {
-  readIpcaFallback?: () => Promise<unknown>;
+  readIbgeFallback?: (index: IbgeIndex) => Promise<unknown>;
   readSgsThroughDatabase?: (series: number, channel: SgsChannel) => Promise<unknown>;
 };
 export type IndexObservation = { id: string; asOf: string; last: string | null; channel: MonthlyFeed["channel"] | null };
@@ -223,23 +224,23 @@ async function refreshIndex(definition: Definition, now: Date, readers?: IndexRe
         if (!Array.isArray(rows)) throw new Error("Resposta APISIDRA inválida");
         return normalize(rows.slice(1), definition, now, currentMonth, "ibge-sidra");
       } catch (fallbackFailure) {
+        const failures = [primaryFailure, fallbackFailure];
         if (definition.id === "ipca") {
           try {
             return normalize(await readJson(ipcaSgs.endpoint), ipcaSgs, now, currentMonth, "bcb-bcdata");
           } catch (sgsFailure) {
-            const failures = [primaryFailure, fallbackFailure, sgsFailure];
-            if (readers?.readIpcaFallback) {
-              try {
-                const payload = await readers.readIpcaFallback();
-                return normalize(parseIbgeAggregate(payload, definition.variable), definition, now, currentMonth, "ibge-agregados-banco");
-              } catch (databaseFailure) {
-                failures.push(databaseFailure);
-              }
-            }
-            throw new AggregateError(failures, "Canais oficiais do IPCA indisponíveis");
+            failures.push(sgsFailure);
           }
         }
-        throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do IBGE indisponíveis");
+        if (readers?.readIbgeFallback && (definition.id === "ipca" || definition.id === "inpc")) {
+          try {
+            const payload = await readers.readIbgeFallback(definition.id);
+            return normalize(parseIbgeAggregate(payload, definition.variable), definition, now, currentMonth, "ibge-agregados-banco");
+          } catch (databaseFailure) {
+            failures.push(databaseFailure);
+          }
+        }
+        throw new AggregateError(failures, "Canais oficiais do IBGE indisponíveis");
       }
     }
   }

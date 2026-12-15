@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { brasiliaDate, hubDefaults, hubSettingsSchema, type AdminHubSettings, type HubSettings } from "./hub-settings";
-import { ipcaSgsSource, legalIndexCatalog, type IndexObservation, type SgsChannel } from "./legal-indices.server";
+import { ipcaSgsSource, legalIndexCatalog, type IbgeIndex, type IndexObservation, type SgsChannel } from "./legal-indices.server";
 
 type SettingsRow = {
   id: number; previous_version: number; settings: unknown; uad_effective_on: string | null;
@@ -25,8 +25,8 @@ type HubDatabase = { public: {
   };
   Views: Record<never, never>;
   Functions: {
-    read_official_ipca: {
-      Args: { p_force: boolean };
+    read_official_ibge: {
+      Args: { p_index: IbgeIndex; p_force: boolean };
       Returns: OfficialFeedResponse;
     };
     read_official_sgs: {
@@ -135,8 +135,8 @@ async function readOfficialFeed(read: (force: boolean) => PromiseLike<{ data: Of
   throw error;
 }
 
-export function readIpcaThroughDatabase(force = false) {
-  return readOfficialFeed(p_force => db.rpc("read_official_ipca", { p_force }), force);
+export function readIbgeThroughDatabase(p_index: IbgeIndex, force = false) {
+  return readOfficialFeed(p_force => db.rpc("read_official_ibge", { p_index, p_force }), force);
 }
 
 export function readSgsThroughDatabase(p_series: number, p_channel: SgsChannel, force = false) {
