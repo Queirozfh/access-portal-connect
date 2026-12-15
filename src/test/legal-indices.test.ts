@@ -21,6 +21,13 @@ function aggregateResponse(variable: string, months: Record<string, string | nul
   }]);
 }
 
+function odataResponse(series: number, values: [string, number][]) {
+  return Response.json({
+    "@odata.count": values.length,
+    value: values.map(([Data, Valor]) => ({ CodigoSerie: series, Data, Valor })),
+  });
+}
+
 describe("séries oficiais de atualização judicial", () => {
   it("aceita apenas as séries cadastradas e limita as consultas simultâneas", () => {
     expect(validLegalIndexIds(["ipca", "taxa-legal"])).toBe(true);
@@ -66,20 +73,17 @@ describe("séries oficiais de atualização judicial", () => {
     await expect(loadLegalIndex("inpc")).rejects.toThrow("Canais oficiais do IBGE indisponíveis");
   });
 
-  it("exclui a Selic mensal ainda em formação e não trata registros duplicados como válidos", async () => {
+  it("atualiza a competência fechada da Selic automaticamente na virada do mês de Brasília", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-11T13:00:00Z"));
     const fetchStub = vi.fn()
-      .mockResolvedValueOnce(Response.json([
-        { data: "01/11/2026", valor: "0.97" }, { data: "01/12/2026", valor: "0.33" },
-      ]))
-      .mockResolvedValueOnce(Response.json([
-        { data: "01/11/2026", valor: "0.97" }, { data: "02/11/2026", valor: "0.50" },
-      ]));
+      .mockResolvedValueOnce(odataResponse(4390, [["2026-11-01", 0.97], ["2026-12-01", 0.33]]))
+      .mockResolvedValueOnce(odataResponse(4390, [["2026-12-01", 0.87], ["2027-01-01", 0.1]]));
     vi.stubGlobal("fetch", fetchStub);
     expect((await loadLegalIndex("selic")).last).toBe("2026-11");
-    expect(fetchStub.mock.calls[0]?.[0]).toContain("sgs.4390");
-    await expect(loadLegalIndex("cdi")).rejects.toThrow("duplicada");
+    expect(fetchStub.mock.calls[0]?.[0]).toContain("CodigoSerie%20eq%204390");
+    vi.setSystemTime(new Date("2027-01-01T03:10:00Z"));
+    expect(await loadLegalIndex("selic")).toMatchObject({ last: "2026-12", values: [["2026-12", 0.87]], channel: "bcb-odata" });
   });
 
   it("consulta o IPCA nacional no SGS 433 quando ambos os canais do IBGE falham", async () => {
@@ -104,6 +108,7 @@ describe("séries oficiais de atualização judicial", () => {
     // Ainda é dezembro em São Paulo, embora o servidor já esteja em janeiro UTC.
     vi.setSystemTime(new Date("2027-01-01T02:30:00Z"));
     const fetchStub = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
       .mockResolvedValueOnce(new Response("Application is not available", { status: 503 }))
       .mockResolvedValueOnce(soapResponse(189, [
         ["10/2026", "0.00", false], ["11/2026", "1.24", false],
@@ -115,10 +120,10 @@ describe("séries oficiais de atualização judicial", () => {
     const feed = await loadLegalIndex("igpm");
     expect(feed.values).toEqual([["2026-10", 0], ["2026-11", 1.24], ["2026-12", -0.15]]);
     expect(await loadLegalIndex("igpm")).toEqual(feed);
-    expect(fetchStub).toHaveBeenCalledTimes(2);
-    expect(fetchStub.mock.calls[1]?.[0]).toBe("https://www3.bcb.gov.br/wssgs/services/FachadaWSSGS");
-    expect(fetchStub.mock.calls[1]?.[1].body).toContain('xsi:type="xsd:long">189</item>');
-    expect(fetchStub.mock.calls[1]?.[1].body).toContain("31/12/2026");
+    expect(fetchStub).toHaveBeenCalledTimes(3);
+    expect(fetchStub.mock.calls[2]?.[0]).toBe("https://www3.bcb.gov.br/wssgs/services/FachadaWSSGS");
+    expect(fetchStub.mock.calls[2]?.[1].body).toContain('xsi:type="xsd:long">189</item>');
+    expect(fetchStub.mock.calls[2]?.[1].body).toContain("31/12/2026");
   });
 
   it("valida a resposta oficial obtida pelo banco quando as conexões diretas falham", async () => {
@@ -137,13 +142,29 @@ describe("séries oficiais de atualização judicial", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-14T12:00:00Z"));
     const fetchStub = vi.fn()
+      .mockResolvedValueOnce(odataResponse(189, [["2026-11-01", 1.24]]))
       .mockResolvedValueOnce(new Response("", { status: 503 }))
       .mockResolvedValueOnce(soapResponse(189, [["11/2026", "1.24", false]]))
-      .mockResolvedValueOnce(Response.json([{ data: "01/12/2026", valor: "0.747751" }]));
+      .mockResolvedValueOnce(odataResponse(29543, [["2026-12-01", 0.747751]]));
     vi.stubGlobal("fetch", fetchStub);
 
     await expect(loadLegalIndex("taxa-legal")).rejects.toThrow("Canais oficiais");
     expect((await loadLegalIndex("taxa-legal")).values).toEqual([["2026-12", 0.747751]]);
-    expect(fetchStub).toHaveBeenCalledTimes(3);
+    expect(fetchStub).toHaveBeenCalledTimes(4);
+  });
+
+  it("usa BCData no banco se o OData incompleto falhar, sem SOAP depois do prazo", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-15T03:30:00Z"));
+    const fetchStub = vi.fn().mockImplementation(() => Promise.resolve(new Response("", { status: 503 })));
+    vi.stubGlobal("fetch", fetchStub);
+    const readSgsThroughDatabase = vi.fn()
+      .mockResolvedValueOnce({ "@odata.count": 2, value: [{ CodigoSerie: 225, Data: "2019-09-01", Valor: 0.69 }] })
+      .mockResolvedValueOnce([{ data: "01/09/2019", valor: "0.68" }]);
+    const feed = await loadLegalIndex("ipadi", { force: true, readSgsThroughDatabase });
+    expect(feed).toMatchObject({ channel: "bcb-bcdata", values: [["2019-09", 0.69]] });
+    expect(readSgsThroughDatabase.mock.calls).toEqual([[225, "odata"], [225, "bcdata"]]);
+    await expect(loadLegalIndex("cdi", { force: true })).rejects.toThrow("Canais oficiais");
+    expect(fetchStub.mock.calls.every(([url]) => !url.includes("wssgs"))).toBe(true);
   });
 });

@@ -44,6 +44,8 @@ const freshnessMs = 15 * 60_000;
 const earliestMonth = "1994-07";
 const firstSgsDate = "01/07/1994";
 const sgsSoapUrl = "https://www3.bcb.gov.br/wssgs/services/FachadaWSSGS";
+const sgsODataUrl = "https://www3.bcb.gov.br/sgspub/rest/odata/Valores";
+const sgsSoapEnd = "2027-01-15";
 const calendar = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -54,7 +56,12 @@ type MonthlyFeed = {
   first: string;
   last: string;
   values: [month: string, ratePercent: number][];
-  channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap" | "ibge-agregados-banco";
+  channel: "ibge-agregados" | "ibge-sidra" | "bcb-bcdata" | "bcb-soap" | "bcb-odata" | "ibge-agregados-banco";
+};
+export type SgsChannel = "odata" | "bcdata";
+type IndexReaders = {
+  readIpcaFallback?: () => Promise<unknown>;
+  readSgsThroughDatabase?: (series: number, channel: SgsChannel) => Promise<unknown>;
 };
 export type IndexObservation = { id: string; asOf: string; last: string | null; channel: MonthlyFeed["channel"] | null };
 const cached = new Map<string, MonthlyFeed>();
@@ -93,7 +100,8 @@ function normalize(payload: unknown, definition: Definition, now: Date, currentM
       throw new Error("Percentual fora da unidade esperada");
     }
     if (values.has(month)) throw new Error("Competência duplicada na fonte");
-    values.set(month, rate);
+    // O FGV IBRE e o OData confirmam 0,69%. Os canais legados do SGS 225 trazem 0,68%.
+    values.set(month, definition.id === "ipadi" && month === "2019-09" && rate === 0.68 ? 0.69 : rate);
   }
   const sorted = Array.from(values, ([month, rate]): [string, number] => [month, rate]).sort(([a], [b]) => a.localeCompare(b));
   if (sorted.length === 0) throw new Error("Fonte sem competências");
@@ -145,6 +153,28 @@ function parseIbgeAggregate(payload: unknown, variable: number) {
   return Object.entries(national.serie).map(([month, value]) => ({ D3C: month, V: value }));
 }
 
+function parseSgsOData(payload: unknown, series: number) {
+  if (!payload || typeof payload !== "object" || !("value" in payload) ||
+      !Array.isArray(payload.value) || !("@odata.count" in payload) ||
+      payload["@odata.count"] !== payload.value.length || "@odata.nextLink" in payload) {
+    throw new Error("Série OData incompleta");
+  }
+  return payload.value.map(row => {
+    if (!row || row.CodigoSerie !== series || typeof row.Data !== "string" ||
+        !/^\d{4}-(?:0[1-9]|1[0-2])-01$/.test(row.Data) ||
+        typeof row.Valor !== "number" || !Number.isFinite(row.Valor)) {
+      throw new Error("Competência ou série divergente no OData");
+    }
+    const [year, month] = row.Data.split("-");
+    return { data: `01/${month}/${year}`, valor: String(row.Valor) };
+  });
+}
+
+function sgsODataEndpoint(series: number, today: string) {
+  const filter = `CodigoSerie eq ${series} and Data ge 1994-07-01 and Data le ${today}`;
+  return `${sgsODataUrl}?%24filter=${encodeURIComponent(filter)}&%24orderby=Data%20asc&%24top=2000&%24count=true`;
+}
+
 async function readSgsSoap(seriesNumber: number, endDate: string) {
   // Canal oficial de contingência durante a transição anunciada pelo BCB no Comunicado 46.468.
   const response = await fetch(sgsSoapUrl, {
@@ -177,7 +207,7 @@ async function readSgsSoap(seriesNumber: number, endDate: string) {
   });
 }
 
-async function refreshIndex(definition: Definition, now: Date, readIpcaFallback?: () => Promise<unknown>) {
+async function refreshIndex(definition: Definition, now: Date, readers?: IndexReaders) {
   const parts = calendar.formatToParts(now);
   const year = parts.find(part => part.type === "year")!.value;
   const month = parts.find(part => part.type === "month")!.value;
@@ -198,9 +228,9 @@ async function refreshIndex(definition: Definition, now: Date, readIpcaFallback?
             return normalize(await readJson(ipcaSgs.endpoint), ipcaSgs, now, currentMonth, "bcb-bcdata");
           } catch (sgsFailure) {
             const failures = [primaryFailure, fallbackFailure, sgsFailure];
-            if (readIpcaFallback) {
+            if (readers?.readIpcaFallback) {
               try {
-                const payload = await readIpcaFallback();
+                const payload = await readers.readIpcaFallback();
                 return normalize(parseIbgeAggregate(payload, definition.variable), definition, now, currentMonth, "ibge-agregados-banco");
               } catch (databaseFailure) {
                 failures.push(databaseFailure);
@@ -214,25 +244,36 @@ async function refreshIndex(definition: Definition, now: Date, readIpcaFallback?
     }
   }
 
-  let records: unknown;
-  let channel: MonthlyFeed["channel"] = "bcb-bcdata";
-  try {
-    records = await readJson(definition.endpoint);
-  } catch (primaryFailure) {
+  const today = `${currentMonth}-${day}`;
+  const series = definition.seriesNumber;
+  const channels: [MonthlyFeed["channel"], () => Promise<unknown>][] = [];
+  if (readers?.readSgsThroughDatabase) {
+    const read = readers.readSgsThroughDatabase;
+    channels.push(["bcb-odata", async () => parseSgsOData(await read(series, "odata"), series)]);
+  }
+  channels.push(["bcb-odata", async () => parseSgsOData(await readJson(sgsODataEndpoint(series, today)), series)]);
+  if (readers?.readSgsThroughDatabase) {
+    const read = readers.readSgsThroughDatabase;
+    channels.push(["bcb-bcdata", () => read(series, "bcdata")]);
+  }
+  channels.push(["bcb-bcdata", () => readJson(definition.endpoint)]);
+  if (today < sgsSoapEnd) {
+    channels.push(["bcb-soap", () => readSgsSoap(series, [day, month, year].join("/"))]);
+  }
+  const failures: unknown[] = [];
+  for (const [channel, read] of channels) {
     try {
-      records = await readSgsSoap(definition.seriesNumber, [day, month, year].join("/"));
-      channel = "bcb-soap";
-    } catch (fallbackFailure) {
-      throw new AggregateError([primaryFailure, fallbackFailure], "Canais oficiais do SGS indisponíveis");
+      return normalize(await read(), definition, now, currentMonth, channel);
+    } catch (failure) {
+      failures.push(failure);
     }
   }
-  return normalize(records, definition, now, currentMonth, channel);
+  throw new AggregateError(failures, "Canais oficiais do SGS indisponíveis");
 }
 
-export async function loadLegalIndex(id: string, options?: {
+export async function loadLegalIndex(id: string, options?: IndexReaders & {
   force?: boolean;
   observe?: (observation: IndexObservation) => Promise<void>;
-  readIpcaFallback?: () => Promise<unknown>;
 }): Promise<MonthlyFeed> {
   const definition = byId.get(id);
   if (!definition) throw new Error("Série desconhecida");
@@ -242,7 +283,7 @@ export async function loadLegalIndex(id: string, options?: {
   const pending = inFlight.get(id);
   if (pending) return pending;
 
-  const request = refreshIndex(definition, now, options?.readIpcaFallback).then(async (feed) => {
+  const request = refreshIndex(definition, now, options).then(async (feed) => {
     cached.set(id, feed);
     await options?.observe?.({ id, asOf: feed.asOf, last: feed.last, channel: feed.channel });
     return feed;

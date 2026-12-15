@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { brasiliaDate, hubDefaults, hubSettingsSchema, type AdminHubSettings, type HubSettings } from "./hub-settings";
-import { ipcaSgsSource, legalIndexCatalog, type IndexObservation } from "./legal-indices.server";
+import { ipcaSgsSource, legalIndexCatalog, type IndexObservation, type SgsChannel } from "./legal-indices.server";
 
 type SettingsRow = {
   id: number; previous_version: number; settings: unknown; uad_effective_on: string | null;
@@ -15,6 +15,7 @@ type AccountRow = {
   id: string; email: string; name: string; banned_until: string | null;
   has_grant: boolean; grant_details: unknown;
 };
+type OfficialFeedResponse = { state: "pending" | "failed" } | { state: "ready"; payload: unknown };
 type HubDatabase = { public: {
   Tables: {
     hub_settings_versions: {
@@ -26,7 +27,11 @@ type HubDatabase = { public: {
   Functions: {
     read_official_ipca: {
       Args: { p_force: boolean };
-      Returns: { state: "pending" | "failed" } | { state: "ready"; payload: unknown };
+      Returns: OfficialFeedResponse;
+    };
+    read_official_sgs: {
+      Args: { p_series: number; p_channel: SgsChannel; p_force: boolean };
+      Returns: OfficialFeedResponse;
     };
     record_hub_index_check: {
       Args: { p_index_id: string; p_checked_at: string; p_competence: string | null; p_channel: string | null };
@@ -118,14 +123,24 @@ export async function recordIndexObservation(observation: IndexObservation) {
   }
 }
 
-export async function readIpcaThroughDatabase(force = false): Promise<unknown> {
+async function readOfficialFeed(read: (force: boolean) => PromiseLike<{ data: OfficialFeedResponse | null; error: unknown }>, force: boolean): Promise<unknown> {
   for (const delay of [0, 400, 800, 1500, 2000, 2500]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    const { data, error } = await db.rpc("read_official_ipca", { p_force: force && delay === 0 });
-    if (error || !data || data.state === "failed") throw new Error("Consulta ao IBGE pelo banco indisponível");
+    const { data, error } = await read(force && delay === 0);
+    if (error || !data || data.state === "failed") throw new Error("Consulta oficial pelo banco indisponível");
     if (data.state === "ready") return data.payload;
   }
-  throw new Error("Tempo limite na consulta ao IBGE pelo banco");
+  const error = new Error("Tempo limite na consulta oficial pelo banco");
+  error.name = "TimeoutError";
+  throw error;
+}
+
+export function readIpcaThroughDatabase(force = false) {
+  return readOfficialFeed(p_force => db.rpc("read_official_ipca", { p_force }), force);
+}
+
+export function readSgsThroughDatabase(p_series: number, p_channel: SgsChannel, force = false) {
+  return readOfficialFeed(p_force => db.rpc("read_official_sgs", { p_series, p_channel, p_force }), force);
 }
 
 export async function listIndexHealth() {
