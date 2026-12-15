@@ -14,6 +14,12 @@ const legalDebt = (() => {
   const percent = rate => percentage.format(rate * 100) + "%";
   const iso = time => new Date(time).toISOString().slice(0, 10);
   const date = value => value.split("-").reverse().join("/");
+  const monthDate = value => value.slice(0, 7).split("-").reverse().join("/");
+  const monthNumber = time => {
+    const value = new Date(time);
+    return value.getUTCFullYear() * 12 + value.getUTCMonth();
+  };
+  const monthKey = number => iso(Date.UTC(Math.floor(number / 12), number % 12, 1)).slice(0, 7);
   const assert = (condition, text) => { if (!condition) throw new Error(text); };
 
   function timestamp(value, field) {
@@ -70,7 +76,8 @@ const legalDebt = (() => {
   }
 
   function calculate(input) {
-    const end = timestamp(input.end, "A data de atualização");
+    const monthly = input.calculationMode === "drcalc";
+    const end = timestamp(monthly ? input.referenceMonth + "-01" : input.end, "A data de atualização");
     const official = input.index;
     const legal = input.legalInterest;
     const interestRate = legal ? 0 : readRate(input.interestRate, "A taxa de juros");
@@ -80,7 +87,9 @@ const legalDebt = (() => {
     assert(input.method !== "official" || official, "O índice oficial precisa ser consultado antes do cálculo.");
     const series = official ? officialRates(official.feed) : input.method === "series" ? readSeries(input.series) : null;
     const legalRates = legal ? officialRates(legal.feed) : null;
-    const closedMonths = Boolean(official && input.monthlyBasis === "closed");
+    const closedMonths = monthly || Boolean(official && input.monthlyBasis === "closed");
+    assert(!monthly || (!legal && !input.include523 && !input.payments.length),
+      "O critério mensal DrCalc cobre créditos e juros simples. Para Taxa Legal, abatimentos ou art. 523, use o cálculo por data.");
     assert(input.method !== "series" || input.source, "Identifique o índice ou a fonte das taxas mensais.");
     assert(official?.id !== "selic" || (!legal && interestRate === 0),
       "Ao usar a Selic como fator único, selecione juros de 0% e desmarque a Taxa Legal.");
@@ -97,7 +106,8 @@ const legalDebt = (() => {
       };
     });
     const first = Math.min(...credits.map(credit => credit.time));
-    assert(first <= end && credits.every(credit => credit.time <= end), "Há crédito com data posterior à atualização.");
+    assert(credits.every(credit => monthly ? monthNumber(credit.time) <= monthNumber(end) : credit.time <= end),
+      "Há crédito com data posterior à atualização.");
     assert(!official || first >= Date.UTC(1994, 6, 1),
       "Use os índices automáticos apenas para valores em reais com data-base a partir de julho de 1994.");
     assert(!legal || Math.max(first, interestStart) >= Date.UTC(2024, 7, 30),
@@ -140,8 +150,39 @@ const legalDebt = (() => {
         payment: 0, penalty: 0, attorneyFee: 0, balance: balance(), ...details,
       });
     };
+    if (monthly) {
+      const reference = monthNumber(end);
+      const nextMonth = new Date(end);
+      nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+      const reportDate = nextMonth.getTime() - day;
+      for (const credit of credits.sort((a, b) => a.time - b.time)) {
+        original[credit.kind] += credit.amount;
+        outstanding.capital += credit.amount;
+        row(credit.time, credit.label, { original: credit.amount });
+      }
+      for (const credit of credits) {
+        let factor = 1;
+        for (let month = monthNumber(credit.time); month < reference; month++) {
+          const key = monthKey(month);
+          const rate = series ? requiredRate(series, key, official) : fixedRate;
+          if (series) appliedRates.set(key, rate);
+          factor *= 1 + rate;
+        }
+        const capital = Math.round(credit.amount * factor);
+        const months = interestStart === null ? 0
+          : Math.max(0, reference - monthNumber(Math.max(credit.time, interestStart)));
+        const correction = capital - credit.amount;
+        const interest = Math.round(capital * interestRate * months);
+        outstanding.capital += correction;
+        outstanding.interest += interest;
+        totals.correction += correction;
+        totals.interest += interest;
+        row(reportDate, "Atualização de " + credit.label + " (" +
+          date(iso(credit.time)) + "; " + months + " mês(es) de juros)", { correction, interest });
+      }
+    }
     let last = first;
-    for (const event of events) {
+    for (const event of monthly ? [] : events) {
       while (last < event.time && (outstanding.capital > 0 || (legal && outstanding.interest > 0))) {
         const start = new Date(last);
         const nextMonth = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
@@ -226,7 +267,7 @@ const legalDebt = (() => {
     }
     return {
       original, totals, outstanding, rows, balance: balance(), appliedRates, appliedLegalRates,
-      first: iso(first), end: input.end, interestRate, interestStart: input.interestStart,
+      first: iso(first), end: iso(end), monthly, interestRate, interestStart: input.interestStart,
       source: input.source, method: input.method, fixedRate, caseId: input.caseId,
       index: official, legalInterest: legal, closedMonths,
       claimant: input.claimant, defendant: input.defendant, assets: input.assets,
@@ -255,7 +296,11 @@ const legalDebt = (() => {
   }
 
   function criteria(result) {
-    const correction = result.index
+    const correction = result.monthly
+      ? result.method === "none" ? "Sem correção monetária."
+        : (result.index?.label ?? (result.method === "fixed" ? "Taxa fixa de " + percent(result.fixedRate) + " ao mês" : "Série mensal informada")) +
+          ". Fatores acumulados desde a competência de cada crédito até o mês anterior à referência."
+      : result.index
       ? result.index.label + ". " + (result.closedMonths
         ? "Taxas por competência fechada, aplicadas na virada do mês. A competência da data final é excluída."
         : "Taxas proporcionais pelos dias corridos da competência, inclusive no mês final usado.")
@@ -265,7 +310,8 @@ const legalDebt = (() => {
         ? "Taxa fixa de " + percent(result.fixedRate) + " ao mês. Fator composto com mês de 30 dias."
         : "Sem correção monetária.";
     return [
-      ["Data de atualização", date(result.end)],
+      result.monthly ? ["Mês de referência", monthDate(result.end)] : ["Data de atualização", date(result.end)],
+      ...(result.monthly ? [["Critério de cálculo", "Mensal (DrCalc), sem pró-rata."]] : []),
       ["Primeiro termo da correção", date(result.first)],
       ["Correção monetária", correction],
       ...(result.source ? [["Fonte do índice ou critério do título", result.source]] : []),
@@ -274,7 +320,9 @@ const legalDebt = (() => {
           ". Juros simples sobre o capital corrigido, proporcionais aos dias corridos da competência."
         : result.interestRate
         ? percent(result.interestRate) + " ao mês, simples, desde " + date(result.interestStart) +
-          ". Mês de 30 dias sobre o capital atualizado na abertura de cada dia."
+          (result.monthly
+            ? ". Diferença entre as competências × taxa mensal sobre o capital corrigido de cada crédito. O mês de referência é excluído."
+            : ". Mês de 30 dias sobre o capital atualizado na abertura de cada dia.")
         : "Sem juros."],
       ...[result.index, result.legalInterest].filter(Boolean).map(index => [
         "Fonte oficial: " + index.label, index.publisher + " (" + index.code + "). Última competência disponível: " +
@@ -288,7 +336,9 @@ const legalDebt = (() => {
             ? "Base apurada após os abatimentos até essa data. Encargos sem nova incidência de correção e juros neste cálculo."
             : "Encargos ainda não lançados na data da atualização.")
         : "Encargos não selecionados."],
-      ["Arredondamento", "Centavos por intervalo de atualização ou evento. Os créditos entram pelo valor informado e os abatimentos reduzem o saldo na sua data."],
+      ["Arredondamento", result.monthly
+        ? "Capital corrigido e juros arredondados a centavos por crédito, após acumular os fatores mensais."
+        : "Centavos por intervalo de atualização ou evento. Os créditos entram pelo valor informado e os abatimentos reduzem o saldo na sua data."],
     ];
   }
 
@@ -335,5 +385,5 @@ const legalDebt = (() => {
     return "\uFEFF" + records.map(record => record.join(";")).join("\r\n") + "\r\n";
   }
 
-  return { calculate, summary, criteria, identity, csv, money, percent, date, cpc, civilCode, legalRateRule };
+  return { calculate, summary, criteria, identity, csv, money, percent, date, monthDate, cpc, civilCode, legalRateRule };
 })();

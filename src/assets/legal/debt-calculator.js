@@ -28,7 +28,14 @@ function createDebtCalculator() {
       <section class="legal-debt-section" aria-labelledby="debt-params">
         <h3 id="debt-params">Critérios do cálculo</h3>
         <div class="legal-form-grid">
-          <label class="field"><span>Atualizar até</span><input type="date" name="end" value="${today}" required></label>
+          <label class="field legal-full-row"><span>Critério de cálculo</span><select name="calculationMode">
+            <option value="daily">Por data (critério do Hub)</option>
+            <option value="drcalc">Mensal (DrCalc, sem pró-rata)</option></select>
+            <small data-debt-monthly-note hidden>Usa competências fechadas e juros simples sobre o valor corrigido de cada crédito. Para abatimentos, Taxa Legal ou art. 523, use o cálculo por data.</small></label>
+          <label class="field" data-debt-end><span>Atualizar até</span><input type="date" name="end" value="${today}" required></label>
+          <label class="field" data-debt-reference hidden><span>Mês de referência</span>
+            <input type="month" name="referenceMonth" value="${today.slice(0, 7)}" placeholder="AAAA-MM" disabled>
+            <small>A competência de referência fica fora da correção e da contagem de juros.</small></label>
           <label class="field"><span>Correção monetária</span><select name="method">
             <option value="none">Sem correção</option>${officialOptions}
             <optgroup label="Critérios informados"><option value="fixed">Taxa mensal fixa</option>
@@ -143,13 +150,17 @@ function createDebtCalculator() {
   function updateFields() {
     const method = form.elements.namedItem("method").value;
     const index = catalog.get(method);
+    const monthly = form.elements.namedItem("calculationMode").value === "drcalc";
     const useSelic = index?.id === "selic";
     const legalOption = form.elements.namedItem("legalInterest");
     legalOption.disabled = useSelic;
     const useLegal = !useSelic && legalOption.checked;
     form.elements.namedItem("interestRate").disabled = useSelic || useLegal;
     form.elements.namedItem("interestStart").disabled = useSelic;
-    setField("[data-debt-basis]", Boolean(index));
+    setField("[data-debt-end]", !monthly);
+    setField("[data-debt-reference]", monthly);
+    form.querySelector("[data-debt-monthly-note]").hidden = !monthly;
+    setField("[data-debt-basis]", Boolean(index) && !monthly);
     panel.querySelector("[data-debt-source-description]").textContent = index
       ? index.publisher + " · " + index.code + ". Consulta automática ao calcular. " + (useSelic
           ? "Neste modo, a Selic é aplicada como fator único."
@@ -204,7 +215,8 @@ function createDebtCalculator() {
       '" target="_blank" rel="noopener">Resolução CMN nº 5.171/2024</a>');
     report.innerHTML = `<header class="legal-debt-report-head">
       <span class="eyebrow">HUB CENTRALIZADO / CALCULADORAS JURÍDICAS</span><h3>Memória de cálculo judicial</h3>
-      <p>Valores em reais atualizados até ${legalDebt.date(result.end)}.</p></header>
+      <p>${result.monthly ? "Valores em reais. Mês de referência " + legalDebt.monthDate(result.end)
+        : "Valores em reais atualizados até " + legalDebt.date(result.end)}.</p></header>
       <div class="legal-debt-total"><span>Saldo atualizado</span><strong>${legalDebt.money(result.balance)}</strong></div>
       <div class="legal-debt-report-grid">
         <section class="legal-debt-report-section"><h4>Composição do saldo</h4><dl class="legal-debt-summary">
@@ -258,7 +270,8 @@ function createDebtCalculator() {
       const index = catalog.get(get("method"));
       const useLegal = fields.has("legalInterest") && index?.id !== "selic";
       const input = {
-        end: get("end"), method: index ? "official" : get("method"), fixedRate: get("fixedRate"),
+        end: get("end"), calculationMode: get("calculationMode"), referenceMonth: get("referenceMonth"),
+        method: index ? "official" : get("method"), fixedRate: get("fixedRate"),
         series: get("series"), source: get("source"), interestRate: index?.id === "selic" ? "0" : get("interestRate"),
         interestStart: get("interestStart"), paymentOrder: get("paymentOrder"),
         include523: fields.has("include523"), deadline: get("deadline"), caseId: get("caseId"),
@@ -267,8 +280,9 @@ function createDebtCalculator() {
         monthlyBasis: get("monthlyBasis"),
       };
       if (index || useLegal) {
-        if (!input.end || input.credits.some(credit => !credit.date || !credit.value.trim())) {
-          throw new Error("Informe a data de atualização e as datas e valores dos créditos antes de consultar os índices.");
+        const reference = input.calculationMode === "drcalc" ? input.referenceMonth : input.end;
+        if (!reference || input.credits.some(credit => !credit.date || !credit.value.trim())) {
+          throw new Error("Informe a referência da atualização e as datas e valores dos créditos antes de consultar os índices.");
         }
         submit.disabled = true;
         fetchStatus.textContent = "Consultando as séries oficiais…";
@@ -306,7 +320,7 @@ function createDebtCalculator() {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = "memoria-de-calculo-" + snapshot.end + ".csv";
+    link.download = "memoria-de-calculo-" + (snapshot.monthly ? snapshot.end.slice(0, 7) : snapshot.end) + ".csv";
     panel.append(link);
     link.click();
     link.remove();
