@@ -40,7 +40,7 @@ function loadWorkbench(): Promise<Workbench> {
   if (available) return Promise.resolve(available);
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = `${API}?resource=tools&v=20261215-encargos`;
+    script.src = `${API}?resource=tools&v=20261216-mensal`;
     script.onload = () => {
       script.remove();
       const mount = window.mountLegalWorkbench;

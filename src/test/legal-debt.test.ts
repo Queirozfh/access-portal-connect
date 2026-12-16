@@ -95,7 +95,7 @@ describe("atualização de débitos judiciais", () => {
     })).toThrow("Selic como fator único");
   });
 
-  it("reproduz a referência mensal do DrCalc com o IPCA e registra o critério no CSV", () => {
+  it("reproduz o cálculo mensal de referência com o IPCA e registra o critério no CSV", () => {
     const index = feed("ipca", [0.33, 0.7, 0.88, 0.67, 0.58, 0.16, 0.07, -0.32, 0.82, 0.14, 0.36]
       .map((rate, offset) => ["2026-" + String(offset + 1).padStart(2, "0"), rate]));
     const input = {
@@ -103,20 +103,20 @@ describe("atualização de débitos judiciais", () => {
       interestRate: "2", index, include523: false, payments: [],
       credits: [{ date: "2026-01-01", value: "10.000,00", kind: "principal" }],
     };
-    const result = engine.calculate({ ...input, calculationMode: "drcalc" });
+    const result = engine.calculate({ ...input, calculationMode: "monthly" });
     expect(result.outstanding).toMatchObject({ capital: 1040968, interest: 208194 });
     expect(result.balance).toBe(1249162);
     expect(result.rows.at(-1)?.balance).toBe(1249162);
     expect([...result.appliedRates.keys()]).toEqual(index.feed.values.slice(0, 10).map(([month]) => month));
     expect(engine.csv(result)).toContain('"Saldo atualizado";12491,62');
-    expect(engine.csv(result)).toContain('"Critério de cálculo";"Mensal (DrCalc), sem pró-rata."');
+    expect(engine.csv(result)).toContain('"Critério de cálculo";"Mensal, sem pró-rata."');
     expect(engine.calculate(input).balance).toBe(1268441);
-    expect(() => engine.calculate({ ...input, calculationMode: "drcalc", payments: scenario.payments }))
+    expect(() => engine.calculate({ ...input, calculationMode: "monthly", payments: scenario.payments }))
       .toThrow("para abatimentos");
   });
 
   const monthly = {
-    calculationMode: "drcalc", referenceMonth: "2026-03", method: "none", interestRate: "0",
+    calculationMode: "monthly", referenceMonth: "2026-03", method: "none", interestRate: "0",
     credits: [{ date: "2026-01-01", value: "1000,00", kind: "principal" }],
     payments: [],
   };

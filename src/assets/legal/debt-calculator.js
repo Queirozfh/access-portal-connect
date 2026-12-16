@@ -30,7 +30,7 @@ function createDebtCalculator() {
         <div class="legal-form-grid">
           <label class="field legal-full-row"><span>Critério de cálculo</span><select name="calculationMode">
             <option value="daily">Por data (critério do Hub)</option>
-            <option value="drcalc">Mensal (DrCalc)</option></select>
+            <option value="monthly">Mensal</option></select>
             <small data-debt-monthly-note hidden>Configure juros, multa e honorários abaixo. Para lançar abatimentos com data, use o critério do Hub.</small></label>
           <label class="field" data-debt-end><span>Atualizar até</span><input type="date" name="end" value="${today}" required></label>
           <label class="field" data-debt-reference hidden><span>Mês de referência</span>
@@ -185,7 +185,7 @@ function createDebtCalculator() {
     const field = name => form.elements.namedItem(name);
     const method = form.elements.namedItem("method").value;
     const index = catalog.get(method);
-    const monthly = form.elements.namedItem("calculationMode").value === "drcalc";
+    const monthly = form.elements.namedItem("calculationMode").value === "monthly";
     const useSelic = index?.id === "selic";
     const legalOption = form.elements.namedItem("legalInterest");
     setField("[data-debt-legacy-rate]", !monthly && !useSelic);
@@ -319,7 +319,7 @@ function createDebtCalculator() {
       const fields = new FormData(form);
       const get = name => String(fields.get(name) ?? "").trim();
       const index = catalog.get(get("method"));
-      const monthly = get("calculationMode") === "drcalc";
+      const monthly = get("calculationMode") === "monthly";
       const useLegal = !monthly && fields.has("legalInterest") && index?.id !== "selic";
       const input = {
         end: get("end"), calculationMode: get("calculationMode"), referenceMonth: get("referenceMonth"),
@@ -345,7 +345,7 @@ function createDebtCalculator() {
       const historical = monthly && (get("compType") === "historical" || get("moraType") === "historical");
       if (tema && index?.id !== "ipca") throw new Error("Selecione IPCA para calcular a Taxa Legal com o Tema 1368.");
       if (index || useLegal || tema || historical) {
-        const reference = input.calculationMode === "drcalc" ? input.referenceMonth : input.end;
+        const reference = monthly ? input.referenceMonth : input.end;
         if (!reference || input.credits.some(credit => !credit.date || !credit.value.trim())) {
           throw new Error("Informe a referência da atualização e as datas e valores dos créditos antes de consultar os índices.");
         }

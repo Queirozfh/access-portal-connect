@@ -118,7 +118,7 @@ const legalDebt = (() => {
   }
 
   function calculate(input) {
-    const monthly = input.calculationMode === "drcalc";
+    const monthly = input.calculationMode === "monthly";
     const end = timestamp(monthly ? input.referenceMonth + "-01" : input.end, "A data de atualização");
     const official = input.index;
     const legal = input.legalInterest;
@@ -481,8 +481,8 @@ const legalDebt = (() => {
       result.monthly ? ["Mês de referência", monthDate(result.end)] : ["Data de atualização", date(result.end)],
       ...(result.monthly ? [["Critério de cálculo", temporal &&
         [temporal.compensatory, temporal.moratory].some(rule => rule.active && (rule.prorata || rule.type === "stj" || rule.type === "historical"))
-        ? "Mensal (DrCalc), com apropriação proporcional nos juros indicados abaixo."
-        : "Mensal (DrCalc), sem pró-rata."]] : []),
+        ? "Mensal, com apropriação proporcional nos juros indicados abaixo."
+        : "Mensal, sem pró-rata."]] : []),
       ["Primeiro termo da correção", date(result.first)],
       ["Correção monetária", correction],
       ...(result.source ? [["Fonte do índice ou critério do título", result.source]] : []),
