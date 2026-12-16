@@ -103,7 +103,8 @@ describe("Legal access administration", () => {
 
   it("serves only allowlisted index series under a legal session", async () => {
     const fetchStub = vi.fn().mockResolvedValue(Response.json({
-      "@odata.count": 1, value: [{ CodigoSerie: 189, Data: "2024-11-01", Valor: 0.35 }],
+      "@odata.count": 2, value: [{ CodigoSerie: 189, Data: "1994-07-01", Valor: 4.33 },
+        { CodigoSerie: 189, Data: "2024-11-01", Valor: 0.35 }],
     }));
     vi.stubGlobal("fetch", fetchStub);
     try {
@@ -116,7 +117,12 @@ describe("Legal access administration", () => {
       const response = await request("GET", "member", resource);
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toContain("no-store");
-      expect(await response.json()).toMatchObject({ series: [{ id: "igpm", last: "2024-11", values: [["2024-11", 0.35]] }] });
+      const official = (await response.json()).series[0];
+      expect(official).toMatchObject({ id: "igpm", last: "2024-11", values: [["1994-07", 4.33], ["2024-11", 0.35]] });
+      expect(official).not.toHaveProperty("reference");
+      const monthly = await request("GET", "member", resource + "&monthlyReference=igpm");
+      expect(await monthly.json()).toMatchObject({ series: [{ ...official, reference: { "1994-07": 40 } }] });
+      expect(fetchStub).toHaveBeenCalledTimes(1);
       expect(fetchStub.mock.calls[0]?.[0]).toContain("odata/Valores?%24filter=CodigoSerie%20eq%20189");
     } finally {
       vi.unstubAllGlobals();

@@ -232,6 +232,46 @@ describe("atualização de débitos judiciais", () => {
     }
   });
 
+  it("permite comparar a tabela mensal com o SGS e atualiza a memória para impressão", async () => {
+    const panel = new Function("legalIndices", read("debt-engine.js") + read("debt-calculator.js") +
+      "\nreturn createDebtCalculator();")(legalIndexCatalog) as HTMLElement;
+    const original = feed("cdi", [["2026-01", 1.16]]).feed;
+    const fetchStub = vi.fn()
+      .mockResolvedValueOnce(Response.json({ series: [{ ...original, reference: { "2026-01": 1.164156 } }] }))
+      .mockResolvedValueOnce(Response.json({ series: [original] }));
+    vi.stubGlobal("fetch", fetchStub);
+    document.body.append(panel);
+    try {
+      const set = (selector: string, value: string) => {
+        const field = panel.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      set("[name=method]", "cdi");
+      const reference = panel.querySelector<HTMLSelectElement>("[name=referenceSource]")!;
+      expect(reference.disabled).toBe(true);
+      set("[name=calculationMode]", "monthly");
+      expect(reference.disabled).toBe(false);
+      set("[name=referenceMonth]", "2026-02");
+      set("[data-entry-date]", "2026-01-01");
+      set("[data-entry-value]", "10.000,00");
+      const button = panel.querySelector<HTMLButtonElement>("[type=submit]")!;
+      button.click();
+      await vi.waitFor(() => expect(panel.querySelector(".legal-debt-total")?.textContent).toContain("10.116,42"));
+      expect(fetchStub.mock.calls[0]?.[0]).toContain("&monthlyReference=cdi");
+      expect(panel.querySelector("[data-debt-fresh]")?.textContent).toContain("1,164156%1,16%");
+      set("[name=referenceSource]", "official");
+      expect(panel.querySelector("[data-debt-fresh]")).toBeNull();
+      button.click();
+      await vi.waitFor(() => expect(panel.querySelector(".legal-debt-total")?.textContent).toContain("10.116,00"));
+      expect(fetchStub.mock.calls[1]?.[0]).toBe("/api/public/legal?resource=indices&index=cdi");
+      expect(panel.querySelector("[data-debt-fresh]")?.textContent).not.toContain("1,164156%");
+    } finally {
+      panel.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("consulta somente a série selecionada e registra a fonte na memória", async () => {
     new Function(portalScript)();
     document.body.innerHTML = '<main class="legal-portal" data-theme="dark"><div id="auto-test"></div></main>';

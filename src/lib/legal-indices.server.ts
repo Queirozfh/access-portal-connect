@@ -1,3 +1,5 @@
+import { historicalRates } from "./legal-reference-history";
+
 type IndexPurpose = "correction" | "legal-interest";
 type IndexGroup = "Preços e custos" | "Taxas financeiras" | "Juros legais";
 
@@ -38,7 +40,7 @@ const byId = new Map(definitions.map(definition => [definition.id, definition]))
 const ipcaSgs = sgs("ipca", "IPCA", 433, "IBGE via Banco Central");
 export const ipcaSgsSource = { code: ipcaSgs.code, publisher: ipcaSgs.publisher, source: ipcaSgs.source };
 export const legalIndexCatalog = definitions.map(({ id, label, group, purpose, publisher, code, source }) =>
-  ({ id, label, group, purpose, publisher, code, source }));
+  ({ id, label, group, purpose, publisher, code, source, hasReference: Object.hasOwn(historicalRates, id) }));
 
 const freshnessMs = 15 * 60_000;
 const earliestMonth = "1994-07";
@@ -172,9 +174,69 @@ function parseSgsOData(payload: unknown, series: number) {
   });
 }
 
-function sgsODataEndpoint(series: number, today: string) {
-  const filter = `CodigoSerie eq ${series} and Data ge 1994-07-01 and Data le ${today}`;
+function seriesEndpoint(series: number, start: string, end: string) {
+  const filter = `CodigoSerie eq ${series} and Data ge ${start} and Data le ${end}`;
   return `${sgsODataUrl}?%24filter=${encodeURIComponent(filter)}&%24orderby=Data%20asc&%24top=2000&%24count=true`;
+}
+
+// Nova consulta somente quando a série mensal é renovada. Não altera o cache
+// oficial, usado também pelo Admin, pelo cálculo por data e pelos juros legais.
+const referenceCache = new WeakMap<MonthlyFeed, Promise<Record<string, number | null>>>();
+const firstDailyMonth = "2026-12";
+
+async function dailyFactors(series: number, last: string) {
+  const factors = new Map<string, { product: number; count: number }>();
+  // Janelas de cinco anos ficam abaixo do limite de 2.000 observações.
+  for (let year = 2026; year <= Number(last.slice(0, 4)); year += 5) {
+    const start = year === 2026 ? firstDailyMonth + "-01" : year + "-01-01";
+    const end = last.slice(0, 4) > String(year + 4) ? (year + 4) + "-12-31"
+      : new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5)), 0)).toISOString().slice(0, 10);
+    const payload = await readJson(seriesEndpoint(series, start, end));
+    if (!payload || typeof payload !== "object" || !("value" in payload) || !Array.isArray(payload.value)
+      || !("@odata.count" in payload) || payload["@odata.count"] !== payload.value.length
+      || "@odata.nextLink" in payload) throw new Error("Série diária incompleta");
+    let previous = "";
+    for (const row of payload.value) {
+      if (row?.CodigoSerie !== series || typeof row.Data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.Data)
+        || row.Data <= previous || row.Data < start || row.Data > end
+        || new Date(row.Data).toISOString().slice(0, 10) !== row.Data
+        || !Number.isFinite(row.Valor) || row.Valor < 0 || row.Valor > 100) throw new Error("Taxa diária inválida");
+      previous = row.Data;
+      const month = previous.slice(0, 7);
+      const value = factors.get(month) ?? { product: 1, count: 0 };
+      value.product *= 1 + row.Valor / 100;
+      value.count++;
+      factors.set(month, value);
+    }
+  }
+  return factors;
+}
+
+async function buildReference(feed: MonthlyFeed) {
+  const history = historicalRates[feed.id]!;
+  const changes: Record<string, number | null> = {};
+  const daily = feed.id === "selic" ? 11 : feed.id === "cdi" ? 12 : null;
+  const factors = daily && feed.last >= firstDailyMonth
+    ? await dailyFactors(daily, feed.last).catch(() => null) : null;
+  for (const [month, rate] of feed.values) {
+    const pair = history[month];
+    if (pair && rate !== pair[1]) changes[month] = rate === pair[0] ? pair[1] : null;
+    if (feed.id === "selic" && month < "1995-02") changes[month] = null;
+    if (!daily || month < firstDailyMonth) continue;
+    const factor = factors?.get(month);
+    const percent = factor && factor.count >= 15 ? (factor.product - 1) * 100 : NaN;
+    // Nunca completar um mês parcial com zeros ou com a taxa mensal arredondada.
+    if (Number(percent.toFixed(2)) !== rate) changes[month] = null;
+    else if (Number(percent.toFixed(6)) !== rate) changes[month] = Number(percent.toFixed(6));
+  }
+  return changes;
+}
+
+export async function withMonthlyReference(feed: MonthlyFeed) {
+  if (!Object.hasOwn(historicalRates, feed.id)) return feed;
+  const task = referenceCache.get(feed) ?? buildReference(feed);
+  referenceCache.set(feed, task);
+  return { ...feed, reference: await task };
 }
 
 async function readSgsSoap(seriesNumber: number, endDate: string) {
@@ -253,7 +315,7 @@ async function refreshIndex(definition: Definition, now: Date, readers?: IndexRe
     const read = readers.readSgsThroughDatabase;
     channels.push(["bcb-odata", async () => parseSgsOData(await read(series, "odata"), series)]);
   }
-  channels.push(["bcb-odata", async () => parseSgsOData(await readJson(sgsODataEndpoint(series, today)), series)]);
+  channels.push(["bcb-odata", async () => parseSgsOData(await readJson(seriesEndpoint(series, "1994-07-01", today)), series)]);
   if (readers?.readSgsThroughDatabase) {
     const read = readers.readSgsThroughDatabase;
     channels.push(["bcb-bcdata", () => read(series, "bcdata")]);

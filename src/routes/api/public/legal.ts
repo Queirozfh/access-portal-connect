@@ -7,7 +7,7 @@ import { legalAccountEntitlement, legalEntitlement } from "@/lib/legal-entitleme
 import { brasiliaDate, dateField, hubSettingsSchema, mayOpenTool } from "@/lib/hub-settings";
 import { listIndexHealth, readAdminHubSettings, readHubSettings, readIbgeThroughDatabase, readSgsThroughDatabase, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
-import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds } from "@/lib/legal-indices.server";
+import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds, withMonthlyReference } from "@/lib/legal-indices.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
 import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
@@ -154,7 +154,9 @@ export const Route = createFileRoute("/api/public/legal")({
                 }, 503, cookie);
               }
               const series = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
-              return privateJson({ series }, 200, cookie);
+              const reference = url.searchParams.get("monthlyReference");
+              return privateJson({ series: await Promise.all(series.map(feed =>
+                feed.id === reference ? withMonthlyReference(feed) : feed)) }, 200, cookie);
             }
             case "tools":
               return new Response(calculatorBundle, {

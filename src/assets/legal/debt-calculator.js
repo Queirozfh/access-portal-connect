@@ -40,6 +40,12 @@ function createDebtCalculator() {
             <option value="none">Sem correção</option>${officialOptions}
             <optgroup label="Critérios informados"><option value="fixed">Taxa mensal fixa</option>
             <option value="series">Série mensal informada</option></optgroup></select></label>
+          <label class="field legal-full-row" data-debt-reference-source hidden><span>Série de correção</span>
+            <select name="referenceSource" disabled>
+              <option value="reference">Tabela mensal de referência</option>
+              <option value="official">Série oficial sem ajustes</option>
+            </select>
+            <small data-reference-note></small></label>
           <label class="field legal-full-row" data-debt-basis hidden><span>Aplicação do índice mensal</span>
             <select name="monthlyBasis" disabled><option value="closed">Competências fechadas</option>
               <option value="pro-rata">Proporcional aos dias corridos</option></select>
@@ -210,6 +216,11 @@ function createDebtCalculator() {
     field("feeOnFine").disabled = fixedFee;
     form.querySelector("[data-debt-fee-label]").textContent = fixedFee ? "Honorários informados (R$)" : "Honorários informados (%)";
     setField("[data-debt-basis]", Boolean(index) && !monthly);
+    setField("[data-debt-reference-source]", monthly && Boolean(index?.hasReference));
+    panel.querySelector("[data-reference-note]").textContent = field("referenceSource").value === "official"
+      ? "Usa os percentuais mensais publicados na série oficial."
+      : "Há taxas históricas e precisões diferentes da série oficial. Confira as duas colunas na memória." +
+        (useSelic ? " Referência disponível a partir de fevereiro de 1995." : "");
     panel.querySelector("[data-debt-source-description]").textContent = index
       ? index.publisher + " · " + index.code + ". Consulta automática ao calcular. " + (useSelic
           ? "Neste modo, a Selic é aplicada como fator único."
@@ -220,9 +231,10 @@ function createDebtCalculator() {
     setField("[data-debt-deadline]", field("article523").value !== "none");
   }
 
-  async function consult(indices, signal) {
+  async function consult(indices, signal, referenceId) {
     const query = new URLSearchParams({ resource: "indices" });
     indices.forEach(index => query.append("index", index.id));
+    if (referenceId) query.set("monthlyReference", referenceId);
     const response = await fetch("/api/public/legal?" + query, {
       cache: "no-store", credentials: "same-origin", signal, headers: { Accept: "application/json" },
     });
@@ -255,7 +267,8 @@ function createDebtCalculator() {
     const payments = result.rows.filter(row => row.allocations).map(row => [legalDebt.date(row.date), row.description,
       moneyCell(row.informedPayment), moneyCell(row.allocations.capital), moneyCell(row.allocations.interest),
       moneyCell(row.allocations.penalty), moneyCell(row.allocations.attorneyFee), moneyCell(row.excess)]);
-    const indices = Array.from(result.appliedRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
+    const indices = Array.from(result.appliedRates, ([month, rate]) => [month, legalDebt.percent(rate),
+      ...(result.reference ? [legalDebt.percent(result.officialRates.get(month))] : [])]);
     const legalInterest = Array.from(result.appliedLegalRates, ([month, rate]) => [month, legalDebt.percent(rate)]);
     const sources = legalDebt.sources(result).map(index =>
       '<a href="' + escape(index.source) + '" target="_blank" rel="noopener">' + escape(index.label) +
@@ -274,7 +287,8 @@ function createDebtCalculator() {
           ${metadata.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl></section></div>
       ${table("Evolução do saldo", ["Data", "Evento", "Crédito", "Correção", "Juros", "Abatido", "Multa", "Honorários do art. 523", "Saldo"], history)}
       ${payments.length ? table("Distribuição dos abatimentos", ["Data", "Descrição", "Informado", "Capital", "Juros", "Multa", "Honorários do art. 523", "Excedente"], payments) : ""}
-      ${indices.length ? table("Índices utilizados", ["Competência", "Correção mensal"], indices) : ""}
+      ${indices.length ? table("Índices utilizados", result.reference
+        ? ["Competência", "Correção aplicada", "Série oficial"] : ["Competência", "Correção mensal"], indices) : ""}
       ${legalInterest.length ? table("Taxa Legal utilizada", ["Competência", "Juros do mês"], legalInterest) : ""}
       ${result.temporal?.selicRates.size ? table("Selic anterior à Taxa Legal", ["Competência", "Taxa acumulada no mês"],
         Array.from(result.temporal.selicRates, ([month, rate]) => [month, legalDebt.percent(rate)])) : ""}
@@ -330,6 +344,7 @@ function createDebtCalculator() {
         claimant: get("claimant"), defendant: get("defendant"), assets: get("assets"),
         credits: readEntries("credit"), payments: readEntries("payment"),
         monthlyBasis: get("monthlyBasis"),
+        referenceSource: get("referenceSource"),
       };
       if (monthly) input.monthlyCharges = {
         compensatory: { type: get("compType"), rate: get("interestRate"), start: get("interestStart"),
@@ -355,7 +370,8 @@ function createDebtCalculator() {
           credit.date < "2024-08-30" && (!get("moraStart") || get("moraStart") < "2024-08-30"));
         const requested = [...new Set([index, (useLegal || tema || historical) ? catalog.get("taxa-legal") : null,
           needsHistoricalSelic ? catalog.get("selic") : null].filter(Boolean))];
-        const consulted = await consult(requested, controller.signal);
+        const consulted = await consult(requested, controller.signal,
+          monthly && input.referenceSource === "reference" ? index?.id : null);
         if (controller.signal.aborted) return;
         input.index = consulted.find(series => series.id === index?.id);
         const tax = consulted.find(series => series.id === "taxa-legal");

@@ -133,6 +133,8 @@ const legalDebt = (() => {
     const officialRates = feed => new Map(feed.values.map(([month, rate]) => [month, rate / 100]));
     assert(input.method !== "official" || official, "O índice oficial precisa ser consultado antes do cálculo.");
     const series = official ? officialRates(official.feed) : input.method === "series" ? readSeries(input.series) : null;
+    const reference = Boolean(monthly && official?.hasReference && input.referenceSource === "reference");
+    if (reference) assert(official.feed.reference, "Tabela mensal indisponível. Atualize a página ou selecione a série oficial.");
     const legalRates = legal ? officialRates(legal.feed) : null;
     const statutoryRates = input.statutoryIndex ? officialRates(input.statutoryIndex.feed) : null;
     const selicRates = input.historicalSelic ? officialRates(input.historicalSelic.feed) : null;
@@ -207,6 +209,15 @@ const legalDebt = (() => {
         : "Falta a taxa de correção da competência " + month + ".");
       return rates.get(month);
     };
+    const correctionRate = month => {
+      if (!series) return fixedRate;
+      const base = requiredRate(series, month, official);
+      if (!reference || !Object.hasOwn(official.feed.reference, month)) return base;
+      const value = official.feed.reference[month];
+      assert(Number.isFinite(value) && value > -100 && value <= 100,
+        "Sem referência mensal validada para " + month + ". Selecione a série oficial ou confira o período.");
+      return value / 100;
+    };
     const balance = () => outstanding.capital + outstanding.interest + outstanding.penalty + outstanding.attorneyFee +
       (temporal ? temporal.fine + temporal.fee : 0);
     const row = (time, description, details = {}) => {
@@ -228,7 +239,7 @@ const legalDebt = (() => {
         let factor = 1;
         const startMora = Math.max(credit.time, moratory.start ?? credit.time);
         const ordinary = (key, fraction) => {
-          const rate = series ? requiredRate(series, key, official) : fixedRate;
+          const rate = correctionRate(key);
           if (series && record) appliedRates.set(key, rate);
           factor *= (1 + rate) ** fraction;
         };
@@ -306,7 +317,7 @@ const legalDebt = (() => {
         let factor = 1;
         for (let month = monthNumber(credit.time); month < reference; month++) {
           const key = monthKey(month);
-          const rate = series ? requiredRate(series, key, official) : fixedRate;
+          const rate = correctionRate(key);
           if (series) appliedRates.set(key, rate);
           factor *= 1 + rate;
         }
@@ -410,6 +421,7 @@ const legalDebt = (() => {
     }
     return {
       original, totals, outstanding, rows, balance: balance(), appliedRates, appliedLegalRates,
+      reference, officialRates: reference ? series : null,
       first: iso(first), end: iso(end), monthly, interestRate, interestStart: input.interestStart,
       source: input.source, method: input.method, fixedRate, caseId: input.caseId,
       index: official, legalInterest: legal, closedMonths, temporal, article,
@@ -485,6 +497,12 @@ const legalDebt = (() => {
         : "Mensal, sem pró-rata."]] : []),
       ["Primeiro termo da correção", date(result.first)],
       ["Correção monetária", correction],
+      ...(result.reference ? [["Série de correção", "Tabela mensal de referência. " +
+        Array.from(result.appliedRates).filter(([month, rate]) => result.officialRates.get(month) !== rate).length +
+        " competência(s) com taxa diferente da série oficial. Histórico conferido até 11/2026. Compare as colunas de taxas." +
+        (["selic", "cdi"].includes(result.index.id)
+          ? " A partir de 12/2026, fatores diários do SGS " + (result.index.id === "selic" ? "11" : "12") + " acumulados e arredondados a seis casas percentuais." : "")]]
+        : result.monthly && result.index?.hasReference ? [["Série de correção", "Série oficial sem ajustes."]] : []),
       ...(result.source ? [["Fonte do índice ou critério do título", result.source]] : []),
       ...(temporal ? [
         ["Juros compensatórios", describeInterest(temporal.compensatory)],
@@ -560,8 +578,10 @@ const legalDebt = (() => {
       ]),
     ];
     if (result.appliedRates.size) {
-      records.push([], [safeText("Competência"), safeText("Correção mensal (%)")],
-        ...Array.from(result.appliedRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100)]));
+      records.push([], [safeText("Competência"), safeText("Correção mensal (%)"),
+        ...(result.reference ? [safeText("Série oficial (%)")] : [])],
+        ...Array.from(result.appliedRates, ([month, rate]) => [safeText(month), percentage.format(rate * 100),
+          ...(result.reference ? [percentage.format(result.officialRates.get(month) * 100)] : [])]));
     }
     if (result.appliedLegalRates.size) {
       records.push([], [safeText("Competência"), safeText("Taxa Legal mensal (%)")],
