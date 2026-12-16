@@ -61,7 +61,7 @@ export const Route = createFileRoute("/calculadoras-juridicas_/index.html")({
       { title: "Calculadoras Jurídicas • Hub Centralizado" },
       { name: "description", content: "Área de acesso às Calculadoras Jurídicas do Hub Centralizado." },
     ],
-    links: [{ rel: "stylesheet", href: "/legal-portal.css" }, { rel: "stylesheet", href: "/hub.css" }],
+    links: [{ rel: "stylesheet", href: "/legal-portal.css?v=20261216-pdf" }, { rel: "stylesheet", href: "/hub.css" }],
   }),
   component: LegalPortal,
 });

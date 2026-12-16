@@ -412,13 +412,25 @@ fieldset.hub-admin-panel, .hub-admin-fields { border: 0; margin: 0; padding: 0; 
   }
   .legal-debt-report[data-debt-fresh] {
     page: legal-debt; margin: 0; padding: 0; border: 0; background: #fff;
-    font-size: 10pt; print-color-adjust: exact;
+    font-size: 10pt; line-height: 1.4; print-color-adjust: exact;
   }
+  .legal-debt-report[data-debt-fresh] .legal-debt-report-section { margin-bottom: 8px; }
+  .legal-debt-report[data-debt-fresh] dl > div { padding-block: 3px; }
   .legal-debt-report[data-debt-fresh] .legal-debt-scroll { overflow: visible; }
   .legal-debt-report[data-debt-fresh] table { font-size: 9pt; }
+  .legal-debt-report[data-debt-fresh] :is(th, td) { padding-block: 3px; }
   .legal-debt-report[data-debt-fresh] thead { display: table-header-group; }
   .legal-debt-report[data-debt-fresh] :is(tr, .legal-debt-total, dl > div) { break-inside: avoid; }
   .legal-debt-report[data-debt-fresh] :is(h3, h4) { break-after: avoid; }
+  /* Keep the sources with the end of the last table, even for long histories. */
+  .legal-debt-report[data-debt-fresh] > section:last-of-type,
+  .legal-debt-report[data-debt-fresh] > section:last-of-type tbody tr:nth-last-child(-n+2) {
+    break-after: avoid;
+  }
+  .legal-debt-report[data-debt-fresh] .legal-debt-report-footer {
+    break-before: avoid;
+    break-inside: avoid;
+  }
 }
 
 .legal-vehicle-tools .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
