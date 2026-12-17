@@ -49,6 +49,7 @@ export const Route = createFileRoute('/api/public/session')({
     const client = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) return reply({ error: 'Sessão expirada. Entre novamente.' }, 401, clearRefreshCookie());
-    return reply(publicSession(data.session), 200, refreshCookie(data.session.refresh_token));
+    const profile = input['include_profile'] === true ? { userId: data.session.user.id } : {};
+    return reply({ ...publicSession(data.session), ...profile }, 200, refreshCookie(data.session.refresh_token));
   } } },
 });

@@ -143,3 +143,19 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:
 fieldset.case-fields{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px}
 .case-actions{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:420px){.case-fields{grid-template-columns:1fr}}
+
+.storage-status{margin-bottom:16px;color:var(--gold)}
+.storage-status:empty{display:none}
+.li li{flex-wrap:wrap}
+.li .btn{height:34px;padding-inline:10px}
+.up input{display:block;position:absolute;width:1px;height:1px;opacity:0}
+.up:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+
+[hidden]{display:none!important}
+.login{position:static;width:min(420px,calc(100% - 28px));margin:30px auto}
+.login h2{color:var(--gold);font-size:22px}
+.login p,.auth-notice{color:var(--muted);font-size:14px}
+.login form{display:grid;gap:12px}
+.auth-notice{width:min(420px,calc(100% - 28px));margin:16px auto}
+.auth-notice:empty{display:none}
+.profile-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}

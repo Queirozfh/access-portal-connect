@@ -11,18 +11,7 @@ function ico(n,s){return '<svg width="'+(s||13)+'" height="'+(s||13)+'" viewBox=
 
 var FASES=["Em análise","Aguardando prazo","Audiência","Em recurso","Concluído"];
 var AREAS={trabalho:["Trabalho","#6ea8ff"],previdenciario:["Previdenciário","#5fd0b0"],civel:["Cível","#b9a6ff"],criminal:["Criminal","#ff8fa3"]};
-var seq=0;
-function mk(num,t,area,fase,pz,juizo,anx){var s=t.split(" × ");return{id:++seq,num:num,titulo:t,area:area,fase:fase,prazo:pz?{t:pz[0],d:dia(pz[1])}:null,partes:[{papel:"Cliente",nome:s[0]},{papel:"Parte contrária",nome:s[1]}],anexos:anx||["Procuração.pdf"],campos:[{k:"Juízo",v:juizo}]}}
-var P=[
- mk("0000123-45.2026.5.07.0001","Maria S. × Comércio Alfa Ltda.","trabalho","Audiência",["Audiência de instrução",5],"1ª Vara do Trabalho de Fortaleza",["Petição inicial.pdf","Procuração.pdf","CTPS.pdf"]),
- mk("0004567-89.2025.8.06.0001","João P. × Banco Beta S.A.","civel","Aguardando prazo",["Contestação",2],"12ª Vara Cível de Fortaleza"),
- mk("0000321-10.2026.4.05.8100","Carlos M. × INSS","previdenciario","Em análise",["Juntar CNIS",9],"Vara Federal de Fortaleza"),
- mk("0007890-12.2024.8.06.0002","Rafael T. × Ministério Público","criminal","Em recurso",["Razões de apelação",12],"2ª Vara Criminal de Fortaleza"),
- mk("0001111-22.2026.5.07.0003","Ana L. × Transportes Gama","trabalho","Aguardando prazo",["Réplica",1],"3ª Vara do Trabalho de Fortaleza"),
- mk("0009999-33.2025.8.06.0005","Paulo R. × Concessionária Delta","civel","Concluído",null,"5ª Vara Cível de Fortaleza"),
- mk("0002222-44.2026.8.06.0010","Lucas F. × Vara de Execuções Penais","criminal","Em análise",["Cálculo de remição",6],"Vara de Execuções Penais")
-];
-P[0].partes.push({papel:"Testemunha",nome:"Pedro H."});
+var seq=0, P=[];
 function byId(i){return P.filter(function(p){return p.id==i})[0]}
 
 function gen(total,ent,n,st,tipo){
@@ -33,13 +22,7 @@ function gen(total,ent,n,st,tipo){
  var rest=Math.round((total-ent)*100),base=Math.floor(rest/n);
  if(rest>0)for(var i=0;i<n;i++)it.push({rot:(i+1)+"/"+n,venc:addM(s,i),valor:(i===n-1?rest-base*(n-1):base)/100,pago:false});
  return it}
-function pagar(c,k){for(var i=0;i<k;i++)c.parcelas[i].pago=true;return c}
-var HON=[
- pagar({pid:1,cliente:"Maria S.",tipo:"Parcelado",total:6000,parcelas:gen(6000,1000,5,addM(dia(0),-2),"Parcelado")},3),
- pagar({pid:2,cliente:"João P.",tipo:"Parcelado",total:3600,parcelas:gen(3600,0,6,dia(-45),"Parcelado")},1),
- {pid:3,cliente:"Carlos M.",tipo:"Êxito",total:18000,parcelas:gen(18000,0,1,null,"Êxito")},
- pagar({pid:4,cliente:"Rafael T.",tipo:"À vista",total:8000,parcelas:gen(8000,0,1,dia(-10),"À vista")},1)
-];
+var HON=[];
 function statusHon(pid){var cs=HON.filter(function(c){return c.pid===pid});if(!cs.length)return"";var all=true,late=false;
  cs.forEach(function(c){c.parcelas.forEach(function(x){if(!x.pago){all=false;if(x.venc&&x.venc<hoje)late=true}})});
  return late?'<span class="bd red">'+ico("coin")+'Em atraso</span>':all?'<span class="bd ok">'+ico("coin")+'Quitado</span>':'<span class="bd">'+ico("coin")+'A receber</span>'}
@@ -70,6 +53,7 @@ function chips(){
 
 /* ---------- honorários ---------- */
 function formHon(){
+ if (!P.length) return '<p class="vazio">Cadastre um caso para lançar honorários.</p>';
  return'<form class="f" id="fh" data-t="Parcelado"><h3>Novo honorário</h3>'+
  '<label>Processo<select class="in" name="proc">'+P.map(function(p){return'<option value="'+p.id+'">'+esc(p.titulo)+"</option>"}).join("")+"</select></label>"+
  '<label>Forma de recebimento<select class="in" name="tipo"><option>Parcelado</option><option>À vista</option><option>Êxito</option></select></label>'+
@@ -146,6 +130,7 @@ caseForm.addEventListener("submit", event => {
     prazo: date ? { t: deadline, d: new Date(date + "T00:00:00") } : null,
   });
   if (isNew) P.push(p);
+  void saveAgenda();
   caseDialog.close();
   if (isNew) {
     ST.a = "todas";
@@ -160,6 +145,39 @@ caseForm.addEventListener("submit", event => {
   }
 });
 
+const storageStatus = $("#storage-status");
+let attachmentBusy = false;
+
+function storageMessage(message) {
+  storageStatus.textContent = message;
+  const drawerStatus = $(".drawer-storage-status");
+  if (drawerStatus) drawerStatus.textContent = message;
+}
+
+function saveAgenda() {
+  return agendaStorage.save({ cases: P, fees: HON, sequence: seq })
+    .then(() => {
+      storageMessage("");
+      return true;
+    })
+    .catch(error => {
+      storageMessage(error.message || "Não foi possível salvar a agenda.");
+      return false;
+    });
+}
+
+function attachmentList(p) {
+  return '<ul class="li">' + p.anexos.map((attachment, index) => {
+    const example = typeof attachment === "string";
+    const name = esc(example ? attachment : attachment.name);
+    return "<li>" + ico("clip",15) + "<span>" + name +
+      (example ? " (exemplo)" : "") + "</span>" +
+      (example ? "" : '<button class="btn ghost" data-act="download" data-i="' + index + '">Baixar</button>') +
+      '<button class="rm" data-act="rm-anexo" data-i="' + index + '" aria-label="Remover anexo">×</button></li>';
+  }).join("") + '</ul><p class="num">Até ' + agendaStorage.maxFileMegabytes + ' MB por arquivo.</p>' +
+    '<label class="btn ghost up">Anexar arquivos<input type="file" name="anexo" multiple></label>';
+}
+
 function drawer(){
  var p=byId(ST.o);if(!p)return;var a=AREAS[p.area],cs=HON.filter(function(c){return c.pid===p.id});
  var hon=cs.length?cs.map(function(c){var k=c.parcelas.filter(function(x){return x.pago}).length;return'<ul class="li"><li><span class="pap">'+c.tipo+"</span><span>"+BRL.format(c.total)+" · "+k+"/"+c.parcelas.length+" pagas</span></li></ul>"}).join(""):'<p class="num">Nenhum honorário vinculado.</p>';
@@ -167,11 +185,11 @@ function drawer(){
  '<button class="btn ghost" data-act="edit">Editar caso</button>'+
  sec("Andamento",'<select class="in" name="fase" aria-label="Fase">'+FASES.map(function(f){return"<option"+(f===p.fase?" selected":"")+">"+f+"</option>"}).join("")+"</select>"+(p.prazo?'<p class="num">Próximo prazo: '+esc(p.prazo.t)+" · "+fd(p.prazo.d)+"</p>":""))+
  sec("Partes",'<ul class="li">'+p.partes.map(function(x,i){return'<li><span class="pap">'+esc(x.papel)+"</span><span>"+esc(x.nome)+'</span><button class="rm" data-act="rm-parte" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="parte"><select class="in" name="papel"><option>Cliente</option><option>Parte contrária</option><option>Advogado(a) adverso(a)</option><option>Testemunha</option><option>Perito(a)</option><option>Outro</option></select><input class="in" name="nome" placeholder="Nome" required><button class="btn ghost">Adicionar</button></form>')+
- sec("Anexos",'<ul class="li">'+p.anexos.map(function(x,i){return"<li>"+ico("clip",15)+"<span>"+esc(x)+'</span><button class="rm" data-act="rm-anexo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><label class="btn ghost up">Registrar nome de arquivo<input type="file" name="anexo" multiple></label>')+
+ sec("Anexos",'<p class="storage-status drawer-storage-status" role="status">'+esc(storageStatus.textContent)+"</p>"+attachmentList(p))+
  sec("Informações adicionais",'<ul class="li">'+p.campos.map(function(x,i){return'<li><span class="pap">'+esc(x.k)+"</span><span>"+esc(x.v)+'</span><button class="rm" data-act="rm-campo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="campo"><input class="in" name="k" placeholder="Campo (ex.: Juiz)" required><input class="in" name="v" placeholder="Valor" required><button class="btn ghost">Adicionar</button></form>')+
  sec("Honorários",hon+'<button class="btn ghost" data-act="hon">Abrir em Honorários</button>')}
 function openD(id){ST.opener=document.activeElement;ST.o=id;drawer();dr.classList.add("open");$("#scrim").classList.add("open");dr.inert=false;dr.setAttribute("aria-hidden","false");dr.querySelector(".x").focus()}
-function closeD(){if(ST.o===null)return;dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null;if(ST.opener?.isConnected)ST.opener.focus();ST.opener=null}
+function closeD(){if(ST.o===null||attachmentBusy)return;dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null;if(ST.opener?.isConnected)ST.opener.focus();ST.opener=null}
 
 /* ---------- render e eventos ---------- */
 function render(){
@@ -185,31 +203,180 @@ $("#chips").onclick=function(e){var b=e.target.closest(".chip");if(b){ST.a=b.dat
 $("#q").oninput=function(e){ST.q=e.target.value;render()};
 main.addEventListener("click",function(e){
  var k=e.target.closest(".kcard,.pz");if(k){openD(k.dataset.id);return}
- var b=e.target.closest(".ib");if(b){var x=HON[b.dataset.c].parcelas[b.dataset.i];x.pago=!x.pago;fillHon()}});
+ var b=e.target.closest(".ib");if(b){var x=HON[b.dataset.c].parcelas[b.dataset.i];x.pago=!x.pago;void saveAgenda();fillHon()}});
 main.addEventListener("change",function(e){if(e.target.name==="tipo")e.target.form.dataset.t=e.target.value});
 main.addEventListener("submit",function(e){
  e.preventDefault();var f=e.target.elements,p=byId(f.proc.value),tipo=f.tipo.value,total=parseFloat(f.total.value)||0;if(!total)return;
  var ent=Math.min(parseFloat(f.ent.value)||0,total),n=Math.max(1,parseInt(f.n.value)||1),st=f.data.value?new Date(f.data.value+"T00:00:00"):dia(30);
- HON.unshift({pid:p.id,cliente:p.partes[0]?.nome||p.titulo,tipo:tipo,total:total,parcelas:gen(total,ent,n,st,tipo)});e.target.reset();e.target.dataset.t="Parcelado";fillHon()});
+ HON.unshift({pid:p.id,cliente:p.partes[0]?.nome||p.titulo,tipo:tipo,total:total,parcelas:gen(total,ent,n,st,tipo)});e.target.reset();e.target.dataset.t="Parcelado";void saveAgenda();fillHon()});
 main.addEventListener("dragstart",function(e){var c=e.target.closest(".kcard");if(c)e.dataTransfer.setData("text/plain",c.dataset.id)});
 main.addEventListener("dragover",function(e){var c=e.target.closest(".col");if(c){e.preventDefault();c.classList.add("over")}});
 main.addEventListener("dragleave",function(e){var c=e.target.closest(".col");if(c&&!c.contains(e.relatedTarget))c.classList.remove("over")});
-main.addEventListener("drop",function(e){var c=e.target.closest(".col");if(!c)return;e.preventDefault();var p=byId(e.dataTransfer.getData("text/plain"));if(p){p.fase=c.dataset.fase;render()}});
+main.addEventListener("drop",function(e){var c=e.target.closest(".col");if(!c)return;e.preventDefault();var p=byId(e.dataTransfer.getData("text/plain"));if(p){p.fase=c.dataset.fase;void saveAgenda();render()}});
 dr.addEventListener("click",function(e){
  var b=e.target.closest("[data-act]");if(!b)return;var p=byId(ST.o),a=b.dataset.act,i=+b.dataset.i;
  if(a==="edit"){openCaseForm(p);return}
  if(a==="close"){closeD();return}
  if(a==="hon"){closeD();ST.v="honorarios";render();return}
+ if(a==="download"){agendaStorage.download(p.anexos[i]);return}
+ if(a==="rm-anexo"&&attachmentBusy)return;
  if(a==="rm-parte")p.partes.splice(i,1);if(a==="rm-anexo")p.anexos.splice(i,1);if(a==="rm-campo")p.campos.splice(i,1);
+ void saveAgenda();
  drawer();render()});
-dr.addEventListener("change",function(e){var p=byId(ST.o),n=e.target.name;if(n!=="fase"&&n!=="anexo")return;
- if(n==="fase")p.fase=e.target.value;
- if(n==="anexo")Array.prototype.forEach.call(e.target.files,function(f){p.anexos.push(f.name)});
- drawer();render()});
+dr.addEventListener("change", async function(e) {
+  const p = byId(ST.o);
+  const input = e.target;
+  if (input.name === "fase") {
+    p.fase = input.value;
+    void saveAgenda();
+    drawer();
+    render();
+    return;
+  }
+  if (input.name !== "anexo" || attachmentBusy || !input.files.length) return;
+  attachmentBusy = true;
+  const surfaces = [dr, main, $("#bar"), $(".tabs")];
+  surfaces.forEach(surface => { surface.inert = true; });
+  storageMessage("Salvando anexos…");
+  try {
+    const attachments = await Promise.all(Array.from(input.files, agendaStorage.encode));
+    p.anexos.push(...attachments);
+    if (!await saveAgenda()) {
+      p.anexos = p.anexos.filter(attachment => !attachments.includes(attachment));
+    }
+  } catch (error) {
+    storageMessage(error.message);
+  } finally {
+    attachmentBusy = false;
+    surfaces.forEach(surface => { surface.inert = false; });
+    drawer();
+    render();
+  }
+});
 dr.addEventListener("submit",function(e){e.preventDefault();var p=byId(ST.o),f=e.target.elements;
  if(e.target.dataset.f==="parte")p.partes.push({papel:f.papel.value,nome:f.nome.value});
  else p.campos.push({k:f.k.value,v:f.v.value});
+ void saveAgenda();
  drawer();render()});
 $("#scrim").onclick=closeD;
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open)closeD()});
-render();
+const loginPanel = $("#agenda-login");
+const loginForm = $("#agenda-login-form");
+const authNotice = $("#auth-notice");
+const profile = $("#agenda-profile");
+const tabs = $(".tabs");
+let activeUserId;
+let accessToken;
+let sessionCheck;
+let signingOut = false;
+let sessionUnavailable = false;
+
+async function authRequest(path, body, headers = {}) {
+  const response = await fetch("/api/public/" + path, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(data?.error || "Não foi possível acessar sua conta. Tente novamente.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function showLogin(message = "") {
+  profile.hidden = true;
+  tabs.hidden = true;
+  authNotice.textContent = message;
+  loginPanel.hidden = false;
+}
+
+function verifySession() {
+  if (signingOut) return Promise.resolve();
+  sessionCheck ??= (async () => {
+    try {
+      const session = await authRequest("session", { include_profile: true });
+      if (signingOut) return;
+      if (typeof session?.userId !== "string" || !session.userId) throw new Error("A conta não pôde ser identificada.");
+      if (activeUserId && activeUserId !== session.userId) {
+        window.location.reload();
+        return;
+      }
+      accessToken = session.access_token;
+      if (!activeUserId) {
+        const state = await agendaStorage.open(session.userId);
+        if (state) {
+          P = state.cases;
+          HON = state.fees;
+          seq = state.sequence;
+        }
+        activeUserId = session.userId;
+        storageMessage("");
+        render();
+      }
+      if (sessionUnavailable) { window.location.reload(); return; }
+      profile.hidden = false;
+      tabs.hidden = false;
+      tabs.inert = attachmentBusy;
+      loginPanel.hidden = true;
+      authNotice.textContent = "";
+    } catch (error) {
+      if (signingOut) return;
+      sessionUnavailable = Boolean(activeUserId);
+      if (caseDialog.open) caseDialog.close();
+      profile.hidden = true;
+      tabs.hidden = true;
+      dr.hidden = true;
+      $("#scrim").hidden = true;
+      if (activeUserId && [401, 403].includes(error.status)) {
+        window.location.reload();
+        return;
+      }
+      if (!activeUserId) {
+        showLogin(error.status === 401 ? "" : error.message);
+      } else {
+        authNotice.textContent = "Não foi possível confirmar a sessão. Recarregue a página para tentar novamente.";
+      }
+    }
+  })().finally(() => { sessionCheck = undefined; });
+  return sessionCheck;
+}
+
+loginForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const fields = new FormData(loginForm);
+  const button = loginForm.querySelector("button");
+  button.disabled = true;
+  try {
+    await authRequest("register", { action: "login", email: fields.get("email"), password: fields.get("password") });
+    loginForm.reset();
+    await verifySession();
+  } catch (error) {
+    showLogin(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("#agenda-logout").addEventListener("click", async () => {
+  signingOut = true;
+  await sessionCheck;
+  try {
+    await authRequest("logout", {}, { Authorization: "Bearer " + accessToken });
+    window.location.reload();
+  } catch (error) {
+    signingOut = false;
+    storageMessage(error.message);
+  }
+});
+
+window.addEventListener("focus", () => { if (activeUserId) void verifySession(); });
+window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
+setInterval(() => {
+  if (activeUserId && !document.hidden) void verifySession();
+}, 60_000);
+void verifySession();
