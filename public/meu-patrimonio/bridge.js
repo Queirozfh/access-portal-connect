@@ -1106,15 +1106,19 @@ function setupProfileMenu() {
   btn.title = "Perfil";
   btn.onclick = (e) => {
     e.stopPropagation();
-    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div><button data-a="name">✎ Editar nome</button><button data-a="pass">🔑 Alterar senha</button><button data-a="hub">← Voltar ao Hub Centralizado</button><button data-a="out" class="out">⎋ Sair</button>`;
+    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div><button data-a="plan">◇ Meu plano</button><button data-a="settings">⚙ Ajustes</button><button data-a="tutorial">ⓘ Guia e tutorial</button><button data-a="name">✎ Editar nome</button><button data-a="pass">🔑 Alterar senha</button><button data-a="theme">◐ Alternar tema</button><button data-a="hub">← Voltar ao Hub Centralizado</button><button data-a="out" class="out">⎋ Sair</button>`;
     menu.hidden = !menu.hidden;
   };
   menu.onclick = async (e) => {
     let a = e.target.closest("button")?.dataset.a;
     if (!a) return;
     menu.hidden = true;
+    if (a === "plan") setPage("plano");
+    if (a === "settings") setPage("ajustes");
+    if (a === "tutorial") setPage("tutorial");
     if (a === "name") openEditName();
     if (a === "pass") openChangePassword();
+    if (a === "theme") toggleTheme();
     if (a === "hub") {
       await backendWrites.catch(() => {});
       window.location.assign("/");
