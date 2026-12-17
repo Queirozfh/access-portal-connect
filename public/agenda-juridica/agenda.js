@@ -284,7 +284,7 @@ dr.addEventListener("submit",function(e){e.preventDefault();var p=byId(ST.o),f=e
  void saveAgenda();
  drawer();render()});
 $("#scrim").onclick=closeD;
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open&&!$("#admin-dialog").open)closeD()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open)closeD()});
 const loginPanel = $("#agenda-login");
 const loginForm = $("#agenda-login-form");
 const authNotice = $("#auth-notice");
@@ -295,22 +295,13 @@ let accessToken;
 let sessionCheck;
 let signingOut = false;
 let sessionUnavailable = false;
-const adminDialog = $("#admin-dialog");
 const adminButton = $("#agenda-admin");
-const lookupForm = $("#admin-lookup");
-const grantForm = $("#admin-grant");
-const adminStatus = $("#admin-status");
-let targetAccount;
-let adminPending = false;
 
-async function accessRequest(token, email, change) {
-  const query = email ? "?" + new URLSearchParams({ email }) : "";
-  const response = await fetch("/api/public/agenda-access" + query, {
-    method: change ? "PATCH" : "GET",
+async function accessRequest(token) {
+  const response = await fetch("/api/public/agenda-access", {
     credentials: "same-origin",
     cache: "no-store",
-    headers: { Authorization: "Bearer " + token, ...(change && { "Content-Type": "application/json" }) },
-    body: change ? JSON.stringify(change) : undefined,
+    headers: { Authorization: "Bearer " + token },
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
@@ -320,68 +311,6 @@ async function accessRequest(token, email, change) {
   }
   return result;
 }
-
-function displayGrant(account) {
-  targetAccount = account;
-  const statuses = { active: "Acesso liberado", expired: "Liberação vencida", revoked: "Acesso revogado", none: "Aguardando liberação" };
-  const status = account.suspended ? "Conta suspensa" : account.isAdmin ? "Acesso de administrador" : statuses[account.grant.status];
-  adminStatus.textContent = account.email + " · " + status;
-  grantForm.hidden = account.isAdmin || account.suspended;
-  grantForm.elements.validUntil.value = account.grant.validUntil || "";
-  grantForm.elements.reason.value = account.grant.reason || "";
-}
-
-async function updateAdmin(action) {
-  if (adminPending) return;
-  adminPending = true;
-  const buttons = Array.from(adminDialog.querySelectorAll('button[type="submit"]'));
-  buttons.forEach(button => { button.disabled = true; });
-  try {
-    displayGrant(await action());
-  } catch (error) {
-    targetAccount = null;
-    grantForm.hidden = true;
-    adminStatus.textContent = error.message;
-  } finally {
-    adminPending = false;
-    buttons.forEach(button => { button.disabled = false; });
-  }
-}
-
-adminButton.onclick = () => {
-  if (adminPending) return;
-  targetAccount = null;
-  lookupForm.reset();
-  grantForm.hidden = true;
-  adminStatus.textContent = "";
-  adminDialog.showModal();
-};
-$("#admin-close").onclick = () => adminDialog.close();
-lookupForm.elements.email.addEventListener("input", () => {
-  targetAccount = null;
-  grantForm.hidden = true;
-  adminStatus.textContent = "";
-});
-lookupForm.onsubmit = event => {
-  event.preventDefault();
-  const email = lookupForm.elements.email.value.trim();
-  lookupForm.elements.email.readOnly = true;
-  void updateAdmin(() => accessRequest(accessToken, email))
-    .finally(() => { lookupForm.elements.email.readOnly = false; });
-};
-grantForm.onsubmit = event => {
-  event.preventDefault();
-  if (!targetAccount || !event.submitter) return;
-  const change = {
-    email: targetAccount.email,
-    enabled: event.submitter.value === "true",
-    validUntil: grantForm.elements.validUntil.value || null,
-    reason: grantForm.elements.reason.value,
-  };
-  lookupForm.elements.email.readOnly = true;
-  void updateAdmin(() => accessRequest(accessToken, null, change))
-    .finally(() => { lookupForm.elements.email.readOnly = false; });
-};
 
 async function authRequest(path, body, headers = {}) {
   const response = await fetch("/api/public/" + path, {
@@ -404,6 +333,7 @@ function showLogin(message = "") {
   profile.hidden = true;
   tabs.hidden = true;
   authNotice.textContent = message;
+  $("#agenda-switch").hidden = true;
   loginPanel.hidden = false;
 }
 
@@ -427,7 +357,6 @@ function verifySession() {
         throw error;
       }
       adminButton.hidden = !permission.isAdmin;
-      if (!permission.isAdmin && adminDialog.open) adminDialog.close();
       if (!activeUserId) {
         const state = await agendaStorage.open(session.userId);
         if (state) {
@@ -444,12 +373,12 @@ function verifySession() {
       tabs.hidden = false;
       tabs.inert = attachmentBusy;
       loginPanel.hidden = true;
+      $("#agenda-switch").hidden = true;
       authNotice.textContent = "";
     } catch (error) {
       if (signingOut) return;
       sessionUnavailable = Boolean(activeUserId);
       if (caseDialog.open) caseDialog.close();
-      if (adminDialog.open) adminDialog.close();
       profile.hidden = true;
       tabs.hidden = true;
       dr.hidden = true;
@@ -460,6 +389,10 @@ function verifySession() {
       }
       if (!activeUserId) {
         showLogin(error.status === 401 ? "" : error.message);
+        if (accessToken && error.status === 403) {
+          loginPanel.hidden = true;
+          $("#agenda-switch").hidden = false;
+        }
       } else {
         authNotice.textContent = "Não foi possível confirmar a sessão. Recarregue a página para tentar novamente.";
       }
@@ -484,7 +417,7 @@ loginForm.addEventListener("submit", async event => {
   }
 });
 
-$("#agenda-logout").addEventListener("click", async () => {
+async function logoutAgenda() {
   signingOut = true;
   await sessionCheck;
   try {
@@ -492,10 +425,12 @@ $("#agenda-logout").addEventListener("click", async () => {
     window.location.reload();
   } catch (error) {
     signingOut = false;
-    storageMessage(error.message);
+    if (profile.hidden) authNotice.textContent = error.message;
+    else storageMessage(error.message);
   }
-});
-
+}
+$("#agenda-logout").onclick = logoutAgenda;
+$("#agenda-switch button").onclick = logoutAgenda;
 window.addEventListener("focus", () => { if (activeUserId) void verifySession(); });
 window.addEventListener("pageshow", event => { if (event.persisted) window.location.reload(); });
 setInterval(() => {

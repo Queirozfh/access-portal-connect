@@ -13,8 +13,8 @@ type Section = "access" | "settings" | "integrations";
 const statusLabels = { active: "Liberado", expired: "Vencido", revoked: "Revogado", none: "Sem liberação" };
 
 export function LegalAdmin({
-  checkSession, initialSection = "access",
-}: { checkSession: () => void; initialSection?: Section }) {
+  checkSession, initialSection = "access", scope = "calculators",
+}: { checkSession: () => void; initialSection?: Section; scope?: "calculators" | "agenda" }) {
   const [section, setSection] = useState<Section>(initialSection);
   return (
     <section className="card legal-admin" aria-labelledby="legal-admin-title">
@@ -27,14 +27,14 @@ export function LegalAdmin({
           ))}
         </nav>
       </header>
-      {section === "access" && <AccessPanel checkSession={checkSession} />}
+      {section === "access" && <AccessPanel checkSession={checkSession} resource={scope === "agenda" ? "agenda-admin" : "admin"} />}
       {section === "settings" && <HubSettingsPanel checkSession={checkSession} />}
       {section === "integrations" && <IntegrationPanel checkSession={checkSession} />}
     </section>
   );
 }
 
-function AccessPanel({ checkSession }: { checkSession: () => void }) {
+function AccessPanel({ checkSession, resource }: { checkSession: () => void; resource: string }) {
   const [search, setSearch] = useState("");
   const [{ page, query, revision }, setRequest] = useState({ page: 1, query: "", revision: 0 });
   const [data, setData] = useState<UsersPage>();
@@ -46,11 +46,11 @@ function AccessPanel({ checkSession }: { checkSession: () => void }) {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ page: String(page), q: query });
-    void adminRequest<UsersPage>(`admin&${params}`, { signal: controller.signal }, checkSession)
+    void adminRequest<UsersPage>(`${resource}&${params}`, { signal: controller.signal }, checkSession)
       .then(result => { if (!controller.signal.aborted) setData(result); })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(String((cause as Error).message)); });
     return () => controller.abort();
-  }, [page, query, revision, checkSession]);
+  }, [page, query, revision, checkSession, resource]);
 
   function load(nextPage: number, nextQuery = query) {
     setError("");
@@ -67,7 +67,7 @@ function AccessPanel({ checkSession }: { checkSession: () => void }) {
     setNotice("");
     setPending(true);
     try {
-      const { grant } = await adminRequest<{ grant: LegalGrant }>("admin", patchBody({
+      const { grant } = await adminRequest<{ grant: LegalGrant }>(resource, patchBody({
         id: user.id, enabled: !revoke, validUntil: fields.get("validUntil") || null, reason: fields.get("reason"),
       }), checkSession);
       setData(current => current && ({ ...current, users: current.users.map(row => row.id === user.id ? { ...row, grant } : row) }));

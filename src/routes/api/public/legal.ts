@@ -2,13 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { agendaGrant, updateAgendaGrant } from "@/lib/agenda-grants.server";
 import { isSuspended, updateLegalGrant } from "@/lib/legal-grants.server";
 import { legalAccountEntitlement, legalEntitlement } from "@/lib/legal-entitlement";
 import { brasiliaDate, dateField, hubSettingsSchema, mayOpenTool } from "@/lib/hub-settings";
 import { listIndexHealth, readAdminHubSettings, readHubSettings, readIbgeThroughDatabase, readSgsThroughDatabase, recordIndexObservation, saveHubSettings, searchLegalAccounts } from "@/lib/hub-operations.server";
 import { checkLegalAccess, legalAuthClient, legalSessionCookie, readLegalRefresh } from "@/lib/legal-session.server";
 import { indexFailureDetails, legalIndexCatalog, loadLegalIndex, validLegalIndexIds, withMonthlyReference } from "@/lib/legal-indices.server";
-import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
+import { clearRefreshCookie, readRefreshCookie, refreshCookie, rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import laborCalculatorHtml from "@/assets/legal/labor-calculator.html?raw";
 import legalDebtEngine from "@/assets/legal/debt-engine.js?raw";
 import legalDebtCalculator from "@/assets/legal/debt-calculator.js?raw";
@@ -19,39 +20,48 @@ import legalWorkbenchScript from "@/assets/legal/workbench.js?raw";
 
 const calculatorBundle = `(() => {\nconst legalIndices = ${JSON.stringify(legalIndexCatalog)};\n${legalDebtEngine}\n${legalDebtCalculator}\n${legalDeadlineCalendarData}\n${legalDeadlineEngine}\n${legalInssEngine}\n${legalWorkbenchScript}\n})();`;
 
-function privateHeaders(cookie: string) {
-  return { "Cache-Control": "private, no-store, max-age=0", "Set-Cookie": cookie };
+function privateHeaders(cookie?: string) {
+  const headers = new Headers({ "Cache-Control": "private, no-store, max-age=0" });
+  if (cookie) {
+    headers.append("Set-Cookie", cookie);
+    headers.append("Set-Cookie", legalSessionCookie());
+  }
+  return headers;
 }
 
 function privateJson(body: unknown, status: number, cookie?: string) {
-  const headers = { "Cache-Control": "private, no-store, max-age=0", ...(cookie ? { "Set-Cookie": cookie } : {}) };
-  return Response.json(body, { status, headers });
+  return Response.json(body, { status, headers: privateHeaders(cookie) });
 }
 
+function privateContentHeaders(cookie: string, name: string, value: string) {
+  const headers = privateHeaders(cookie);
+  headers.set(name, value);
+  return headers;
+}
 async function withLegalSession(
   request: Request,
   adminOnly: boolean,
   handle: (user: User, isAdmin: boolean, cookie: string) => Response | Promise<Response>,
 ) {
   if (rejectCrossSiteRequest(request)) return privateJson({ error: "Origem inválida." }, 403);
-  const refreshToken = readLegalRefresh(request);
+  const refreshToken = readRefreshCookie(request) || readLegalRefresh(request);
   if (!refreshToken) return privateJson({ error: "Entre para acessar as Calculadoras Jurídicas." }, 401);
   const client = legalAuthClient();
   if (!client) return privateJson({ error: "O acesso jurídico está temporariamente indisponível." }, 503);
 
   const { data, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
   if (error || !data.session || !data.user) {
-    return privateJson({ error: "Sua sessão jurídica expirou. Entre novamente." }, 401, legalSessionCookie());
+    return privateJson({ error: "Sua sessão jurídica expirou. Entre novamente." }, 401, clearRefreshCookie());
   }
 
-  const cookie = legalSessionCookie(data.session.refresh_token);
+  const cookie = refreshCookie(data.session.refresh_token);
   try {
     const access = await checkLegalAccess(client, data.user);
     if (!access.allowed) {
       return privateJson({
         error: access.expired ? "Seu acesso às Calculadoras Jurídicas venceu. Solicite a renovação ao administrador."
           : "Esta conta precisa de liberação individual do administrador.",
-      }, 403, legalSessionCookie());
+      }, 403, cookie);
     }
     if (adminOnly && !access.isAdmin) return privateJson({ error: "Acesso restrito a administradores." }, 403, cookie);
     return await handle(data.user, access.isAdmin, cookie);
@@ -69,7 +79,7 @@ async function legalAdminIds(ids: string[]) {
   return new Set(data.map(({ user_id }) => user_id));
 }
 
-async function listLegalUsers(url: URL, cookie: string) {
+async function listLegalUsers(url: URL, cookie: string, agenda = false) {
   const perPage = 30;
   const page = Number(url.searchParams.get("page") || 1);
   const query = (url.searchParams.get("q") || "").trim();
@@ -82,12 +92,17 @@ async function listLegalUsers(url: URL, cookie: string) {
     if (error) return privateJson({ error: "Não foi possível buscar os usuários." }, 503, cookie);
     const users = data.slice(0, perPage);
     const admins = await legalAdminIds(users.map(row => row.id));
+    const agendaGrants = agenda ? await Promise.all(users.map(async ({ id }) => {
+      const { data, error } = await supabaseAdmin.auth.admin.getUserById(id);
+      if (error && error.status !== 404) throw error;
+      return agendaGrant(data?.user?.app_metadata ?? {});
+    })) : [];
     return privateJson({
       page, nextPage: data.length > perPage ? page + 1 : null,
-      users: users.map(row => ({
+      users: users.map((row, index) => ({
         id: row.id, email: row.email, name: row.name, isAdmin: admins.has(row.id),
         suspended: Boolean(row.banned_until && Date.parse(row.banned_until) > Date.now()),
-        grant: legalEntitlement(row.has_grant, row.grant_details, today),
+        grant: agendaGrants[index] ?? legalEntitlement(row.has_grant, row.grant_details, today),
       })),
     }, 200, cookie);
   }
@@ -102,7 +117,7 @@ async function listLegalUsers(url: URL, cookie: string) {
       id: user.id,
       email: user.email || "",
       name: typeof user.user_metadata?.["name"] === "string" ? user.user_metadata["name"] : "",
-      grant: legalAccountEntitlement(user.app_metadata, today),
+      grant: agenda ? agendaGrant(user.app_metadata) : legalAccountEntitlement(user.app_metadata, today),
       isAdmin: admins.has(user.id),
       suspended: isSuspended(user),
     })),
@@ -119,7 +134,7 @@ const grantChange = z.object({
   validUntil: dateField.nullable().optional(), reason: z.string().trim().min(1).max(400).optional(),
 });
 
-const adminResources = new Set(["admin", "hub-settings", "integrations"]);
+const adminResources = new Set(["admin", "agenda-admin", "agenda-admin-session", "hub-settings", "integrations"]);
 
 export const Route = createFileRoute("/api/public/legal")({
   server: {
@@ -131,6 +146,10 @@ export const Route = createFileRoute("/api/public/legal")({
           switch (resource) {
             case "admin":
               return listLegalUsers(url, cookie);
+            case "agenda-admin":
+              return listLegalUsers(url, cookie, true);
+            case "agenda-admin-session":
+              return privateJson({ isAdmin: true }, 200, cookie);
             case "hub-settings":
               return privateJson(await readAdminHubSettings(), 200, cookie);
             case "integrations":
@@ -160,11 +179,11 @@ export const Route = createFileRoute("/api/public/legal")({
             }
             case "tools":
               return new Response(calculatorBundle, {
-                headers: { ...privateHeaders(cookie), "Content-Type": "text/javascript; charset=utf-8" },
+                headers: privateContentHeaders(cookie, "Content-Type", "text/javascript; charset=utf-8"),
               });
             case "labor":
               if (url.searchParams.get("embed") !== "1") {
-                return new Response(null, { status: 302, headers: { ...privateHeaders(cookie), Location: "/calculadoras-juridicas/index.html" } });
+                return new Response(null, { status: 302, headers: privateContentHeaders(cookie, "Location", "/calculadoras-juridicas/index.html") });
               }
               if (!mayOpenTool((await readHubSettings()).tools.labor, isAdmin)) {
                 return privateJson({ error: "A calculadora trabalhista está indisponível para esta conta." }, 403, cookie);
@@ -172,7 +191,7 @@ export const Route = createFileRoute("/api/public/legal")({
               return new Response(laborCalculatorHtml
                 .replace("__LEGAL_USER_ID__", user.id)
                 .replace("__LEGAL_THEME__", url.searchParams.get("theme") === "light" ? "light" : "dark"), {
-                headers: { ...privateHeaders(cookie), "Content-Type": "text/html; charset=utf-8" },
+                headers: privateContentHeaders(cookie, "Content-Type", "text/html; charset=utf-8"),
               });
             default: {
               const { tools, fees } = await readHubSettings();
@@ -200,6 +219,17 @@ export const Route = createFileRoute("/api/public/legal")({
         const { id, enabled, validUntil, reason } = input.data;
         if (enabled && validUntil && validUntil < brasiliaDate()) {
           return privateJson({ error: "O prazo deve ser hoje ou uma data futura." }, 400, cookie);
+        }
+        if (resource === "agenda-admin") {
+          const { data, error } = await supabaseAdmin.auth.admin.getUserById(id);
+          if (error && error.status !== 404) throw error;
+          if (!data?.user) return privateJson({ error: "Usuário não encontrado." }, 404, cookie);
+          const result = await updateAgendaGrant(actor, data.user, {
+            enabled, validUntil: validUntil ?? null, reason: reason || "Alteração pelo Admin da Agenda Jurídica",
+          });
+          return result.status === 200
+            ? privateJson(result.data, 200, cookie)
+            : privateJson({ error: result.error }, result.status, cookie);
         }
         const result = await updateLegalGrant(actor, id, enabled, reason || "Alteração pelo Admin das Calculadoras Jurídicas", validUntil);
         return result.error
@@ -229,13 +259,13 @@ export const Route = createFileRoute("/api/public/legal")({
         if (rejectCrossSiteRequest(request)) {
           return Response.json({ error: "Origem inválida." }, { status: 403 });
         }
-        const refreshToken = readLegalRefresh(request);
+        const refreshToken = readRefreshCookie(request) || readLegalRefresh(request);
         const client = refreshToken ? legalAuthClient() : null;
         if (client && refreshToken) {
           const { data } = await client.auth.refreshSession({ refresh_token: refreshToken });
           if (data.session) await client.auth.signOut({ scope: "local" });
         }
-        return new Response(null, { status: 204, headers: privateHeaders(legalSessionCookie()) });
+        return new Response(null, { status: 204, headers: privateHeaders(clearRefreshCookie()) });
       },
     },
   },

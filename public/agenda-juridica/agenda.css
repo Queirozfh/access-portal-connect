@@ -160,12 +160,10 @@ fieldset.case-fields{min-width:0;padding:12px;border:1px solid var(--line);borde
 .auth-notice:empty{display:none}
 .profile-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 
-#admin-dialog h2,#admin-dialog form,#admin-status{margin-bottom:14px}
-#admin-status{font-size:14px;color:var(--gold)}
-#admin-status:empty{display:none}
 
 .kcard{cursor:pointer}
 .case-card-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .case-card-actions .btn{min-height:40px;height:auto;padding-inline:10px}
 .case-drag{margin-left:auto;padding:6px;color:var(--muted);cursor:grab}
 .case-drag:active{cursor:grabbing}
+#agenda-admin{text-decoration:none}

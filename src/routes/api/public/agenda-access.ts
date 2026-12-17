@@ -4,11 +4,10 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { portalAuth } from "@/lib/portal-auth.server";
 import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { isSuspended } from "@/lib/legal-grants.server";
-import { legalEntitlement } from "@/lib/legal-entitlement";
+import { agendaAdminRole, agendaGrant, updateAgendaGrant } from "@/lib/agenda-grants.server";
 import { searchLegalAccounts } from "@/lib/hub-operations.server";
-import { brasiliaDate, dateField } from "@/lib/hub-settings";
+import { dateField } from "@/lib/hub-settings";
 
-const grantKey = "legal_agenda_grant";
 const emailField = z.string().trim().toLowerCase().max(255).email();
 const changeField = z.object({
   email: emailField,
@@ -19,19 +18,6 @@ const changeField = z.object({
 
 function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
-}
-
-function agendaGrant(metadata: Record<string, unknown>) {
-  const details = metadata[grantKey];
-  const granted = details != null && typeof details === "object" && "enabled" in details && details.enabled === true;
-  return legalEntitlement(granted, details);
-}
-
-async function roleFor(id: string) {
-  const { data, error } = await supabaseAdmin.from("user_roles")
-    .select("user_id").eq("user_id", id).eq("role", "admin").maybeSingle();
-  if (error) throw error;
-  return Boolean(data);
 }
 
 async function findUser(email: string) {
@@ -73,30 +59,13 @@ async function handle(request: Request) {
     if (!targetEmail.success || (change && !change.success)) return reply({ error: "Confira o e-mail e os dados da liberação." }, 400);
     const target = await findUser(targetEmail.data);
     if (!target) return reply({ error: "Nenhuma conta encontrada com esse e-mail." }, 404);
-    const targetAdmin = await roleFor(target.id);
+    const targetAdmin = await agendaAdminRole(target.id);
     const suspended = isSuspended(target);
     const current = agendaGrant(target.app_metadata);
     if (!change?.success) return reply({ email: target.email, isAdmin: targetAdmin, suspended, grant: current });
 
-    if (targetAdmin) return reply({ error: "Esta conta já tem acesso pela função de administrador." }, 409);
-    const { enabled, reason, validUntil } = change.data;
-    if (enabled && suspended) return reply({ error: "Esta conta está suspensa." }, 409);
-    if (enabled && validUntil && validUntil < brasiliaDate()) return reply({ error: "Informe uma data de hoje em diante." }, 400);
-
-    const details = { enabled, revoked: !enabled, valid_until: enabled ? validUntil : null,
-      reason, changed_at: new Date().toISOString() };
-    const metadata = { [grantKey]: details };
-    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(target.id, { app_metadata: metadata });
-    if (updateError) throw updateError;
-
-    const { error: auditError } = await supabaseAdmin.from("admin_audit_log").insert({
-      actor_user_id: auth.userId, actor_email: auth.user.email || "",
-      target_user_id: target.id, target_email: target.email || "",
-      action: "access.agenda_grant_changed", reason,
-      before_data: { enabled: current.enabled, valid_until: current.validUntil }, after_data: details,
-    });
-    if (auditError) console.error("[agenda] Failed to record access change");
-    return reply({ email: target.email, isAdmin: false, suspended, grant: agendaGrant(metadata) });
+    const result = await updateAgendaGrant(auth.user, target, change.data);
+    return result.status === 200 ? reply(result.data) : reply({ error: result.error }, result.status);
   } catch {
     return reply({ error: "Não foi possível consultar ou atualizar o acesso à Agenda Jurídica." }, 503);
   }

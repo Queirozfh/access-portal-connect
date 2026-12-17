@@ -29,7 +29,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 vi.mock("@/lib/legal-session.server", () => ({
   checkLegalAccess: fixture.legalAccess,
-  legalSessionCookie: (token: string) => `__Secure-hub_legal_refresh=${token}; HttpOnly; Secure; SameSite=Lax`,
+  legalSessionCookie: (token = "") => `__Secure-hub_legal_refresh=${token}; HttpOnly; Secure; SameSite=Lax`,
 }));
 
 type PostHandler = { POST: (context: { request: Request }) => Promise<Response> };
@@ -107,7 +107,7 @@ describe("Cadastro, login e sessão", () => {
     expect(fixture.deleteRecord).toHaveBeenCalledWith("user_subscriptions", "user_id", user.id);
   });
 
-  it("separa a sessão jurídica da financeira e exige liberação jurídica", async () => {
+  it("inicia uma sessão compartilhada após conferir a liberação jurídica", async () => {
     fixture.legalAccess.mockResolvedValueOnce({ allowed: false, expired: false }).mockResolvedValueOnce({ allowed: true, isAdmin: false });
     const body = { ...credentials, action: "login", audience: "legal" };
     const denied = await send(register, body);
@@ -117,7 +117,7 @@ describe("Cadastro, login e sessão", () => {
 
     const allowed = await send(register, body);
     expect(allowed.status).toBe(200);
-    expect(allowed.headers.get("set-cookie")).toMatch(/^__Secure-hub_legal_refresh=/);
+    expect(allowed.headers.get("set-cookie")).toMatch(/^__Host-access_portal_refresh=refresh-fixture/);
     expect(await allowed.json()).toEqual({ ok: true, userId: user.id, isAdmin: false });
   });
 

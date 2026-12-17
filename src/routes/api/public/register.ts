@@ -11,8 +11,13 @@ type AuthRpc = (
 ) => Promise<{ data: any; error: { code?: string; message?: string } | null }>;
 type SupabaseAdminClient = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
-const json = (body: unknown, status = 200, extraHeaders?: HeadersInit) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "Cache-Control": "no-store", ...Object.fromEntries(new Headers(extraHeaders)) } });
+function json(body: unknown, status = 200, extraHeaders?: HeadersInit) {
+  const headers = new Headers(extraHeaders);
+  headers.set("Content-Type", "application/json");
+  headers.set("Cache-Control", "no-store");
+  if (headers.has("Set-Cookie")) headers.append("Set-Cookie", legalSessionCookie());
+  return new Response(JSON.stringify(body), { status, headers });
+}
 async function hashClientIp(ip: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -186,7 +191,7 @@ export const Route = createFileRoute("/api/public/register")({
                 }, 403);
             }
             return json({ ok: true, userId: data.user.id, isAdmin: access.isAdmin }, 200, {
-              "Set-Cookie": legalSessionCookie(data.session.refresh_token),
+              "Set-Cookie": refreshCookie(data.session.refresh_token),
             });
           }
           return json({ ok: true, session: publicSession(data.session) }, 200, { "Set-Cookie": refreshCookie(data.session.refresh_token) });

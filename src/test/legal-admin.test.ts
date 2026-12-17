@@ -73,6 +73,7 @@ describe("Legal access administration", () => {
     vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test-only");
     fixture.member.app_metadata.manual_feature_grants = ["another.feature"];
     fixture.member.app_metadata.legal_calculator_grant = {};
+    Reflect.deleteProperty(fixture.member.app_metadata, "legal_agenda_grant");
     fixture.settings.mockReset().mockResolvedValue(hubDefaults);
     fixture.adminSettings.mockReset().mockResolvedValue({ version: 0, settings: hubDefaults, history: [] });
     fixture.saveSettings.mockReset();
@@ -91,9 +92,41 @@ describe("Legal access administration", () => {
     }));
   });
 
+  it("adopts a legacy legal session and keeps a shared session when legal access is denied", async () => {
+    const migrated = await request("GET", "admin", "");
+    expect(migrated.status).toBe(200);
+    expect(migrated.headers.get("Set-Cookie")).toContain("__Host-access_portal_refresh=admin");
+    expect(migrated.headers.get("Set-Cookie")).toContain("__Secure-hub_legal_refresh=;");
+
+    fixture.refresh.mockResolvedValueOnce({
+      data: { user: fixture.member, session: { refresh_token: "refreshed" } }, error: null,
+    });
+    const denied = await request("GET", "finance", "");
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("Set-Cookie")).toContain("__Host-access_portal_refresh=refreshed");
+  });
+
+  it("uses the same administration flow with independent Agenda grants", async () => {
+    const resource = "?resource=agenda-admin";
+    expect((await request("GET", "member", resource)).status).toBe(403);
+    expect((await request("GET", "finance", "?resource=agenda-admin-session")).status).toBe(200);
+    const listed = await request("GET", "finance", resource);
+    expect(await listed.json()).toMatchObject({
+      users: expect.arrayContaining([expect.objectContaining({ id: fixture.member.id, grant: expect.objectContaining({ enabled: false }) })]),
+    });
+    const granted = await request("PATCH", "finance", resource, true);
+    expect(granted.status).toBe(200);
+    expect(await granted.json()).toMatchObject({ grant: { enabled: true } });
+    expect(fixture.update).toHaveBeenCalledWith(fixture.member.id, {
+      app_metadata: { legal_agenda_grant: expect.objectContaining({ enabled: true }) },
+    });
+    expect(fixture.member.app_metadata.manual_feature_grants).toEqual(["another.feature"]);
+  });
+
   it("requires a legal administrator session to list or change grants", async () => {
     fixture.member.app_metadata.manual_feature_grants.push("legal.calculators");
-    expect((await request("GET", "finance", "?resource=admin")).status).toBe(401);
+    expect((await request("GET", "finance", "?resource=admin")).status).toBe(200);
+    fixture.listUsers.mockClear();
     expect((await request("GET", "member", "?resource=admin")).status).toBe(403);
     expect((await request("PATCH", "member", "?resource=admin", true)).status).toBe(403);
     expect((await request("PATCH", "admin", "?resource=admin", true, "https://other.example.test")).status).toBe(403);
@@ -109,7 +142,7 @@ describe("Legal access administration", () => {
     vi.stubGlobal("fetch", fetchStub);
     try {
       const resource = "?resource=indices&index=igpm";
-      expect((await request("GET", "finance", resource)).status).toBe(401);
+      expect((await request("GET", "finance", "?resource=indices&index=outside")).status).toBe(400);
       expect((await request("GET", "member", resource)).status).toBe(403);
       expect((await request("GET", "admin", "?resource=indices&index=other")).status).toBe(400);
       expect(fetchStub).not.toHaveBeenCalled();
@@ -135,7 +168,7 @@ describe("Legal access administration", () => {
     expect(list.headers.get("cache-control")).toContain("no-store");
     expect(await list.json()).toMatchObject({ users: [
       { id: fixture.admin.id, isAdmin: true },
-      { id: fixture.member.id, grant: { enabled: false }, isAdmin: false },
+      { id: fixture.member.id, grant: expect.objectContaining({ enabled: false }), isAdmin: false },
     ] });
     expect((await request("GET", "member", "")).status).toBe(403);
     expect(await (await request("PATCH", "admin", "?resource=admin", true)).json()).toMatchObject({ enabled: true });

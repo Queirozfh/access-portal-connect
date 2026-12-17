@@ -76,6 +76,7 @@ function LegalPortal() {
   const [notice, setNotice] = useState("");
   const [workbenchLoading, setWorkbenchLoading] = useState(false);
   const [error, setError] = useState("");
+  const [accessDenied, setAccessDenied] = useState(false);
   const mountPoint = useRef<HTMLDivElement>(null);
   const sessionCheck = useRef<Promise<LegalSession> | undefined>(undefined);
   const userId = session?.userId;
@@ -90,7 +91,10 @@ function LegalPortal() {
       .then((current) => { if (!controller.signal.aborted) setSession(current); })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
-        if (cause instanceof LegalAccessError && cause.status === 401) return;
+        if (cause instanceof LegalAccessError) {
+          if (cause.status === 401) return;
+          if (cause.status === 403) setAccessDenied(true);
+        }
         setError(cause instanceof Error ? cause.message : "Não foi possível consultar sua sessão jurídica.");
       })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
@@ -108,6 +112,7 @@ function LegalPortal() {
     } catch (cause) {
       if (cause instanceof LegalAccessError && [401, 403].includes(cause.status)) {
         setSession(undefined);
+        setAccessDenied(cause.status === 403);
         setShowAdmin(false);
         setError(cause.message);
       }
@@ -222,6 +227,7 @@ function LegalPortal() {
       const response = await fetch(API, { method: "POST", credentials: "same-origin", cache: "no-store" });
       if (!response.ok) throw new Error("Não foi possível encerrar a sessão jurídica. Tente novamente.");
       setSession(undefined);
+      setAccessDenied(false);
       setShowAdmin(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível encerrar a sessão.");
@@ -272,7 +278,12 @@ function LegalPortal() {
           <span className="legal-brand-mark" aria-hidden="true">⚖</span>
           <h1 id="legal-title">Calculadoras Jurídicas</h1>
           <p>Use sua conta do Hub Centralizado. O acesso às calculadoras depende de liberação do administrador ou pagamento.</p>
-          {checking ? <p role="status">Conferindo sua sessão…</p> : (
+          {checking ? <p role="status">Conferindo sua sessão…</p> : accessDenied ? (
+            <>
+              <p className="legal-error" role="alert">{error}</p>
+              <button type="button" className="btn secondary" disabled={busy} onClick={() => void leave()}>Trocar de conta no Hub</button>
+            </>
+          ) : (
             <form method="post" onSubmit={(event) => void enter(event)}>
               {error && <p className="legal-error" role="alert">{error}</p>}
               {notice && <p className="notice" role="status">{notice}</p>}
