@@ -48,6 +48,7 @@ let db = emptyState(),
   expensePeriod = "month",
   expensePerson = "",
   expenseCategory = "",
+  expenseCard = "",
   timelinePerson = "",
   activeSub = "contas",
   backendSyncEnabled = false,
@@ -446,12 +447,12 @@ function expensesPage() {
     periodItems = expensePeriod === "month" ? monthly : all,
     personItems = expensePerson
       ? periodItems.filter(
-          (x) => (x.person || ownerName()) === expensePerson && (!expenseCategory || x.category === expenseCategory),
+          (x) => (x.person || ownerName()) === expensePerson && (!expenseCategory || x.category === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard),
         )
       : [],
     personTotal = personItems.reduce((s, x) => s + Number(x.amount || 0), 0),
     personScopeTotal = periodItems
-      .filter((x) => !expenseCategory || x.category === expenseCategory)
+      .filter((x) => (!expenseCategory || x.category === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard))
       .reduce((s, x) => s + Number(x.amount || 0), 0);
   let people = [...new Set([...db.people, ...all.map((x) => x.person).filter(Boolean)])],
     categories = [...new Set([...db.categories, ...all.map((x) => x.category).filter(Boolean)])];
@@ -459,6 +460,7 @@ function expensesPage() {
       (x) =>
         (!expensePerson || x.person === expensePerson) &&
         (!expenseCategory || x.category === expenseCategory) &&
+        (!expenseCard || String(x.cardId || "") === expenseCard) &&
         (!filterText ||
           `${x.name} ${x.category || ""} ${x.person || ""}`.toLowerCase().includes(filterText.toLowerCase())),
     ),
@@ -472,7 +474,8 @@ function expensesPage() {
       .sort((a, b) => Number(a.ord) - Number(b.ord));
   let chip = (type, value, label, active) =>
     `<button class="expense-chip ${active ? "active" : ""}" data-expense-filter="${type}" data-value="${esc(value)}">${label}</button>`;
-  return `<section class="card expense-overview"><div class="expense-intro"><span class="expense-icon">♧</span><div><h2>Compras, parcelas e assinaturas</h2><p>Cadastre cada item uma vez. Os meses seguintes aparecem sozinhos.</p></div></div><div class="expense-summary">Em ${monthLabel(selected())}: <strong>${money(total)}</strong> em itens, sendo <strong>${money(mine)}</strong> seus e <strong>${money(third)}</strong> de terceiros.<button class="btn primary" data-action="add-expense">＋ Novo item</button></div><div class="expense-filter-row">${chip("period", "month", "Neste mês", expensePeriod === "month")}${chip("period", "all", "Todos os itens", expensePeriod === "all")}${people.map((p) => chip("person", p, esc(p), expensePerson === p)).join("")}</div><div class="expense-filter-row categories">${chip("category", "", "Todas as categorias", !expenseCategory)}${categories.map((c) => chip("category", c, esc(c), expenseCategory === c)).join("")}</div>${expensePerson ? `<div class="expense-person-consolidated"><strong>Consolidado de ${esc(expensePerson)}: ${money(personTotal)}</strong><span>${personItems.length} lançamento(s) · ${personScopeTotal ? ((100 * personTotal) / personScopeTotal).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "0,0"}% do total ${expensePeriod === "month" ? "do mês" : "dos períodos selecionados"}</span></div>` : ""}<div class="section-head expense-search"><div><h2>${expensePeriod === "month" ? "Despesas do mês" : "Todos os itens"}</h2><p>${arr.length} lançamento(s) · sua parte ${money(arr.filter((x) => (x.person || ownerName()) === ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0))}</p></div><div class="filters"><input id="searchRows" placeholder="Buscar item" value="${esc(filterText)}"></div></div><div class="subtabs installment-status-tabs" role="tablist" aria-label="Filtrar despesas por situação"><button type="button" class="${expenseStatusFilter === "pending" ? "active" : ""}" data-action="expense-status" data-id="pending" role="tab" aria-selected="${expenseStatusFilter === "pending"}">Pendentes <span>${pendingExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "paid" ? "active" : ""}" data-action="expense-status" data-id="paid" role="tab" aria-selected="${expenseStatusFilter === "paid"}">Pagos <span>${paidExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "all" ? "active" : ""}" data-action="expense-status" data-id="all" role="tab" aria-selected="${expenseStatusFilter === "all"}">Todos <span>${statusBase.length}</span></button></div><div id="listTable">${itemsTable(arr, false, true, true)}</div></section>`;
+  const cardFilter = `<select id="expenseCardFilter" aria-label="Filtrar despesas por cartão"><option value="">Todos os cartões</option>${(db.cards || []).map((card) => `<option value="${esc(card.id)}" ${expenseCard === String(card.id) ? "selected" : ""}>${esc(card.name)}</option>`).join("")}</select>`;
+  return `<section class="card expense-overview"><div class="expense-intro"><span class="expense-icon">♧</span><div><h2>Compras, parcelas e assinaturas</h2><p>Cadastre cada item uma vez. Os meses seguintes aparecem sozinhos.</p></div></div><div class="expense-summary">Em ${monthLabel(selected())}: <strong>${money(total)}</strong> em itens, sendo <strong>${money(mine)}</strong> seus e <strong>${money(third)}</strong> de terceiros.<button class="btn primary" data-action="add-expense">＋ Novo item</button></div><div class="expense-filter-row">${chip("period", "month", "Neste mês", expensePeriod === "month")}${chip("period", "all", "Todos os itens", expensePeriod === "all")}${people.map((p) => chip("person", p, esc(p), expensePerson === p)).join("")}</div><div class="expense-filter-row categories">${chip("category", "", "Todas as categorias", !expenseCategory)}${categories.map((c) => chip("category", c, esc(c), expenseCategory === c)).join("")}</div>${expensePerson ? `<div class="expense-person-consolidated"><strong>Consolidado de ${esc(expensePerson)}: ${money(personTotal)}</strong><span>${personItems.length} lançamento(s) · ${personScopeTotal ? ((100 * personTotal) / personScopeTotal).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "0,0"}% do total ${expensePeriod === "month" ? "do mês" : "dos períodos selecionados"}</span></div>` : ""}<div class="section-head expense-search"><div><h2>${expensePeriod === "month" ? "Despesas do mês" : "Todos os itens"}</h2><p>${arr.length} lançamento(s) · sua parte ${money(arr.filter((x) => (x.person || ownerName()) === ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0))}</p></div><div class="filters"><input id="searchRows" placeholder="Buscar item" value="${esc(filterText)}">${cardFilter}</div></div><div class="subtabs installment-status-tabs" role="tablist" aria-label="Filtrar despesas por situação"><button type="button" class="${expenseStatusFilter === "pending" ? "active" : ""}" data-action="expense-status" data-id="pending" role="tab" aria-selected="${expenseStatusFilter === "pending"}">Pendentes <span>${pendingExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "paid" ? "active" : ""}" data-action="expense-status" data-id="paid" role="tab" aria-selected="${expenseStatusFilter === "paid"}">Pagos <span>${paidExpenseCount}</span></button><button type="button" class="${expenseStatusFilter === "all" ? "active" : ""}" data-action="expense-status" data-id="all" role="tab" aria-selected="${expenseStatusFilter === "all"}">Todos <span>${statusBase.length}</span></button></div><div id="listTable">${itemsTable(arr, false, true, true)}</div></section>`;
 }
 function budgetPage() {
   const month = selected();
@@ -1184,6 +1187,13 @@ function bindPage() {
         next.focus();
         next.setSelectionRange(start, end);
       }
+    };
+  let expenseCardFilter = document.querySelector("#expenseCardFilter");
+  if (expenseCardFilter)
+    expenseCardFilter.onchange = () => {
+      expenseCard = expenseCardFilter.value;
+      selectedItemIds.clear();
+      render();
     };
   let f = document.querySelector("#categoryFilter");
   if (f)
