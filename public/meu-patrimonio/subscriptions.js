@@ -537,6 +537,7 @@ function adminUserDashboardMarkup() {
     <p class="admin-customer-invite-note">O convite cria uma conta própria no nível 1; escolha o usuário abaixo para ver e administrar tudo num só lugar.</p>
     <div class="admin-user-picker"><label class="field"><span>Buscar usuário</span><input id="adminUserSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail" value="${esc(adminUserDashboardSearch)}"></label><label class="field"><span>Selecionar perfil</span><select id="adminUserSelect" aria-label="Selecionar usuário"></select></label></div>
     <p class="admin-user-picker-meta" id="adminUserPickerMeta" aria-live="polite"></p>
+    <div class="admin-own-data-shortcut"><span>Precisa importar ou restaurar o seu próprio backup?</span><button type="button" class="btn secondary" data-admin-open-own-data>Abrir meus dados</button></div>
     <div id="adminUserProfile"><div class="empty">Carregando perfis…</div></div>`;
 }
 
@@ -1093,6 +1094,11 @@ document.addEventListener(
 );
 
 document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-admin-open-own-data]")) {
+    activateAdminTab("access");
+    document.querySelector("#importFile")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   if (event.target.closest("[data-admin-go-users]")) {
     activateAdminTab("users");
     return;
