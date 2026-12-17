@@ -1,13 +1,3 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agenda Jurídica | Hub Centralizado</title>
-<link rel="icon" href="/hub-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./agenda.css">
-</head>
-<body>
 <header class="hd"><div class="hd-in">
   <div class="brand">
     <img class="logo" src="/hub-icon.svg" alt="" width="44" height="44">
@@ -31,7 +21,7 @@
 <p class="auth-notice" id="auth-notice" role="status">Conferindo sua sessão…</p>
 <div class="auth-notice" id="agenda-switch" hidden><button class="btn ghost" type="button">Trocar de conta no Hub</button></div>
 <div class="wrap" id="agenda-profile" hidden>
-  <div class="profile-bar"><p class="num">Os dados desta conta ficam neste navegador.</p><div class="case-actions"><a class="btn ghost" id="agenda-admin" href="/agenda-juridica/admin" hidden>Admin</a><button class="btn ghost" id="agenda-logout" type="button">Sair</button></div></div>
+  <div class="profile-bar"><p class="num">Os dados desta conta ficam neste navegador.</p><div class="case-actions"><button class="btn ghost" id="agenda-admin" type="button" hidden>Admin</button><button class="btn ghost" id="agenda-logout" type="button">Sair</button></div></div>
   <p class="storage-status" id="storage-status" role="status">Carregando a agenda…</p>
   <div class="bar" id="bar" hidden><div class="chips" id="chips"></div><input class="in" id="q" type="search" placeholder="Buscar processo ou parte" aria-label="Buscar"><button class="btn" id="novo-caso" type="button">Novo caso</button></div>
   <main id="main"></main>
@@ -59,7 +49,3 @@
     </div>
   </form>
 </dialog>
-<script src="./agenda-storage.js" defer></script>
-<script src="./agenda.js" defer></script>
-</body>
-</html>

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculadorasJuridicasRouteImport } from './routes/calculadoras-juridicas'
 import { Route as AgendaJuridicaAdminRouteImport } from './routes/agenda-juridica_.admin'
+import { Route as AgendaJuridicaIndexDothtmlRouteImport } from './routes/agenda-juridica_.index[.]html'
 import { Route as CalculadorasJuridicasIndexDothtmlRouteImport } from './routes/calculadoras-juridicas_.index[.]html'
 import { Route as ApiPublicAdminUsersRouteImport } from './routes/api/public/admin-users'
 import { Route as ApiPublicAgendaAccessRouteImport } from './routes/api/public/agenda-access'
@@ -46,6 +47,12 @@ const AgendaJuridicaAdminRoute = AgendaJuridicaAdminRouteImport.update({
   path: '/agenda-juridica/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgendaJuridicaIndexDothtmlRoute =
+  AgendaJuridicaIndexDothtmlRouteImport.update({
+    id: '/agenda-juridica_/index.html',
+    path: '/agenda-juridica/index.html',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CalculadorasJuridicasIndexDothtmlRoute =
   CalculadorasJuridicasIndexDothtmlRouteImport.update({
     id: '/calculadoras-juridicas_/index.html',
@@ -147,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/agenda-juridica/admin': typeof AgendaJuridicaAdminRoute
+  '/agenda-juridica/index.html': typeof AgendaJuridicaIndexDothtmlRoute
   '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
@@ -170,6 +178,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/agenda-juridica/admin': typeof AgendaJuridicaAdminRoute
+  '/agenda-juridica/index.html': typeof AgendaJuridicaIndexDothtmlRoute
   '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
@@ -194,6 +203,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/agenda-juridica_/admin': typeof AgendaJuridicaAdminRoute
+  '/agenda-juridica_/index.html': typeof AgendaJuridicaIndexDothtmlRoute
   '/calculadoras-juridicas_/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
   '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/'
     | '/calculadoras-juridicas'
     | '/agenda-juridica/admin'
+    | '/agenda-juridica/index.html'
     | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
     | '/api/public/agenda-access'
@@ -242,6 +253,7 @@ export interface FileRouteTypes {
     | '/'
     | '/calculadoras-juridicas'
     | '/agenda-juridica/admin'
+    | '/agenda-juridica/index.html'
     | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
     | '/api/public/agenda-access'
@@ -265,6 +277,7 @@ export interface FileRouteTypes {
     | '/'
     | '/calculadoras-juridicas'
     | '/agenda-juridica_/admin'
+    | '/agenda-juridica_/index.html'
     | '/calculadoras-juridicas_/index.html'
     | '/api/public/admin-users'
     | '/api/public/agenda-access'
@@ -289,6 +302,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalculadorasJuridicasRoute: typeof CalculadorasJuridicasRoute
   AgendaJuridicaAdminRoute: typeof AgendaJuridicaAdminRoute
+  AgendaJuridicaIndexDothtmlRoute: typeof AgendaJuridicaIndexDothtmlRoute
   CalculadorasJuridicasIndexDothtmlRoute: typeof CalculadorasJuridicasIndexDothtmlRoute
   ApiPublicAdminUsersRoute: typeof ApiPublicAdminUsersRoute
   ApiPublicAgendaAccessRoute: typeof ApiPublicAgendaAccessRoute
@@ -330,6 +344,13 @@ declare module '@tanstack/react-router' {
       path: '/agenda-juridica/admin'
       fullPath: '/agenda-juridica/admin'
       preLoaderRoute: typeof AgendaJuridicaAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agenda-juridica_/index.html': {
+      id: '/agenda-juridica_/index.html'
+      path: '/agenda-juridica/index.html'
+      fullPath: '/agenda-juridica/index.html'
+      preLoaderRoute: typeof AgendaJuridicaIndexDothtmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/calculadoras-juridicas_/index.html': {
@@ -465,6 +486,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalculadorasJuridicasRoute: CalculadorasJuridicasRoute,
   AgendaJuridicaAdminRoute: AgendaJuridicaAdminRoute,
+  AgendaJuridicaIndexDothtmlRoute: AgendaJuridicaIndexDothtmlRoute,
   CalculadorasJuridicasIndexDothtmlRoute:
     CalculadorasJuridicasIndexDothtmlRoute,
   ApiPublicAdminUsersRoute: ApiPublicAdminUsersRoute,

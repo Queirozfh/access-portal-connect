@@ -1,6 +1,7 @@
-:root{--navy:#171717;--gold:#d9bb76;--bg:#101010;--card:#1c1c1c;--col:#161616;--tile:#262523;--line:#494744;--text:#f3efe7;--muted:#c3beb5;--cream:#382c19;--red:#ffafa7;--ok:#a7e4bc;color-scheme:dark}
+.agenda-workspace {
+&{--navy:#171717;--gold:#d9bb76;--bg:#101010;--card:#1c1c1c;--col:#161616;--tile:#262523;--line:#494744;--text:#f3efe7;--muted:#c3beb5;--cream:#382c19;--red:#ffafa7;--ok:#a7e4bc;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+&{min-height:100dvh;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
 button,input,select{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -166,4 +167,4 @@ fieldset.case-fields{min-width:0;padding:12px;border:1px solid var(--line);borde
 .case-card-actions .btn{min-height:40px;height:auto;padding-inline:10px}
 .case-drag{margin-left:auto;padding:6px;color:var(--muted);cursor:grab}
 .case-drag:active{cursor:grabbing}
-#agenda-admin{text-decoration:none}
+}

@@ -1,4 +1,4 @@
-const agendaStorage = (() => {
+export function createAgendaStorage() {
   const maxFileMegabytes = 2;
   const maxFileBytes = maxFileMegabytes * 1024 * 1024;
   let database;
@@ -80,5 +80,5 @@ const agendaStorage = (() => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return { open, save, encode, download, maxFileMegabytes };
-})();
+  return { open, save, encode, download, maxFileMegabytes, close: () => { void writes.then(() => database?.close()); } };
+}
