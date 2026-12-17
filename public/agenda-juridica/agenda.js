@@ -99,8 +99,8 @@ function drawer(){
  sec("Anexos",'<ul class="li">'+p.anexos.map(function(x,i){return"<li>"+ico("clip",15)+"<span>"+esc(x)+'</span><button class="rm" data-act="rm-anexo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><label class="btn ghost up">Registrar nome de arquivo<input type="file" name="anexo" multiple></label>')+
  sec("Informações adicionais",'<ul class="li">'+p.campos.map(function(x,i){return'<li><span class="pap">'+esc(x.k)+"</span><span>"+esc(x.v)+'</span><button class="rm" data-act="rm-campo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="campo"><input class="in" name="k" placeholder="Campo (ex.: Juiz)" required><input class="in" name="v" placeholder="Valor" required><button class="btn ghost">Adicionar</button></form>')+
  sec("Honorários",hon+'<button class="btn ghost" data-act="hon">Abrir em Honorários</button>')}
-function openD(id){ST.o=id;drawer();dr.classList.add("open");$("#scrim").classList.add("open");dr.inert=false;dr.setAttribute("aria-hidden","false");dr.querySelector(".x").focus()}
-function closeD(){dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null}
+function openD(id){ST.opener=document.activeElement;ST.o=id;drawer();dr.classList.add("open");$("#scrim").classList.add("open");dr.inert=false;dr.setAttribute("aria-hidden","false");dr.querySelector(".x").focus()}
+function closeD(){if(ST.o===null)return;dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null;if(ST.opener?.isConnected)ST.opener.focus();ST.opener=null}
 
 /* ---------- render e eventos ---------- */
 function render(){
