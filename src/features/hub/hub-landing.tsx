@@ -1,8 +1,8 @@
-import { Building2, ChartNoAxesCombined, Scale, Wallet } from "lucide-react";
+import { Building2, CalendarDays, Scale, Wallet } from "lucide-react";
 import { hubSystems, type HubSettings } from "@/lib/hub-settings";
 
 export type LandingSettings = Pick<HubSettings, "homeTitle" | "tagline" | "introduction" | "notice" | "supportUrl" | "descriptions">;
-const icons = { finance: Wallet, legal: Scale, business: Building2, intelligence: ChartNoAxesCombined };
+const icons = { finance: Wallet, legal: Scale, business: Building2, agenda: CalendarDays };
 const systemIds = Object.keys(hubSystems) as (keyof typeof hubSystems)[];
 
 export function HubLanding({ settings, preview = false }: { settings: LandingSettings; preview?: boolean }) {

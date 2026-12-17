@@ -4,7 +4,7 @@ export const hubSystems = {
   finance: { title: "Meu Patrimônio", description: "Gestão financeira e patrimonial", href: "/meu-patrimonio/index.html" },
   legal: { title: "Calculadoras Jurídicas", description: "Precisão em cálculos processuais", href: "/calculadoras-juridicas/index.html" },
   business: { title: "Gestão Empresarial", description: "Controle financeiro para empresas", href: "/meu-patrimonio/index.html?shortcut=business-profile" },
-  intelligence: { title: "Inteligência Financeira", description: "Simulações e planejamento", href: "/meu-patrimonio/index.html?shortcut=financial-calculators" },
+  agenda: { title: "Agenda Jurídica", description: "Casos, prazos e honorários", href: "/agenda-juridica/index.html" },
 } as const;
 
 export const legalTools = {
@@ -54,7 +54,7 @@ export const hubSettingsSchema = z.object({
   introduction: text(220),
   notice: z.string().trim().max(400),
   supportUrl: z.union([z.literal(""), link]),
-  descriptions: z.object({ finance: description, legal: description, business: description, intelligence: description }),
+  descriptions: z.object({ finance: description, legal: description, business: description, agenda: description.default(hubSystems.agenda.description) }),
   tools: z.object({
     inss: toolState, deadline: toolState, debt: toolState, vehicle: toolState,
     labor: toolState, dosimetry: toolState, remission: toolState, fees: toolState,
@@ -73,7 +73,7 @@ export const hubDefaults: HubSettings = {
   supportUrl: "",
   descriptions: {
     finance: hubSystems.finance.description, legal: hubSystems.legal.description,
-    business: hubSystems.business.description, intelligence: hubSystems.intelligence.description,
+    business: hubSystems.business.description, agenda: hubSystems.agenda.description,
   },
   tools: {
     inss: "available", deadline: "available", debt: "available", vehicle: "available",
