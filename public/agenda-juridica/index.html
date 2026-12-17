@@ -30,7 +30,7 @@
 </section>
 <p class="auth-notice" id="auth-notice" role="status">Conferindo sua sessão…</p>
 <div class="wrap" id="agenda-profile" hidden>
-  <div class="profile-bar"><p class="num">Os dados desta conta ficam neste navegador.</p><button class="btn ghost" id="agenda-logout" type="button">Sair</button></div>
+  <div class="profile-bar"><p class="num">Os dados desta conta ficam neste navegador.</p><div class="case-actions"><button class="btn ghost" id="agenda-admin" type="button" hidden>Admin</button><button class="btn ghost" id="agenda-logout" type="button">Sair</button></div></div>
   <p class="storage-status" id="storage-status" role="status">Carregando a agenda…</p>
   <div class="bar" id="bar" hidden><div class="chips" id="chips"></div><input class="in" id="q" type="search" placeholder="Buscar processo ou parte" aria-label="Buscar"><button class="btn" id="novo-caso" type="button">Novo caso</button></div>
   <main id="main"></main>
@@ -57,6 +57,23 @@
       <button class="btn" type="submit">Salvar caso</button>
     </div>
   </form>
+</dialog>
+<dialog class="case-dialog" id="admin-dialog" aria-labelledby="agenda-admin-title">
+  <h2 id="agenda-admin-title">Acesso à Agenda Jurídica</h2>
+  <form id="admin-lookup">
+    <label>E-mail da conta<input class="in" name="email" type="email" maxlength="255" required></label>
+    <button class="btn" type="submit">Verificar e-mail</button>
+  </form>
+  <p id="admin-status" role="status"></p>
+  <form id="admin-grant" hidden>
+    <label>Liberação até (opcional)<input class="in" name="validUntil" type="date"></label>
+    <label>Motivo (opcional)<input class="in" name="reason" maxlength="300"></label>
+    <div class="case-actions">
+      <button class="btn ghost" name="enabled" value="false" type="submit">Revogar acesso</button>
+      <button class="btn" name="enabled" value="true" type="submit">Liberar acesso</button>
+    </div>
+  </form>
+  <button class="btn ghost" id="admin-close" type="button">Fechar</button>
 </dialog>
 <script src="./agenda-storage.js" defer></script>
 <script src="./agenda.js" defer></script>

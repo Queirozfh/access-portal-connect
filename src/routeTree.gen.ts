@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculadorasJuridicasRouteImport } from './routes/calculadoras-juridicas'
 import { Route as CalculadorasJuridicasIndexDothtmlRouteImport } from './routes/calculadoras-juridicas_.index[.]html'
 import { Route as ApiPublicAdminUsersRouteImport } from './routes/api/public/admin-users'
+import { Route as ApiPublicAgendaAccessRouteImport } from './routes/api/public/agenda-access'
 import { Route as ApiPublicAiUsageRouteImport } from './routes/api/public/ai-usage'
 import { Route as ApiPublicBusinessWorkspacesRouteImport } from './routes/api/public/business-workspaces'
 import { Route as ApiPublicDollarRateRouteImport } from './routes/api/public/dollar-rate'
@@ -48,6 +49,11 @@ const CalculadorasJuridicasIndexDothtmlRoute =
 const ApiPublicAdminUsersRoute = ApiPublicAdminUsersRouteImport.update({
   id: '/api/public/admin-users',
   path: '/api/public/admin-users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicAgendaAccessRoute = ApiPublicAgendaAccessRouteImport.update({
+  id: '/api/public/agenda-access',
+  path: '/api/public/agenda-access',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicAiUsageRoute = ApiPublicAiUsageRouteImport.update({
@@ -136,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
+  '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
   '/api/public/dollar-rate': typeof ApiPublicDollarRateRoute
@@ -157,6 +164,7 @@ export interface FileRoutesByTo {
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/calculadoras-juridicas/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
+  '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
   '/api/public/dollar-rate': typeof ApiPublicDollarRateRoute
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/calculadoras-juridicas': typeof CalculadorasJuridicasRoute
   '/calculadoras-juridicas_/index.html': typeof CalculadorasJuridicasIndexDothtmlRoute
   '/api/public/admin-users': typeof ApiPublicAdminUsersRoute
+  '/api/public/agenda-access': typeof ApiPublicAgendaAccessRoute
   '/api/public/ai-usage': typeof ApiPublicAiUsageRoute
   '/api/public/business-workspaces': typeof ApiPublicBusinessWorkspacesRoute
   '/api/public/dollar-rate': typeof ApiPublicDollarRateRoute
@@ -202,6 +211,7 @@ export interface FileRouteTypes {
     | '/calculadoras-juridicas'
     | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
+    | '/api/public/agenda-access'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
     | '/api/public/dollar-rate'
@@ -223,6 +233,7 @@ export interface FileRouteTypes {
     | '/calculadoras-juridicas'
     | '/calculadoras-juridicas/index.html'
     | '/api/public/admin-users'
+    | '/api/public/agenda-access'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
     | '/api/public/dollar-rate'
@@ -244,6 +255,7 @@ export interface FileRouteTypes {
     | '/calculadoras-juridicas'
     | '/calculadoras-juridicas_/index.html'
     | '/api/public/admin-users'
+    | '/api/public/agenda-access'
     | '/api/public/ai-usage'
     | '/api/public/business-workspaces'
     | '/api/public/dollar-rate'
@@ -266,6 +278,7 @@ export interface RootRouteChildren {
   CalculadorasJuridicasRoute: typeof CalculadorasJuridicasRoute
   CalculadorasJuridicasIndexDothtmlRoute: typeof CalculadorasJuridicasIndexDothtmlRoute
   ApiPublicAdminUsersRoute: typeof ApiPublicAdminUsersRoute
+  ApiPublicAgendaAccessRoute: typeof ApiPublicAgendaAccessRoute
   ApiPublicAiUsageRoute: typeof ApiPublicAiUsageRoute
   ApiPublicBusinessWorkspacesRoute: typeof ApiPublicBusinessWorkspacesRoute
   ApiPublicDollarRateRoute: typeof ApiPublicDollarRateRoute
@@ -311,6 +324,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/admin-users'
       fullPath: '/api/public/admin-users'
       preLoaderRoute: typeof ApiPublicAdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/agenda-access': {
+      id: '/api/public/agenda-access'
+      path: '/api/public/agenda-access'
+      fullPath: '/api/public/agenda-access'
+      preLoaderRoute: typeof ApiPublicAgendaAccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/ai-usage': {
@@ -427,6 +447,7 @@ const rootRouteChildren: RootRouteChildren = {
   CalculadorasJuridicasIndexDothtmlRoute:
     CalculadorasJuridicasIndexDothtmlRoute,
   ApiPublicAdminUsersRoute: ApiPublicAdminUsersRoute,
+  ApiPublicAgendaAccessRoute: ApiPublicAgendaAccessRoute,
   ApiPublicAiUsageRoute: ApiPublicAiUsageRoute,
   ApiPublicBusinessWorkspacesRoute: ApiPublicBusinessWorkspacesRoute,
   ApiPublicDollarRateRoute: ApiPublicDollarRateRoute,

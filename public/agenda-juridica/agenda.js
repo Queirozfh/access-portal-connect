@@ -42,7 +42,7 @@ function prazos(){
 function kcard(p){
  var pz="";if(p.prazo){var n=Math.round((p.prazo.d-hoje)/864e5);pz='<span class="bd '+(n<=2?"red":n<=7?"gold":"")+'">'+ico("clock")+esc(p.prazo.t)+" · "+fd(p.prazo.d)+"</span>"}
  var a=AREAS[p.area];
- return'<button type="button" class="kcard" draggable="true" data-id="'+p.id+'"><span class="tag"><i style="background:'+a[1]+'"></i>'+a[0]+'</span><strong>'+esc(p.titulo)+'</strong><span class="num">'+esc(p.num)+'</span><span class="meta">'+pz+'<span class="bd">'+ico("clip")+p.anexos.length+"</span>"+statusHon(p.id)+"</span></button>"}
+ return'<article class="kcard" data-id="'+p.id+'"><span class="tag"><i style="background:'+a[1]+'"></i>'+a[0]+'</span><strong>'+esc(p.titulo)+'</strong><span class="num">'+esc(p.num)+'</span><span class="meta">'+pz+'<span class="bd">'+ico("clip")+p.anexos.length+"</span>"+statusHon(p.id)+'</span><div class="case-card-actions"><button class="btn ghost" type="button" data-case-action="open">Abrir caso</button><button class="btn ghost" type="button" data-case-action="edit">Editar</button><span class="case-drag" draggable="true" title="Arrastar para mudar de fase" aria-hidden="true">⠿</span></div></article>'}
 function quadro(){
  var q=norm(ST.q),l=P.filter(function(p){return(ST.a==="todas"||p.area===ST.a)&&(!q||norm(p.titulo+" "+p.num+" "+p.partes.map(function(x){return x.nome}).join(" ")).indexOf(q)>-1)});
  return pg("Casos","Cada processo na fase em que está, com o próximo prazo e a situação dos honorários.",'<div class="scs">'+sc(l.length,"Processos")+sc(urg(l,7),"Prazos em até 7 dias","cream")+"</div>")+'<div class="board">'+FASES.map(function(f){var it=l.filter(function(p){return p.fase===f});
@@ -188,8 +188,22 @@ function drawer(){
  sec("Anexos",'<p class="storage-status drawer-storage-status" role="status">'+esc(storageStatus.textContent)+"</p>"+attachmentList(p))+
  sec("Informações adicionais",'<ul class="li">'+p.campos.map(function(x,i){return'<li><span class="pap">'+esc(x.k)+"</span><span>"+esc(x.v)+'</span><button class="rm" data-act="rm-campo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="campo"><input class="in" name="k" placeholder="Campo (ex.: Juiz)" required><input class="in" name="v" placeholder="Valor" required><button class="btn ghost">Adicionar</button></form>')+
  sec("Honorários",hon+'<button class="btn ghost" data-act="hon">Abrir em Honorários</button>')}
-function openD(id){ST.opener=document.activeElement;ST.o=id;drawer();dr.classList.add("open");$("#scrim").classList.add("open");dr.inert=false;dr.setAttribute("aria-hidden","false");dr.querySelector(".x").focus()}
-function closeD(){if(ST.o===null||attachmentBusy)return;dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null;if(ST.opener?.isConnected)ST.opener.focus();ST.opener=null}
+function openD(id, opener = document.activeElement) {
+  const p = byId(id);
+  if (!p) return false;
+  ST.opener = opener;
+  ST.o = p.id;
+  drawer();
+  dr.hidden = false;
+  $("#scrim").hidden = false;
+  dr.classList.add("open");
+  $("#scrim").classList.add("open");
+  dr.inert = false;
+  dr.setAttribute("aria-hidden", "false");
+  dr.querySelector(".x").focus();
+  return true;
+}
+function closeD(){if(ST.o===null||attachmentBusy)return;dr.classList.remove("open");$("#scrim").classList.remove("open");dr.inert=true;dr.setAttribute("aria-hidden","true");ST.o=null;if(ST.opener?.isConnected)ST.opener.focus();else $("#novo-caso").focus();ST.opener=null}
 
 /* ---------- render e eventos ---------- */
 function render(){
@@ -202,14 +216,25 @@ document.querySelector(".tabs").onclick=function(e){var b=e.target.closest(".tab
 $("#chips").onclick=function(e){var b=e.target.closest(".chip");if(b){ST.a=b.dataset.a;render()}};
 $("#q").oninput=function(e){ST.q=e.target.value;render()};
 main.addEventListener("click",function(e){
- var k=e.target.closest(".kcard,.pz");if(k){openD(k.dataset.id);return}
+ const card = e.target.closest(".kcard,.pz");
+ if (card) {
+   const action = e.target.closest("[data-case-action]");
+   if (openD(card.dataset.id, action || card) && action?.dataset.caseAction === "edit") {
+     openCaseForm(byId(ST.o));
+   }
+   return;
+ }
  var b=e.target.closest(".ib");if(b){var x=HON[b.dataset.c].parcelas[b.dataset.i];x.pago=!x.pago;void saveAgenda();fillHon()}});
 main.addEventListener("change",function(e){if(e.target.name==="tipo")e.target.form.dataset.t=e.target.value});
 main.addEventListener("submit",function(e){
  e.preventDefault();var f=e.target.elements,p=byId(f.proc.value),tipo=f.tipo.value,total=parseFloat(f.total.value)||0;if(!total)return;
  var ent=Math.min(parseFloat(f.ent.value)||0,total),n=Math.max(1,parseInt(f.n.value)||1),st=f.data.value?new Date(f.data.value+"T00:00:00"):dia(30);
  HON.unshift({pid:p.id,cliente:p.partes[0]?.nome||p.titulo,tipo:tipo,total:total,parcelas:gen(total,ent,n,st,tipo)});e.target.reset();e.target.dataset.t="Parcelado";void saveAgenda();fillHon()});
-main.addEventListener("dragstart",function(e){var c=e.target.closest(".kcard");if(c)e.dataTransfer.setData("text/plain",c.dataset.id)});
+main.addEventListener("dragstart", event => {
+  const handle = event.target.closest(".case-drag");
+  if (!handle) return;
+  event.dataTransfer.setData("text/plain", handle.closest(".kcard").dataset.id);
+});
 main.addEventListener("dragover",function(e){var c=e.target.closest(".col");if(c){e.preventDefault();c.classList.add("over")}});
 main.addEventListener("dragleave",function(e){var c=e.target.closest(".col");if(c&&!c.contains(e.relatedTarget))c.classList.remove("over")});
 main.addEventListener("drop",function(e){var c=e.target.closest(".col");if(!c)return;e.preventDefault();var p=byId(e.dataTransfer.getData("text/plain"));if(p){p.fase=c.dataset.fase;void saveAgenda();render()}});
@@ -259,7 +284,7 @@ dr.addEventListener("submit",function(e){e.preventDefault();var p=byId(ST.o),f=e
  void saveAgenda();
  drawer();render()});
 $("#scrim").onclick=closeD;
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open)closeD()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open&&!$("#admin-dialog").open)closeD()});
 const loginPanel = $("#agenda-login");
 const loginForm = $("#agenda-login-form");
 const authNotice = $("#auth-notice");
@@ -270,6 +295,93 @@ let accessToken;
 let sessionCheck;
 let signingOut = false;
 let sessionUnavailable = false;
+const adminDialog = $("#admin-dialog");
+const adminButton = $("#agenda-admin");
+const lookupForm = $("#admin-lookup");
+const grantForm = $("#admin-grant");
+const adminStatus = $("#admin-status");
+let targetAccount;
+let adminPending = false;
+
+async function accessRequest(token, email, change) {
+  const query = email ? "?" + new URLSearchParams({ email }) : "";
+  const response = await fetch("/api/public/agenda-access" + query, {
+    method: change ? "PATCH" : "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { Authorization: "Bearer " + token, ...(change && { "Content-Type": "application/json" }) },
+    body: change ? JSON.stringify(change) : undefined,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    const error = new Error(result?.error || "Não foi possível conferir o acesso à Agenda Jurídica.");
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+function displayGrant(account) {
+  targetAccount = account;
+  const statuses = { active: "Acesso liberado", expired: "Liberação vencida", revoked: "Acesso revogado", none: "Aguardando liberação" };
+  const status = account.suspended ? "Conta suspensa" : account.isAdmin ? "Acesso de administrador" : statuses[account.grant.status];
+  adminStatus.textContent = account.email + " · " + status;
+  grantForm.hidden = account.isAdmin || account.suspended;
+  grantForm.elements.validUntil.value = account.grant.validUntil || "";
+  grantForm.elements.reason.value = account.grant.reason || "";
+}
+
+async function updateAdmin(action) {
+  if (adminPending) return;
+  adminPending = true;
+  const buttons = Array.from(adminDialog.querySelectorAll('button[type="submit"]'));
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    displayGrant(await action());
+  } catch (error) {
+    targetAccount = null;
+    grantForm.hidden = true;
+    adminStatus.textContent = error.message;
+  } finally {
+    adminPending = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+adminButton.onclick = () => {
+  if (adminPending) return;
+  targetAccount = null;
+  lookupForm.reset();
+  grantForm.hidden = true;
+  adminStatus.textContent = "";
+  adminDialog.showModal();
+};
+$("#admin-close").onclick = () => adminDialog.close();
+lookupForm.elements.email.addEventListener("input", () => {
+  targetAccount = null;
+  grantForm.hidden = true;
+  adminStatus.textContent = "";
+});
+lookupForm.onsubmit = event => {
+  event.preventDefault();
+  const email = lookupForm.elements.email.value.trim();
+  lookupForm.elements.email.readOnly = true;
+  void updateAdmin(() => accessRequest(accessToken, email))
+    .finally(() => { lookupForm.elements.email.readOnly = false; });
+};
+grantForm.onsubmit = event => {
+  event.preventDefault();
+  if (!targetAccount || !event.submitter) return;
+  const change = {
+    email: targetAccount.email,
+    enabled: event.submitter.value === "true",
+    validUntil: grantForm.elements.validUntil.value || null,
+    reason: grantForm.elements.reason.value,
+  };
+  lookupForm.elements.email.readOnly = true;
+  void updateAdmin(() => accessRequest(accessToken, null, change))
+    .finally(() => { lookupForm.elements.email.readOnly = false; });
+};
 
 async function authRequest(path, body, headers = {}) {
   const response = await fetch("/api/public/" + path, {
@@ -307,6 +419,15 @@ function verifySession() {
         return;
       }
       accessToken = session.access_token;
+      const permission = await accessRequest(accessToken);
+      if (signingOut) return;
+      if (permission.userId !== session.userId || !permission.allowed) {
+        const error = new Error("Seu acesso à Agenda Jurídica depende de liberação do administrador.");
+        error.status = 403;
+        throw error;
+      }
+      adminButton.hidden = !permission.isAdmin;
+      if (!permission.isAdmin && adminDialog.open) adminDialog.close();
       if (!activeUserId) {
         const state = await agendaStorage.open(session.userId);
         if (state) {
@@ -328,6 +449,7 @@ function verifySession() {
       if (signingOut) return;
       sessionUnavailable = Boolean(activeUserId);
       if (caseDialog.open) caseDialog.close();
+      if (adminDialog.open) adminDialog.close();
       profile.hidden = true;
       tabs.hidden = true;
       dr.hidden = true;
