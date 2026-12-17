@@ -61,7 +61,7 @@ function kcard(p){
  var a=AREAS[p.area];
  return'<button type="button" class="kcard" draggable="true" data-id="'+p.id+'"><span class="tag"><i style="background:'+a[1]+'"></i>'+a[0]+'</span><strong>'+esc(p.titulo)+'</strong><span class="num">'+esc(p.num)+'</span><span class="meta">'+pz+'<span class="bd">'+ico("clip")+p.anexos.length+"</span>"+statusHon(p.id)+"</span></button>"}
 function quadro(){
- var q=norm(ST.q),l=P.filter(function(p){return(ST.a==="todas"||p.area===ST.a)&&(!q||norm(p.titulo+" "+p.num).indexOf(q)>-1)});
+ var q=norm(ST.q),l=P.filter(function(p){return(ST.a==="todas"||p.area===ST.a)&&(!q||norm(p.titulo+" "+p.num+" "+p.partes.map(function(x){return x.nome}).join(" ")).indexOf(q)>-1)});
  return pg("Casos","Cada processo na fase em que está, com o próximo prazo e a situação dos honorários.",'<div class="scs">'+sc(l.length,"Processos")+sc(urg(l,7),"Prazos em até 7 dias","cream")+"</div>")+'<div class="board">'+FASES.map(function(f){var it=l.filter(function(p){return p.fase===f});
   return'<section class="col" data-fase="'+f+'"><div class="col-h"><h2>'+f+"</h2><span>"+it.length+"</span></div>"+it.map(kcard).join("")+(it.length?"":'<p class="vazio">Arraste um processo para cá</p>')+"</section>"}).join("")+"</div>"}
 function chips(){
@@ -90,10 +90,81 @@ function fillHon(){
 
 /* ---------- painel do processo ---------- */
 function sec(t,h){return'<section class="ds"><h3>'+t+"</h3>"+h+"</section>"}
+const caseDialog = $("#case-dialog");
+const caseForm = $("#case-form");
+const caseFields = caseForm.elements;
+caseFields.area.replaceChildren(...Object.entries(AREAS).map(([value, [label]]) => new Option(label, value)));
+caseFields.fase.replaceChildren(...FASES.map(label => new Option(label)));
+
+let editingCase = null;
+
+function openCaseForm(p = null) {
+  editingCase = p;
+  $("#case-heading").textContent = p ? "Editar caso" : "Novo caso";
+  caseForm.reset();
+  for (const field of [caseFields.titulo, caseFields.prazo, caseFields.data]) field.setCustomValidity("");
+  caseFields.titulo.value = p?.titulo ?? "";
+  caseFields.numero.value = p?.num ?? "";
+  caseFields.area.value = p?.area ?? Object.keys(AREAS)[0];
+  caseFields.fase.value = p?.fase ?? FASES[0];
+  caseFields.prazo.value = p?.prazo?.t ?? "";
+  if (p?.prazo) {
+    const date = p.prazo.d;
+    caseFields.data.value = [
+      String(date.getFullYear()).padStart(4, "0"),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+  }
+  caseDialog.showModal();
+}
+
+$("#novo-caso").onclick = () => openCaseForm();
+$("#cancel-case").onclick = () => caseDialog.close();
+caseForm.addEventListener("input", event => {
+  event.target.setCustomValidity("");
+  caseFields.prazo.setCustomValidity("");
+  caseFields.data.setCustomValidity("");
+});
+caseForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const title = caseFields.titulo.value.trim();
+  const deadline = caseFields.prazo.value.trim();
+  const date = caseFields.data.value;
+  caseFields.titulo.setCustomValidity(title ? "" : "Informe o título do caso.");
+  caseFields.prazo.setCustomValidity(date && !deadline ? "Informe a descrição do prazo." : "");
+  caseFields.data.setCustomValidity(deadline && !date ? "Informe a data do prazo." : "");
+  if (!caseForm.reportValidity()) return;
+
+  const isNew = !editingCase;
+  const p = editingCase ?? { id: ++seq, partes: [], anexos: [], campos: [] };
+  Object.assign(p, {
+    titulo: title,
+    num: caseFields.numero.value.trim(),
+    area: caseFields.area.value,
+    fase: caseFields.fase.value,
+    prazo: date ? { t: deadline, d: new Date(date + "T00:00:00") } : null,
+  });
+  if (isNew) P.push(p);
+  caseDialog.close();
+  if (isNew) {
+    ST.a = "todas";
+    ST.q = "";
+    $("#q").value = "";
+  }
+  render();
+  if (isNew) openD(p.id);
+  else {
+    drawer();
+    dr.querySelector('[data-act="edit"]').focus();
+  }
+});
+
 function drawer(){
  var p=byId(ST.o);if(!p)return;var a=AREAS[p.area],cs=HON.filter(function(c){return c.pid===p.id});
  var hon=cs.length?cs.map(function(c){var k=c.parcelas.filter(function(x){return x.pago}).length;return'<ul class="li"><li><span class="pap">'+c.tipo+"</span><span>"+BRL.format(c.total)+" · "+k+"/"+c.parcelas.length+" pagas</span></li></ul>"}).join(""):'<p class="num">Nenhum honorário vinculado.</p>';
  dr.innerHTML='<div class="dh"><div><span class="tag"><i style="background:'+a[1]+'"></i>'+a[0]+"</span><h2>"+esc(p.titulo)+'</h2><p class="num">'+esc(p.num)+'</p></div><button class="x" data-act="close" aria-label="Fechar">'+ico("x",16)+"</button></div>"+
+ '<button class="btn ghost" data-act="edit">Editar caso</button>'+
  sec("Andamento",'<select class="in" name="fase" aria-label="Fase">'+FASES.map(function(f){return"<option"+(f===p.fase?" selected":"")+">"+f+"</option>"}).join("")+"</select>"+(p.prazo?'<p class="num">Próximo prazo: '+esc(p.prazo.t)+" · "+fd(p.prazo.d)+"</p>":""))+
  sec("Partes",'<ul class="li">'+p.partes.map(function(x,i){return'<li><span class="pap">'+esc(x.papel)+"</span><span>"+esc(x.nome)+'</span><button class="rm" data-act="rm-parte" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="parte"><select class="in" name="papel"><option>Cliente</option><option>Parte contrária</option><option>Advogado(a) adverso(a)</option><option>Testemunha</option><option>Perito(a)</option><option>Outro</option></select><input class="in" name="nome" placeholder="Nome" required><button class="btn ghost">Adicionar</button></form>')+
  sec("Anexos",'<ul class="li">'+p.anexos.map(function(x,i){return"<li>"+ico("clip",15)+"<span>"+esc(x)+'</span><button class="rm" data-act="rm-anexo" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><label class="btn ghost up">Registrar nome de arquivo<input type="file" name="anexo" multiple></label>')+
@@ -126,6 +197,7 @@ main.addEventListener("dragleave",function(e){var c=e.target.closest(".col");if(
 main.addEventListener("drop",function(e){var c=e.target.closest(".col");if(!c)return;e.preventDefault();var p=byId(e.dataTransfer.getData("text/plain"));if(p){p.fase=c.dataset.fase;render()}});
 dr.addEventListener("click",function(e){
  var b=e.target.closest("[data-act]");if(!b)return;var p=byId(ST.o),a=b.dataset.act,i=+b.dataset.i;
+ if(a==="edit"){openCaseForm(p);return}
  if(a==="close"){closeD();return}
  if(a==="hon"){closeD();ST.v="honorarios";render();return}
  if(a==="rm-parte")p.partes.splice(i,1);if(a==="rm-anexo")p.anexos.splice(i,1);if(a==="rm-campo")p.campos.splice(i,1);
@@ -139,5 +211,5 @@ dr.addEventListener("submit",function(e){e.preventDefault();var p=byId(ST.o),f=e
  else p.campos.push({k:f.k.value,v:f.v.value});
  drawer();render()});
 $("#scrim").onclick=closeD;
-document.addEventListener("keydown",function(e){if(e.key==="Escape")closeD()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!caseDialog.open)closeD()});
 render();

@@ -21,12 +21,32 @@
   </nav></div></header>
 <div class="wrap">
   <p class="demo" role="note">Demonstração com dados fictícios. Alterações duram até você sair ou recarregar a página. Use apenas informações de teste.</p>
-  <div class="bar" id="bar"><div class="chips" id="chips"></div><input class="in" id="q" type="search" placeholder="Buscar processo ou parte" aria-label="Buscar"></div>
+  <div class="bar" id="bar"><div class="chips" id="chips"></div><input class="in" id="q" type="search" placeholder="Buscar processo ou parte" aria-label="Buscar"><button class="btn" id="novo-caso" type="button">Novo caso</button></div>
   <main id="main"></main>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-hidden="true" inert></aside>
 
+<dialog class="case-dialog" id="case-dialog" aria-labelledby="case-heading">
+  <form id="case-form">
+    <h2 id="case-heading">Novo caso</h2>
+    <label>Título do caso<input class="in" name="titulo" required maxlength="160" autofocus></label>
+    <label>Número do processo<input class="in" name="numero" maxlength="60"></label>
+    <div class="case-fields">
+      <label>Área<select class="in" name="area"></select></label>
+      <label>Fase<select class="in" name="fase"></select></label>
+    </div>
+    <fieldset class="case-fields">
+      <legend>Próximo prazo (opcional)</legend>
+      <label>Descrição<input class="in" name="prazo" maxlength="160"></label>
+      <label>Data<input class="in" name="data" type="date"></label>
+    </fieldset>
+    <div class="case-actions">
+      <button class="btn ghost" id="cancel-case" type="button">Cancelar</button>
+      <button class="btn" type="submit">Salvar caso</button>
+    </div>
+  </form>
+</dialog>
 <script src="./agenda.js" defer></script>
 </body>
 </html>

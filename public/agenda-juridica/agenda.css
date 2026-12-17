@@ -123,3 +123,23 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:
   .brand span{font-size:12px}
   .hub-back{font-size:12px;text-align:right}
 }
+
+.case-dialog{
+  width:min(540px,calc(100% - 28px));
+  max-height:calc(100dvh - 28px);
+  margin:auto;
+  padding:clamp(16px,4vw,24px);
+  background:var(--card);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:18px;
+}
+.case-dialog::backdrop{background:rgba(0,0,0,.7)}
+.case-dialog form,.case-dialog label{display:grid;gap:6px}
+.case-dialog form{gap:14px}
+.case-dialog h2{color:var(--gold);font-size:22px}
+.case-dialog label,.case-dialog legend{font-size:13px;color:var(--muted)}
+.case-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+fieldset.case-fields{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px}
+.case-actions{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:420px){.case-fields{grid-template-columns:1fr}}
