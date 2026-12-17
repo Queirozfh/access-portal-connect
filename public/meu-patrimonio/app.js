@@ -1464,7 +1464,29 @@ function openItem(kind, id, duplicateSource = null) {
       data.paid = isEditing ? (x?.paid || 0) : 0;
       data.id = isEditing ? x.id : crypto.randomUUID();
       data.seriesId = isEditing ? (x?.seriesId || x?.sourceId || crypto.randomUUID()) : crypto.randomUUID();
-      if (isEditing) Object.assign(x, data);
+      if (isEditing) {
+        const previousCardId = String(x.cardId || "");
+        const nextCardId = String(data.cardId || "");
+        Object.assign(x, data);
+        if (kind === "expense" && previousCardId !== nextCardId) {
+          const seriesKey = x.seriesId || x.sourceId;
+          let linkedCount = 1;
+          if (seriesKey) {
+            linkedCount = 0;
+            for (const seriesItem of db.items) {
+              if ((seriesItem.seriesId || seriesItem.sourceId) === seriesKey) {
+                seriesItem.cardId = nextCardId;
+                linkedCount += 1;
+              }
+            }
+          }
+          toast(
+            nextCardId
+              ? `Cartão atualizado em ${linkedCount} lançamento(s) da série`
+              : `Vínculo do cartão removido em ${linkedCount} lançamento(s) da série`,
+          );
+        }
+      }
       else if (kind === "expense") {
         let count = data.recurring ? 1 : Math.max(1, data.installments - data.part + 1);
         prioritizeNewExpenses(count);
