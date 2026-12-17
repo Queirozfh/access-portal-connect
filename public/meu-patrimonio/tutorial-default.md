@@ -24,10 +24,14 @@ As compras são registradas como itens individuais e podem ser associadas a um c
 
 1. Abra o endereço do aplicativo e informe o e-mail e a senha liberados para sua conta.
 2. No computador, use o menu lateral. No celular, toque no botão de menu no cabeçalho para abrir a navegação.
-3. Selecione a área desejada. O título do cabeçalho mostra a tela atual.
-4. O avatar no canto superior abre o menu de perfil, onde é possível editar o nome, alterar a senha e sair.
+3. A navegação agora está organizada em cinco áreas, sem remover os recursos existentes:
+   - **Início:** dashboard executivo, pendências e ações do dia.
+   - **Movimentações:** extrato de despesas, entradas/a receber e orçamento/limites.
+   - **Cartões & rateio:** faturas, cobranças por pessoa, compras, parcelas, assinaturas e linha do tempo.
+   - **Patrimônio & metas:** saldos, bens, dólar, simuladores e calculadoras financeiras.
+   - **Relatórios & auditoria:** visão executiva, gráficos, exportações, ajuda e tutorial.
+4. O avatar no canto superior abre o menu de perfil. Ali ficam **Meu plano**, **Empresas compartilhadas** (quando liberado), **Ajustes**, **Guia e tutorial**, **Admin** (somente administradores), edição de nome, alteração de senha, tema, retorno ao Hub e saída.
 5. O botão de tema alterna a aparência disponível. O ícone de olho oculta ou revela valores monetários na tela.
-6. A navegação agrupa os recursos em **Lançamentos**, **Cartões e parcelas** e **Análise e ferramentas**. Use **Calculadoras** para os simuladores e **Cobranças** para os acertos por pessoa.
 
 Se o aplicativo estiver sem conexão, uma sessão já autenticada pode abrir os dados locais disponíveis e enfileirar alterações para sincronizar quando a rede voltar. O acesso aos dados da nuvem não funciona offline; aguarde o indicador de sincronização antes de confiar que a fila foi enviada.
 
@@ -43,7 +47,7 @@ A tela **Início** reúne o panorama do mês selecionado:
 - **Gráfico temporal:** apresenta a evolução dos meses mostrados; tocar em um mês pode selecioná-lo.
 - **Reembolsos em aberto:** destaca acertos pendentes e permite registrar recebimentos.
 
-Use o botão **Adicionar** para começar uma despesa. Para cadastrar entrada, use **A receber**.
+Use o botão **Adicionar** para começar uma despesa. Para cadastrar entrada, abra **Movimentações → Entradas e a receber**.
 
 ## 4. A receber
 
@@ -51,7 +55,7 @@ Esta área registra salários, receitas, serviços faturados ou outros valores q
 
 ### Criar uma entrada
 
-1. Abra **A receber** e toque em **Adicionar entrada**.
+1. Abra **Movimentações → Entradas e a receber** e toque em **Adicionar entrada**.
 2. Informe a descrição, o valor, a categoria e o mês da primeira ocorrência.
 3. Defina o prazo em meses. Para uma entrada recorrente sem prazo final, o formulário permite informar zero.
 4. Salve. O lançamento aparece nos períodos correspondentes.
