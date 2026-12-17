@@ -1,0 +1,24 @@
+/* Keep credit-card summaries legible when several cards share one row. */
+.credit-card-tile,
+.credit-card-tile > * { min-width: 0; }
+.invoice-breakdown-row { min-width: 0; }
+.invoice-breakdown-row span,
+.invoice-breakdown-row strong,
+.credit-card-invoice > div > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.invoice-breakdown-row strong,
+.credit-card-invoice > div > strong { text-align: right; }
+.credit-card-limit-label strong,
+.credit-card-available strong {
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .credit-card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+}
