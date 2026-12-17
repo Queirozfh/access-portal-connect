@@ -14,41 +14,25 @@
   <a class="brand" href="#inicio"><img class="brand-icon" src="/favicon.png" alt=""><span>meu<span class="brand-light"> patrimônio</span><small>CONTROLE FINANCEIRO</small></span></a>
   <button class="btn secondary nav-search-trigger" id="navSearchTrigger" type="button" aria-label="Buscar abas e ações" title="Buscar abas e ações (Ctrl+K)"><span aria-hidden="true">⌕</span><span class="nav-search-trigger-label">Buscar abas e ações</span><kbd>Ctrl K</kbd></button>
   <nav id="nav" aria-label="Navegação principal">
+    <section class="nav-group" data-nav-group="home">
+      <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupHome"><span>Início</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+      <div class="nav-group-items" id="navGroupHome"><button class="nav-item active" data-page="inicio"><i>⌂</i><span class="nav-label">Dashboard e ações do dia</span></button></div>
+    </section>
     <section class="nav-group" data-nav-group="movements">
       <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupMovements"><span>Movimentações</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
-      <div class="nav-group-items" id="navGroupMovements">
-        <button class="nav-item active" data-page="inicio"><i>⌂</i><span class="nav-label">Início</span></button>
-        <button class="nav-item" data-page="orcamento"><i>◔</i><span class="nav-label">Orçamento</span></button>
-        <button class="nav-item" data-page="receber"><i>↗</i><span class="nav-label">A receber</span></button>
-        <button class="nav-item" data-page="cobrancas"><i>◉</i><span class="nav-label">Cobranças</span></button>
-        <button class="nav-item" data-page="despesas"><i>↘</i><span class="nav-label">Despesas</span></button>
-      </div>
+      <div class="nav-group-items" id="navGroupMovements"><button class="nav-item" data-page="despesas"><i>↘</i><span class="nav-label">Extrato de despesas</span></button><button class="nav-item" data-page="receber"><i>↗</i><span class="nav-label">Entradas e a receber</span></button><button class="nav-item" data-page="orcamento"><i>◔</i><span class="nav-label">Orçamento e limites</span></button></div>
     </section>
     <section class="nav-group" data-nav-group="cards">
       <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupCards"><span>Cartões &amp; rateio</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
-      <div class="nav-group-items" id="navGroupCards">
-        <button class="nav-item" data-page="assinaturas"><i>◎</i><span class="nav-label">Radar de assinaturas</span></button>
-        <button class="nav-item" data-page="faturas"><i>▣</i><span class="nav-label">Faturas e reembolsos</span></button>
-        <button class="nav-item" data-page="compras"><i>◷</i><span class="nav-label">Compras e parcelas</span></button>
-        <button class="nav-item" data-page="timeline"><i>▥</i><span class="nav-label">Linha do tempo</span></button>
-      </div>
+      <div class="nav-group-items" id="navGroupCards"><button class="nav-item" data-page="faturas"><i>▣</i><span class="nav-label">Faturas dos cartões</span></button><button class="nav-item" data-page="cobrancas"><i>◉</i><span class="nav-label">Cobranças e rateio</span></button><button class="nav-item" data-page="compras"><i>◷</i><span class="nav-label">Parcelas e compras</span></button><button class="nav-item" data-page="assinaturas"><i>◎</i><span class="nav-label">Assinaturas</span></button><button class="nav-item" data-page="timeline"><i>▥</i><span class="nav-label">Linha do tempo</span></button></div>
     </section>
-    <section class="nav-group" data-nav-group="planning">
-      <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupPlanning"><span>Patrimônio &amp; metas</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
-      <div class="nav-group-items" id="navGroupPlanning">
-        <button class="nav-item" data-page="patrimonio"><i>◈</i><span class="nav-label">Patrimônio</span></button>
-        <button class="nav-item" data-page="calculadoras"><i>✳</i><span class="nav-label">Calculadoras financeiras</span></button>
-
-        <button class="nav-item" data-page="relatorios"><i>▤</i><span class="nav-label">Relatórios</span></button>
-        <button class="nav-item" data-page="tutorial"><i>ⓘ</i><span class="nav-label">Tutorial</span></button>
-      </div>
+    <section class="nav-group" data-nav-group="assets">
+      <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupAssets"><span>Patrimônio &amp; metas</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+      <div class="nav-group-items" id="navGroupAssets"><button class="nav-item" data-page="patrimonio"><i>◈</i><span class="nav-label">Saldos, bens e dólar</span></button><button class="nav-item" data-page="calculadoras"><i>✳</i><span class="nav-label">Simuladores e calculadoras</span></button></div>
     </section>
-    <section class="nav-group" data-nav-group="account">
-      <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupAccount"><span>Conta</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
-      <div class="nav-group-items" id="navGroupAccount">
-        <button class="nav-item" data-page="plano"><i>◇</i><span class="nav-label">Meu plano</span></button>
-        <button class="nav-item" data-page="empresas" id="businessWorkspacesNav" hidden><i>▤</i><span class="nav-label">Empresas compartilhadas</span></button>
-      </div>
+    <section class="nav-group" data-nav-group="reports">
+      <button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupReports"><span>Relatórios &amp; auditoria</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+      <div class="nav-group-items" id="navGroupReports"><button class="nav-item" data-page="relatorios"><i>▤</i><span class="nav-label">Visão executiva e gráficos</span></button><button class="nav-item" data-page="tutorial"><i>ⓘ</i><span class="nav-label">Ajuda e tutorial</span></button></div>
     </section>
   </nav>
   <div class="side-bottom"><section class="nav-group" data-nav-group="system"><button class="side-label nav-group-toggle" type="button" aria-expanded="true" aria-controls="navGroupSystem"><span>Sistema</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button><div class="nav-group-items" id="navGroupSystem"><button class="nav-item" data-page="ajustes"><i>⚙</i><span class="nav-label">Ajustes</span></button><button class="nav-item" data-page="admin"><i>⚙</i><span class="nav-label">Admin</span></button></div></section><div class="side-note" id="saveStatus">Conectando…</div></div>
