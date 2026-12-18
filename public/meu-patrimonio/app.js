@@ -479,6 +479,8 @@ function expensesPage() {
 }
 function budgetPage() {
   const month = selected();
+  const [budgetYear, budgetMonth] = month.split("-").map(Number);
+  const previousBudgetMonth = isoMonth(new Date(budgetYear, budgetMonth - 2, 1));
   const items = typeItems("expense", month);
   const preferenceKey = `cdm-budget-view-${authUser?.id || "guest"}-${activeFinanceProfile || "PF"}`;
   const budgetView = JSON.parse(localStorage.getItem(preferenceKey) || "{}");
@@ -503,7 +505,7 @@ function budgetPage() {
   const totalRemaining = totalBudget - totalSpent;
   const budgetedItemCount = categoriesWithLimit.reduce((sum, row) => sum + row.count, 0);
   const totalUse = totalBudget ? totalSpent / totalBudget * 100 : 0;
-  const budgetEditor = `<section class="card budget-editor"><div class="section-head"><div><h2>Defina seus limites</h2><p>Os valores ficam salvos para ${monthLabel(month)} e são independentes em cada perfil.</p></div></div><div class="budget-limit-list">${rows.map((row) => `<label class="budget-limit-row"><span><strong>${esc(row.category)}</strong><small>${row.count} lançamento(s) neste mês</small></span><span class="budget-input-wrap"><span>R$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sem limite" aria-label="Limite mensal para ${esc(row.category)}" data-budget-category="${esc(row.category)}" value="${row.limit || ""}"></span></label>`).join("")}</div><div class="budget-editor-actions"><span class="metric">Deixe em branco para remover o limite.</span><button class="btn primary" data-action="save-budgets">Salvar limites</button></div></section>`;
+  const budgetEditor = `<section class="card budget-editor"><div class="section-head"><div><h2>Defina seus limites</h2><p>Os valores ficam salvos para ${monthLabel(month)} e são independentes em cada perfil.</p></div><button type="button" class="btn secondary" data-action="copy-previous-budget">↶ Repetir mês anterior</button></div><div class="budget-limit-list">${rows.map((row) => `<label class="budget-limit-row"><span><strong>${esc(row.category)}</strong><small>${row.count} lançamento(s) neste mês</small></span><span class="budget-input-wrap"><span>R$</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Sem limite" aria-label="Limite mensal para ${esc(row.category)}" data-budget-category="${esc(row.category)}" value="${row.limit || ""}"></span></label>`).join("")}</div><div class="budget-editor-actions"><span class="metric">Deixe em branco para remover o limite.</span><button class="btn primary" data-action="save-budgets">Salvar limites</button></div></section>`;
   const categoryCards = categoriesWithLimit.length ? categoriesWithLimit.map((row) => {
     const percent = row.limit ? row.spent / row.limit * 100 : 0;
     const remaining = row.remaining;
@@ -1334,6 +1336,23 @@ function act(a, id, index) {
     save();
     render();
     toast("Limites do mês salvos");
+  }
+  if (a === "copy-previous-budget") {
+    const month = selected();
+    const [year, monthNumber] = month.split("-").map(Number);
+    const previousMonth = isoMonth(new Date(year, monthNumber - 2, 1));
+    const previous = db.settings.monthlyBudgets?.[previousMonth] || {};
+    const entries = Object.entries(previous).filter(([, value]) => Number(value) > 0);
+    if (!entries.length) {
+      toast(`Não há limites cadastrados em ${monthLabel(previousMonth)}.`);
+      return;
+    }
+    if (!confirm(`Repetir ${entries.length} limite(s) de ${monthLabel(previousMonth)} em ${monthLabel(month)}?`)) return;
+    db.settings.monthlyBudgets ||= {};
+    db.settings.monthlyBudgets[month] = Object.fromEntries(entries.map(([category, value]) => [category, Math.round(Number(value) * 100) / 100]));
+    save();
+    render();
+    toast(`Limites de ${monthLabel(previousMonth)} repetidos no mês atual`);
   }
   if (a === "save-usd") {
     db.settings.usd = Number(document.querySelector("#usdInput").value) || 5.2;
