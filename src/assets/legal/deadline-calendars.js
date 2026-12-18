@@ -147,6 +147,29 @@ const legalDeadlineCalendars = (() => {
     "Viçosa do Ceará": ["07-07", "08-12", "08-15", "08-22"],
   };
   const tjceSource = "https://www.tjce.jus.br/calendario/";
+  const jfceSource = "https://www.jfce.jus.br/ja-e-possivel-conferir-os-feriados-da-justica-federal-no-ceara-em-2027/";
+  const trf5Source = "https://www.trf5.jus.br/index.php/noticias/leitura-de-noticias?/id=328663";
+
+  const jfce2027 = {
+    "2027-02-10": "Quarta-feira de Cinzas · JFCE",
+    "2027-03-25": "Data Magna do Ceará",
+    "2027-10-28": "Dia do Servidor Público · JFCE",
+  };
+  const jfceFortaleza2027 = {
+    "2027-03-19": "Dia de São José · sede da JFCE em Fortaleza",
+    "2027-08-15": "Nossa Senhora da Assunção · Fortaleza",
+  };
+  const trf5Sede2027 = {
+    "2027-02-10": "Quarta-feira de Cinzas · TRF5",
+    "2027-03-06": "Data Magna de Pernambuco · TRF5",
+    "2027-06-23": "Véspera de São João · TRF5",
+    "2027-06-24": "São João · TRF5",
+    "2027-07-16": "Nossa Senhora do Carmo · TRF5",
+    "2027-10-28": "Dia do Servidor Público · TRF5",
+  };
+  const labels = { JFCE: "JFCE · 1º grau no Ceará", TRF5: "TRF5 · 2º grau (Recife)" };
+  const label = court => labels[court] || court;
+  const fortalezaAprilNote = " Aniversário de Fortaleza (13/04): informe como dia sem expediente apenas se houver ato aplicável.";
   const normalize = value => value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
 
   function courts(state, regime) {
@@ -157,26 +180,59 @@ const legalDeadlineCalendars = (() => {
       return laborRegions.flatMap((region, index) => region.split(" ").includes(state) ? ["TRT" + (index + 1)] : []).concat(list);
     }
     const federal = federalRegions.findIndex(region => region.split(" ").includes(state));
-    return [state === "DF" ? "TJDFT" : "TJ" + state, "TRF" + (federal + 1), ...list];
+    return [
+      state === "DF" ? "TJDFT" : "TJ" + state,
+      ...(state === "CE" ? ["JFCE"] : []),
+      "TRF" + (federal + 1),
+      ...list,
+    ];
   }
 
   function profile(court, municipality) {
+    const cityKey = normalize(municipality);
+    const fortaleza = cityKey === "fortaleza";
+    if (court === "JFCE") {
+      return {
+        court,
+        federal: true,
+        source: jfceSource,
+        sourceLabel: "Calendário 2027 da JFCE · Portarias nº 129 e 166/2026",
+        coverage: fortaleza
+          ? "JFCE · calendário de 2027 da sede em Fortaleza." + fortalezaAprilNote
+          : "JFCE · calendário geral de 2027. Selecione Fortaleza para as datas exclusivas da sede. As subseções do interior têm atos próprios.",
+        localHoliday: date => (fortaleza && jfceFortaleza2027[date]) || jfce2027[date] || "",
+      };
+    }
+    if (court === "TRF5") {
+      return {
+        court,
+        federal: true,
+        source: trf5Source,
+        sourceLabel: "Calendário 2027 do TRF5 · Ato nº 567/2026",
+        coverage: "TRF5 · calendário de 2027 da sede em Recife. Para o primeiro grau no Ceará, selecione JFCE.",
+        localHoliday: date => trf5Sede2027[date] || "",
+      };
+    }
     if (court !== "TJCE") return { court, federal: /^TRF[1-6]$/.test(court) };
-    const city = Object.keys(tjce2027).find(name => normalize(name) === normalize(municipality));
+    const city = Object.keys(tjce2027).find(name => normalize(name) === cityKey);
     return {
       court,
       city,
       source: tjceSource,
+      sourceLabel: "Calendário Eletrônico do TJCE",
+      coverage: city ? "TJCE · eventos de 2027 localizados para " + city + "." + (fortaleza ? fortalezaAprilNote : "")
+        : "TJCE · datas estaduais e forenses de 2027. Informe o município para incluir as datas locais disponíveis.",
       localHoliday(date) {
         if ((date >= "2026-12-20" && date <= "2027-01-06") ||
             (date >= "2027-12-20" && date <= "2028-01-06")) return "Recesso forense do TJCE";
+        if (date === "2027-03-19") return "Dia de São José · TJCE";
         if (date === "2027-03-25") return "Data Magna do Ceará";
-        if (date === "2027-12-08") return "Dia da Justiça no TJCE";
+        if (fortaleza && date === "2027-08-15") return "Nossa Senhora da Assunção · Fortaleza";
         if (city && date.startsWith("2027-") && tjce2027[city].includes(date.slice(5))) return "Feriado municipal em " + city;
         return "";
       },
     };
   }
 
-  return { states, courts, profile, tjceCities: Object.keys(tjce2027), superior };
+  return { states, courts, label, profile, tjceCities: Object.keys(tjce2027), superior };
 })();
