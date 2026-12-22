@@ -11,8 +11,12 @@ Use este guia para começar em poucos minutos. Cada conta possui dados próprios
 
 ## As cinco áreas
 
+Escolha uma área na lateral e use as opções no topo da página. No celular, toque em **Mais** para ver todas as áreas. O avatar reúne o plano, empresas, ajustes, senha, tema e ajuda.
+
 ### 1. Início
-Mostra saldo previsto, entradas, compromissos, valores a receber e pendências acionáveis.
+Alterne entre **Previsto** e **Realizado** para comparar os lançamentos com os pagamentos do mês. Em **Minha parte**, as despesas de terceiros ficam fora do saldo. As faturas mostram o cartão inteiro.
+
+Clique numa categoria para abrir as despesas ou num mês do gráfico para mudar o período. Em **Personalizar painel**, marque o que deseja ver, organize com as setas e salve.
 
 ### 2. Movimentações
 - **Extrato de despesas:** gastos, parcelas, recorrências, pagamentos e filtros.

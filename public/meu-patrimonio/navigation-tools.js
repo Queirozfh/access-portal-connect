@@ -2,7 +2,6 @@
   const dialog = document.querySelector('#navSearchDialog');
   const input = document.querySelector('#navSearchInput');
   const results = document.querySelector('#navSearchResults');
-  const groupStorageKey = 'meu-patrimonio-nav-groups-v1';
   const aliases = {
     inicio: 'painel resumo saldo visão geral',
     orcamento: 'limites de orçamento planejamento por categoria teto gastos gastos planejados',
@@ -39,40 +38,81 @@
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
 
-  function readGroupState() {
-    try { return JSON.parse(localStorage.getItem(groupStorageKey) || '{}') || {}; }
-    catch { return {}; }
-  }
+  const primary = [...document.querySelectorAll('#nav [data-nav-group]')];
+  const tabs = document.querySelector('#contextNav');
+  const available = item => !item.hidden && item.style.display !== 'none';
 
-  function writeGroupState() {
-    const state = {};
-    document.querySelectorAll('[data-nav-group]').forEach((group) => {
-      state[group.dataset.navGroup] = !group.classList.contains('collapsed');
-    });
-    try { localStorage.setItem(groupStorageKey, JSON.stringify(state)); } catch { /* Navigation still works without saved preferences. */ }
-  }
-
-  function setGroupExpanded(group, expanded, persist = true) {
-    const toggle = group?.querySelector('.nav-group-toggle');
-    if (!group || !toggle) return;
-    group.classList.toggle('collapsed', !expanded);
-    toggle.setAttribute('aria-expanded', String(expanded));
-    if (persist) writeGroupState();
+  function openSection(group) {
+    const items = [...group.querySelectorAll('[data-page]')].filter(available);
+    const target = items.find(item => item.getAttribute('aria-disabled') !== 'true') || items[0];
+    target?.click();
   }
 
   function installGroups() {
-    const saved = readGroupState();
-    document.querySelectorAll('[data-nav-group]').forEach((group) => {
-      const toggle = group.querySelector('.nav-group-toggle');
-      if (!toggle) return;
-      setGroupExpanded(group, saved[group.dataset.navGroup] !== false, false);
-      toggle.addEventListener('click', () => setGroupExpanded(group, group.classList.contains('collapsed')));
+    for (const group of primary) {
+      const button = group.querySelector('.nav-group-toggle');
+      button.removeAttribute('aria-expanded');
+      button.setAttribute('aria-controls', 'contextNav');
+      button.insertAdjacentHTML('afterbegin', financeIcon(group.dataset.navGroup));
+      button.addEventListener('click', () => openSection(group));
+    }
+    document.querySelectorAll('#navGroupSystem [data-page] i').forEach(icon => {
+      const name = icon.parentElement.dataset.page;
+      icon.innerHTML = financeIcon(name === 'ajustes' ? 'settings' : name);
     });
-    document.querySelector('#nav')?.addEventListener('click', (event) => {
-      const navItem = event.target.closest('[data-page]');
-      const group = navItem?.closest('[data-nav-group]');
-      if (group) setGroupExpanded(group, true);
-    }, true);
+    for (const selector of ['#navSearchTrigger span:first-child', '#navSearchCompact']) {
+      document.querySelector(selector).innerHTML = financeIcon('search');
+    }
+    const dockIcons = { inicio: 'home', despesas: 'movements', faturas: 'cards', patrimonio: 'assets' };
+    document.querySelectorAll('#mobileNavDock .mobile-nav-icon').forEach(icon => {
+      icon.innerHTML = financeIcon(dockIcons[icon.parentElement.dataset.mobilePage] || 'more');
+    });
+    document.querySelector('.brand').addEventListener('click', event => {
+      event.preventDefault();
+      setPage('inicio');
+    });
+    tabs.addEventListener('click', event => {
+      const target = event.target.closest('[data-context-page]');
+      if (!target) return;
+      const id = target.dataset.contextPage;
+      const source = [...document.querySelectorAll('#nav [data-page]')].find(item => item.dataset.page === id);
+      source?.click();
+      if (id === page) tabs.querySelector('[aria-current]')?.focus({ preventScroll: true });
+    });
+  }
+
+  function refreshSections() {
+    tabs.hidden = true;
+    tabs.replaceChildren();
+    for (const group of primary) {
+      const items = [...group.querySelectorAll('[data-page]')].filter(available);
+      const active = items.some(item => item.dataset.page === page);
+      const button = group.querySelector('.nav-group-toggle');
+      group.hidden = !items.length;
+      button.classList.toggle('is-current', active);
+      if (active) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+      if (!active || items.length < 2) continue;
+      tabs.hidden = false;
+      for (const item of items) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.dataset.contextPage = item.dataset.page;
+        tab.textContent = item.querySelector('.nav-label').textContent;
+        const badge = item.querySelector('.nav-pending-badge');
+        if (badge) tab.append(badge.cloneNode(true));
+        if (item.hasAttribute('aria-label')) tab.setAttribute('aria-label', item.getAttribute('aria-label'));
+        if (item.dataset.page === page) tab.setAttribute('aria-current', 'page');
+        if (item.getAttribute('aria-disabled') === 'true') {
+          tab.setAttribute('aria-disabled', 'true');
+          tab.title = item.title;
+          tab.insertAdjacentHTML('beforeend', financeIcon('lock'));
+        }
+        tabs.append(tab);
+      }
+      const current = tabs.querySelector('[aria-current]');
+      if (current) tabs.scrollLeft = current.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - current.offsetWidth) / 2;
+    }
   }
 
   function countPending(kind, month) {
@@ -161,18 +201,11 @@
     results.innerHTML = currentResults.map((item, index) => `<button type="button" class="nav-search-result" role="option" aria-selected="${index === activeIndex}" data-result-index="${index}"><span class="nav-search-result-icon" aria-hidden="true">${esc(item.icon)}</span><span class="nav-search-result-copy"><strong>${esc(item.label)}</strong><small>${esc(item.detail)}</small></span><span class="nav-search-result-type">${item.kind === 'page' ? 'Aba' : 'Ação'}</span></button>`).join('');
   }
 
-  function revealPageGroup(page) {
-    const item = [...document.querySelectorAll('[data-page]')].find((node) => node.dataset.page === page);
-    const group = item?.closest('[data-nav-group]');
-    if (group) setGroupExpanded(group, true);
-  }
-
   function selectResult(index) {
     const item = currentResults[index];
     if (!item) return;
     dialog?.close();
     if (item.kind === 'page') {
-      revealPageGroup(item.id);
       setPage(item.id);
       return;
     }
@@ -219,18 +252,12 @@
   });
 
   installGroups();
-  if (typeof setPage === 'function') {
-    const originalSetPage = setPage;
-    setPage = function (target, ...args) {
-      revealPageGroup(target === 'planejar' ? 'calculadoras' : target);
-      return originalSetPage.call(this, target, ...args);
-    };
-  }
   if (typeof render === 'function') {
     const renderWithPendingBadges = render;
     render = function (...args) {
       const value = renderWithPendingBadges.apply(this, args);
       refreshPendingBadges();
+      refreshSections();
       return value;
     };
   }
@@ -260,11 +287,12 @@
     }
     function buildGroups() {
       groupRoot.replaceChildren();
-      const activeId = document.querySelector('#nav .nav-item.active')?.dataset.page || '';
+      const activeId = page;
       const sources = [...document.querySelectorAll('#nav .nav-group, .side-bottom .nav-group')];
       sources.forEach(source => {
         const copy = source.cloneNode(true);
         copy.removeAttribute('data-nav-group');
+        copy.querySelector('.nav-group-toggle')?.removeAttribute('aria-current');
         copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
         copy.querySelectorAll('.nav-group-toggle').forEach(toggle => toggle.removeAttribute('aria-controls'));
         copy.querySelectorAll('[data-page]').forEach(item => {
@@ -313,10 +341,10 @@
       const authenticated = Boolean(authScreen?.hidden);
       dock.hidden = !authenticated;
       if (!authenticated) closePanel();
-      const activeId = document.querySelector('#nav .nav-item.active')?.dataset.page || '';
+      const activeId = page;
       let hasPrimary = false;
       dock.querySelectorAll('[data-mobile-page]').forEach(button => {
-        const active = button.dataset.mobilePage === activeId;
+        const active = sourcePage(button.dataset.mobilePage)?.closest('.nav-group')?.contains(sourcePage(activeId)) || false;
         button.classList.toggle('is-active', active);
         if (active) hasPrimary = true;
       });
@@ -327,7 +355,8 @@
 
     dock.querySelectorAll('[data-mobile-page]').forEach(button => {
       button.addEventListener('click', () => {
-        sourcePage(button.dataset.mobilePage)?.click();
+        const group = sourcePage(button.dataset.mobilePage)?.closest('.nav-group');
+        if (group) openSection(group);
         closePanel();
       });
     });

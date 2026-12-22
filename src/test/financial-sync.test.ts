@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { featuresForWorkspaceRole } from "@/lib/business-workspaces.server";
-import { requiredStateFeatures, sanitizeFinancialState, validateFinancialState } from "@/lib/financial-state-access.server";
+import {
+  requiredStateFeatures,
+  sanitizeFinancialState,
+  validateFinancialState,
+} from "@/lib/financial-state-access.server";
 import { mergeFinancialStates, summarizeFinancialChanges } from "@/lib/financial-state-merge";
 
 const expense = { id: "expense", kind: "expense", desc: "Mercado", amount: 100, paid: false };
@@ -8,8 +12,18 @@ const expense = { id: "expense", kind: "expense", desc: "Mercado", amount: 100, 
 describe("Sincronização de lançamentos", () => {
   it("combina edições independentes e mantém os dois novos lançamentos", () => {
     const base = { items: [expense] };
-    const local = { items: [{ ...expense, amount: 120 }, { ...expense, id: "local" }] };
-    const remote = { items: [{ ...expense, paid: true }, { ...expense, id: "remote" }] };
+    const local = {
+      items: [
+        { ...expense, amount: 120 },
+        { ...expense, id: "local" },
+      ],
+    };
+    const remote = {
+      items: [
+        { ...expense, paid: true },
+        { ...expense, id: "remote" },
+      ],
+    };
 
     expect(mergeFinancialStates(base, local, remote)).toEqual({
       state: { items: [{ ...expense, amount: 120, paid: true }, remote.items[1], local.items[1]] },
@@ -39,15 +53,34 @@ describe("Sincronização de lançamentos", () => {
   });
 
   it("identifica quais campos mudaram no histórico", () => {
-    expect(summarizeFinancialChanges({ items: [expense] }, { items: [{ ...expense, paid: true }] }))
-      .toEqual([{ collection: "lançamento", record: "Mercado", action: "alterado", fields: ["paid"] }]);
+    expect(
+      summarizeFinancialChanges({ items: [expense] }, { items: [{ ...expense, paid: true }] }),
+    ).toEqual([
+      { collection: "lançamento", record: "Mercado", action: "alterado", fields: ["paid"] },
+    ]);
   });
 });
 
 describe("Permissões e validação dos perfis financeiros", () => {
+  it("salva apenas a apresentação do painel com a permissão de início", () => {
+    const state = (extra = {}) => ({ settings: { homeDashboard: { compact: true }, ...extra } });
+    expect(requiredStateFeatures({ settings: {} }, state())).toEqual(["home.view"]);
+    expect(requiredStateFeatures(state(), state({ redAlert: 35 }))).toEqual(["settings.criteria"]);
+    expect(requiredStateFeatures(state(), state({ monthlyBudgets: {} }))).toEqual([
+      "budgets.manage",
+    ]);
+    expect(
+      requiredStateFeatures({ financeProfiles: { PJ: {} } }, { financeProfiles: { PJ: state() } }),
+    ).toEqual(expect.arrayContaining(["profile.pj", "home.view"]));
+  });
+
   it("omite o perfil PJ e categorias de dados cuja leitura está bloqueada", () => {
     const income = { id: "income", kind: "income" };
-    const pf = { items: [expense, income], assets: [{ id: "asset" }], settings: { monthlyBudgets: { market: 300 } } };
+    const pf = {
+      items: [expense, income],
+      assets: [{ id: "asset" }],
+      settings: { monthlyBudgets: { market: 300 } },
+    };
     const source = { financeProfiles: { PF: pf, PJ: { items: [{ id: "company" }] } } };
 
     const result = sanitizeFinancialState(source, new Set(["expenses.view"]));
@@ -75,7 +108,9 @@ describe("Permissões e validação dos perfis financeiros", () => {
       cards: [{ id: "current" }, { id: "other" }],
       items: [{ ...expense, cardId: "other", month: "2026-12" }],
       settings: {
-        invoiceReconciliation: { "current::2026-12": { bankTotalCents: 10000, checkedIds: [expense.id] } },
+        invoiceReconciliation: {
+          "current::2026-12": { bankTotalCents: 10000, checkedIds: [expense.id] },
+        },
       },
     };
 

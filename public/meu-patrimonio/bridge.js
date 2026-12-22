@@ -232,7 +232,10 @@ function flushPendingState() {
         const saved = await response.json();
         stateUpdatedAt = saved.updated_at || stateUpdatedAt;
         const sameQueue = localStorage.getItem(queueKey) === queued;
-        if (sameQueue) localStorage.removeItem(queueKey);
+        if (sameQueue) {
+          localStorage.removeItem(queueKey);
+          if (typeof dashboardSyncComplete === "function") dashboardSyncComplete();
+        }
         // Keep a newer local queue on its original base version. Rebasing its
         // full JSON onto the new timestamp would make remote-only fields look
         // like local deletions on its next save.
@@ -258,6 +261,9 @@ function flushPendingState() {
   return backendWrites;
 }
 function save() {
+  queueFinancialState({ normalizeOrder: true });
+}
+function queueFinancialState({ normalizeOrder }) {
   if (authUser?.readOnly) {
     const status = document.querySelector("#saveStatus");
     if (status) status.textContent = "Somente consulta";
@@ -268,7 +274,7 @@ function save() {
     toast("Conecte-se para salvar.");
     return;
   }
-  if (typeof normalizeItemOrder === "function") normalizeItemOrder();
+  if (normalizeOrder && typeof normalizeItemOrder === "function") normalizeItemOrder();
   unsavedFormEdits = false;
   financeProfileStates[activeFinanceProfile] = db;
   let row = accountRow,
@@ -606,6 +612,8 @@ async function startAuthenticatedApp() {
 async function logoutPortalAccount() {
   const menu = document.querySelector("#profileMenu");
   if (menu) menu.hidden = true;
+  document.querySelector(".dash-config[open]")?.close();
+  homeView.clear();
   await backendWrites;
   await fetch("/api/public/logout", { method: "POST", credentials: "same-origin", headers: { Authorization: "Bearer " + (cloudSession?.at || "") } }).catch(() => {});
   cloudSession = null;
@@ -1104,15 +1112,38 @@ function setupProfileMenu() {
     btn.after(menu);
   }
   btn.title = "Perfil";
+  btn.setAttribute("aria-label", "Abrir menu do perfil");
+  btn.setAttribute("aria-controls", "profileMenu");
+  btn.setAttribute("aria-expanded", String(!menu.hidden));
+  const closeProfile = () => {
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  };
   btn.onclick = (e) => {
     e.stopPropagation();
-    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div><button data-a="plan">◇ Meu plano</button>${document.querySelector("#businessWorkspacesNav")?.hidden === false ? '<button data-a="business">▤ Empresas compartilhadas</button>' : ""}<button data-a="settings">⚙ Ajustes</button><button data-a="tutorial">ⓘ Guia e tutorial</button>${authUser?.role === "admin" ? '<button data-a="admin">⚙ Admin</button>' : ""}<button data-a="name">✎ Editar nome</button><button data-a="pass">🔑 Alterar senha</button><button data-a="theme">◐ Alternar tema</button><button data-a="hub">← Voltar ao Hub Centralizado</button><button data-a="out" class="out">⎋ Sair</button>`;
-    menu.hidden = !menu.hidden;
+    if (!menu.hidden) return closeProfile();
+    const entries = [
+      ["plan", "Meu plano"],
+      ...(document.querySelector("#businessWorkspacesNav")?.hidden === false ? [["business", "Empresas compartilhadas"]] : []),
+      ["settings", "Ajustes"],
+      ["tutorial", "Central de ajuda e tutorial"],
+      ...(authUser?.role === "admin" ? [["admin", "Admin"]] : []),
+      ["name", "Editar nome"],
+      ["pass", "Alterar senha"],
+      ["theme", document.body.dataset.theme === "dark" ? "Usar tema claro" : "Usar tema escuro"],
+      ["hub", "Voltar ao Hub Centralizado"],
+      ["out", "Sair"],
+    ];
+    menu.innerHTML = `<div class="profile-head"><strong>${esc(ownerName())}</strong><small>${esc(authUser?.email || "")}</small></div>` +
+      entries.map(([key, label]) => `<button type="button" data-a="${key}" class="${key === "out" ? "out" : ""}">${financeIcon(key)}${label}</button>`).join("");
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    if (e.detail === 0) menu.querySelector("button").focus();
   };
   menu.onclick = async (e) => {
     let a = e.target.closest("button")?.dataset.a;
     if (!a) return;
-    menu.hidden = true;
+    closeProfile();
     if (a === "plan") setPage("plano");
     if (a === "business") setPage("empresas");
     if (a === "settings") setPage("ajustes");
@@ -1130,8 +1161,13 @@ function setupProfileMenu() {
   if (!window._pmDoc) {
     window._pmDoc = 1;
     document.addEventListener("click", (e) => {
-      let m = document.querySelector("#profileMenu");
-      if (m && !m.contains(e.target)) m.hidden = true;
+      if (!menu.contains(e.target)) closeProfile();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) {
+        closeProfile();
+        btn.focus();
+      }
     });
   }
 }

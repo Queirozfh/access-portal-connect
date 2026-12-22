@@ -370,51 +370,7 @@ function statsCard(label, value, sub, icon, cls = "") {
   return `<div class="card"><div class="stat-label"><span class="stat-icon">${icon}</span>${label}</div><div class="stat-value ${cls}">${value}</div><div class="stat-sub">${sub}</div></div>`;
 }
 function enhancedHome() {
-  let m = selected(),
-    inc = typeItems("income", m).reduce((s, x) => s + Number(x.amount || 0), 0),
-    expenses = typeItems("expense", m),
-    all = expenses.reduce((s, x) => s + Number(x.amount || 0), 0),
-    third = expenses.filter((x) => x.person && x.person !== ownerName()).reduce((s, x) => s + Number(x.amount || 0), 0),
-    mine = Math.max(
-      all - third,
-      monthStats(m).billTotal -
-        expenses
-          .filter((x) => x.person !== ownerName() && db.peopleInBill.includes(x.person))
-          .reduce((s, x) => s + Number(x.amount || 0), 0),
-    ),
-    received = Object.entries(monthStats(m).groups)
-      .filter(([person]) => person !== ownerName())
-      .reduce((s, [, g]) => s + g.received, 0),
-    balance = inc - mine,
-    ratio = inc ? (mine / inc) * 100 : 0,
-    alert =
-      ratio >= Number(db.settings.redAlert || 90)
-        ? "red"
-        : ratio >= Number(db.settings.yellowAlert || 70)
-          ? "yellow"
-          : "green",
-    label =
-      alert === "red"
-        ? "Renda muito comprometida"
-        : alert === "yellow"
-          ? "Acompanhe seus gastos"
-          : "Orçamento dentro do limite",
-    actions = shareRows(m)
-      .filter((x) => monthStats(m).groups[x.person]?.open > 0)
-      .slice(0, 4),
-    months = monthsFrom(m, 6);
-  return `<div class="premium-home"><div class="premium-heading"><div><div class="eyebrow">${monthLabel(m)} · VISÃO FINANCEIRA</div><h2>Seu dinheiro, sob controle.</h2><p>Um panorama claro para decidir com confiança.</p></div><button class="btn primary" data-action="add-expense">＋ Adicionar</button></div><section class="premium-hero"><div class="premium-hero-copy"><small>SALDO PREVISTO</small><strong>${money(balance)}</strong><span>Receitas menos sua parte nas despesas</span><div class="premium-alert ${alert}"><i></i>${label} · ${ratio.toFixed(0)}% da renda comprometida</div></div><div class="premium-sparkline" aria-label="Projeção dos próximos seis meses">${months
-    .map((x) => {
-      let mi = typeItems("income", x).reduce((s, y) => s + Number(y.amount || 0), 0),
-        ex = typeItems("expense", x)
-          .filter((y) => y.person === ownerName() || !y.person)
-          .reduce((s, y) => s + Number(y.amount || 0), 0),
-        height = Math.max(8, Math.min(100, mi ? (Math.abs(mi - ex) / Math.max(1, mi)) * 100 : 8));
-      return `<button data-month="${x}" aria-label="${monthLabel(x)}: ${money(mi - ex)}"><i class="${x === m ? "current" : ""}" style="height:${height}%"></i><small>${monthLabel(x)}</small></button>`;
-    })
-    .join(
-      "",
-    )}</div></section><div class="grid stats stats-premium">${statsCard("Entradas previstas", money(inc), "Receitas deste mês", "↗", "positive")}${statsCard("Compromissos", money(mine), `${money(monthStats(m).billTotal + expenses.filter((x) => x.person !== ownerName() && !db.peopleInBill.includes(x.person)).reduce((s, x) => s + Number(x.amount || 0), 0))} total a pagar`, "↘", "negative")}${statsCard("A receber", money(monthStats(m).open), "Reembolsos de terceiros", "◷", "")}</div><div class="grid two-col premium-panels"><section class="card"><div class="section-head"><div><h2>Despesas ao longo do tempo</h2><p>Últimos seis meses · período selecionado</p></div><button class="btn secondary" data-page="timeline">Ver 12 meses</button></div>${chart()}</section><section class="card"><div class="section-head"><div><h2>Reembolsos em aberto</h2><p>Valores de outras pessoas</p></div><button class="btn secondary" data-page="faturas">Ver todos</button></div>${actions.length ? `<div class="action-list">${actions.map((x) => `<div class="action-row"><span><strong>${esc(x.person)}</strong><small>${esc(x.name)} · falta ${money(monthStats(m).groups[x.person]?.open || 0)}</small></span><button class="mini-btn" data-action="reimburse" data-id="${esc(x.id)}">Registrar</button></div>`).join("")}` : '<div class="empty">Nenhum reembolso pendente neste mês.</div>'}</section></div></div>`;
+  return financialDashboard();
 }
 function chart() {
   let labels = [];
@@ -435,6 +391,9 @@ function home() {
       .slice(0, 6);
   return `${welcome("Seu resumo financeiro", null, "")}<div class="grid stats">${statsCard("A receber", money(t.inc), `${money(t.incPaid)} recebidos`, "↗", "positive")}${statsCard("Despesas", money(t.exp), `${money(t.expPaid)} pagos`, "↘", "negative")}${statsCard("Saldo previsto", money(t.bal), "Entradas menos despesas", "◒", t.bal >= 0 ? "positive" : "negative")}${statsCard("Patrimônio", money(t.assets), "Saldo consolidado", "◈", "")}</div><div class="grid two-col"><section class="card"><div class="section-head"><div><h2>Despesas ao longo do tempo</h2><p>Últimos seis meses cadastrados</p></div></div>${chart()}</section><section class="card"><div class="section-head"><div><h2>Resumo do mês</h2><p>${monthLabel(selected())}</p></div></div><div class="table-wrap"><table><tbody><tr><td>Entradas previstas</td><td class="positive">${money(t.inc + t.incPaid)}</td></tr><tr><td>Despesas previstas</td><td class="negative">${money(t.exp + t.expPaid)}</td></tr><tr><td>Patrimônio informado</td><td>${money(t.assets)}</td></tr><tr><td>Cotação de referência USD</td><td>${money(db.settings.usd)}</td></tr></tbody></table></div></section></div><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Movimentações do mês</h2><p>Entradas e despesas com vencimento em ${monthLabel(selected())}</p></div><button class="btn secondary" data-page="relatorios">Ver relatórios</button></div>${itemsTable(recent, true)}</section>`;
 }
+function expenseCategoryName(item) {
+  return String(item.category || "").trim() || "Sem categoria";
+}
 function expensesPage() {
   normalizeItemOrder();
   let all = db.items.filter((x) => x.kind === "expense"),
@@ -447,19 +406,19 @@ function expensesPage() {
     periodItems = expensePeriod === "month" ? monthly : all,
     personItems = expensePerson
       ? periodItems.filter(
-          (x) => (x.person || ownerName()) === expensePerson && (!expenseCategory || x.category === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard),
+          (x) => (x.person || ownerName()) === expensePerson && (!expenseCategory || expenseCategoryName(x) === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard),
         )
       : [],
     personTotal = personItems.reduce((s, x) => s + Number(x.amount || 0), 0),
     personScopeTotal = periodItems
-      .filter((x) => (!expenseCategory || x.category === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard))
+      .filter((x) => (!expenseCategory || expenseCategoryName(x) === expenseCategory) && (!expenseCard || String(x.cardId || "") === expenseCard))
       .reduce((s, x) => s + Number(x.amount || 0), 0);
-  let people = [...new Set([...db.people, ...all.map((x) => x.person).filter(Boolean)])],
-    categories = [...new Set([...db.categories, ...all.map((x) => x.category).filter(Boolean)])];
+  let people = [...new Set([...db.people, ownerName(), ...all.map((x) => x.person).filter(Boolean)])],
+    categories = [...new Set([...db.categories, ...all.map(expenseCategoryName)])];
   let statusBase = (expensePeriod === "month" ? monthly : all).filter(
       (x) =>
-        (!expensePerson || x.person === expensePerson) &&
-        (!expenseCategory || x.category === expenseCategory) &&
+        (!expensePerson || (x.person || ownerName()) === expensePerson) &&
+        (!expenseCategory || expenseCategoryName(x) === expenseCategory) &&
         (!expenseCard || String(x.cardId || "") === expenseCard) &&
         (!filterText ||
           `${x.name} ${x.category || ""} ${x.person || ""}`.toLowerCase().includes(filterText.toLowerCase())),
@@ -518,14 +477,16 @@ function budgetPage() {
 function listPage(kind) {
   let isIn = kind === "income",
     title = isIn ? "Entradas e parcelas que você recebe" : "Despesas e contas que você paga";
+  const category = !isIn && businessExpenseScope === dashboardKey() ? businessExpenseCategory : "";
   let arr = typeItems(kind).filter((x) =>
+    (!category || expenseCategoryName(x) === category) &&
     `${x.name} ${x.category} ${x.bank || ""}`.toLowerCase().includes(filterText.toLowerCase()),
   );
   let cats = [
     ...new Set(
       db.items
         .filter((x) => x.kind === kind)
-        .map((x) => x.category)
+        .map((x) => isIn ? x.category : expenseCategoryName(x))
         .filter(Boolean),
     ),
   ];
@@ -1198,7 +1159,15 @@ function bindPage() {
       render();
     };
   let f = document.querySelector("#categoryFilter");
-  if (f)
+  if (f && page === "despesas" && isBusinessProfile()) {
+    f.value = businessExpenseScope === dashboardKey() ? businessExpenseCategory : "";
+    f.onchange = () => {
+      businessExpenseScope = dashboardKey();
+      businessExpenseCategory = f.value;
+      render();
+    };
+  }
+  else if (f)
     f.onchange = () => {
       let a = typeItems(page === "receber" ? "income" : "expense").filter(
         (x) =>

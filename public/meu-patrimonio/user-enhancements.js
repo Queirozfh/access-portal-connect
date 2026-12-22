@@ -1,36 +1,4 @@
 /* User-requested daily workflow improvements. All values remain scoped to the active financial profile. */
-function enhancementSafeSpendCard() {
-  const today = new Date(), month = selected();
-  if (month !== isoMonth(today)) return "";
-  const budgets = db.settings.monthlyBudgets?.[month] || {};
-  const totalLimit = Object.values(budgets).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
-  if (!totalLimit) return `<section class="card daily-safe-spend"><div><span class="eyebrow">GASTO SEGURO DIÁRIO</span><h3>Defina limites no Orçamento</h3><p>Com os limites por categoria, calculamos quanto ainda cabe por dia até o fim do mês.</p></div><button class="btn secondary" data-page="orcamento">Configurar orçamento</button></section>`;
-  const spent = typeItems("expense", month).reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const daysLeft = Math.max(1, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1);
-  const available = Math.max(0, totalLimit - spent);
-  const exceeded = spent > totalLimit;
-  return `<section class="card daily-safe-spend"><div><span class="eyebrow">GASTO SEGURO DIÁRIO</span><h3 class="${exceeded ? "negative" : ""}">${money(available / daysLeft)} <small>por dia</small></h3><p>${exceeded ? `Os lançamentos já ultrapassaram o orçamento em ${money(spent - totalLimit)}.` : `${money(available)} restantes no orçamento`} · ${daysLeft} dia(s), incluindo hoje. Baseado nos limites e lançamentos deste mês.</p></div><button class="btn secondary" data-page="orcamento">Ver orçamento</button></section>`;
-}
-
-function enhancementInstallmentRadar() {
-  const month = selected();
-  const diff = (a, b) => (Number(a.slice(0, 4)) - Number(b.slice(0, 4))) * 12 + Number(a.slice(5, 7)) - Number(b.slice(5, 7));
-  const grouped = new Map();
-  for (const item of db.items || []) {
-    if (item.kind !== "expense" || Number(item.installments) <= 1 || item.recurring) continue;
-    const key = item.seriesId || item.sourceId || item.name + "::" + item.person;
-    if (!grouped.has(key)) grouped.set(key, []);
-    grouped.get(key).push(item);
-  }
-  const ending = [...grouped.values()].map(rows => {
-    const last = rows.reduce((a, b) => String(a.due || a.month).localeCompare(String(b.due || b.month)) >= 0 ? a : b);
-    const months = diff(last.due || last.month, month);
-    return { item: last, months, amount: Math.max(...rows.map(row => Number(row.amount) || 0)) };
-  }).filter(row => row.months >= 0 && row.months <= 3).sort((a, b) => a.months - b.months).slice(0, 5);
-  if (!ending.length) return "";
-  return `<section class="card installment-radar"><div class="section-head"><div><span class="eyebrow">PARCELAS PRÓXIMAS DO FIM</span><h3>Compromissos que vão liberar espaço no orçamento</h3></div><button class="btn secondary" data-page="compras">Ver parcelas</button></div><div class="installment-radar-list">${ending.map(row => `<div><span><strong>${esc(row.item.name)}</strong><small>${row.months === 0 ? "Última parcela neste mês" : `Termina em ${row.months} ${row.months === 1 ? "mês" : "meses"}`}</small></span><b>${money(row.amount)}/mês</b></div>`).join("")}</div><small class="metric">Estimativa com base nas parcelas cadastradas; itens já pagos ainda podem aparecer até o último mês da série.</small></section>`;
-}
-
 function enhancementMonthComparison() {
   const month = selected(), date = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1);
   const previous = isoMonth(new Date(date.getFullYear(), date.getMonth() - 1, 1));
@@ -52,16 +20,6 @@ function enhancementMonthComparison() {
     return `<tr><td><strong>${esc(row.category)}</strong></td><td>${money(row.previous)}</td><td>${money(row.current)}</td><td class="${delta > 0 ? "negative" : delta < 0 ? "positive" : ""}">${label}${pct == null ? "" : ` · ${delta > 0 ? "+" : delta < 0 ? "−" : ""}${money(Math.abs(delta))}`}</td></tr>`;
   }).join("")}</tbody></table></div>` : '<div class="empty">Ainda não há despesas para comparar nesses meses.</div>'}<small class="metric">A comparação usa os valores lançados em cada mês, não apenas os pagamentos efetuados.</small></section>`;
 }
-
-const originalUserEnhancementsHome = enhancedHome;
-enhancedHome = function () {
-  const html = originalUserEnhancementsHome();
-  if (typeof isBusinessProfile === "function" && isBusinessProfile()) return html;
-  const insights = `${enhancementSafeSpendCard()}${typeof bestBuyCardPanel === "function" ? bestBuyCardPanel() : ""}${enhancementInstallmentRadar()}`;
-  const closingTag = html.lastIndexOf("</div>");
-  if (closingTag < 0) return html;
-  return `${html.slice(0, closingTag)}${insights}${html.slice(closingTag)}`;
-};
 
 const originalUserEnhancementsExpensesPage = expensesPage;
 expensesPage = function () {

@@ -1,10 +1,9 @@
 /* Onboarding, dashboard preferences, safe CSV import preview, and compact mobile tables. */
-const productivityHomeBase = enhancedHome;
 function productivitySetupState() {
   return db.settings.setupChecklist || (db.settings.setupChecklist = {});
 }
 function productivitySetupSteps() {
-  const state = productivitySetupState();
+  const state = db.settings.setupChecklist || {};
   return [
     { id: "people", title: "Pessoas e rateio", page: "ajustes", done: state.people || (db.people || []).length > 1, hint: "Cadastre as pessoas que participam das despesas." },
     { id: "categories", title: "Categorias", page: "ajustes", done: state.categories, hint: "Revise as categorias usadas nos lançamentos." },
@@ -20,62 +19,6 @@ function productivityOnboardingCard() {
   const steps = productivitySetupSteps(), done = steps.filter(step => step.done).length;
   if (done === steps.length) return "";
   return `<section class="card setup-checklist"><div class="section-head"><div><span class="eyebrow">PRIMEIROS PASSOS</span><h3>Configure seu espaço financeiro</h3><p>Um roteiro curto para deixar os indicadores mais úteis para sua rotina.</p></div><button type="button" class="mini-btn" data-setup-dismiss>Dispensar</button></div><div class="setup-progress"><span style="width:${Math.round(done / steps.length * 100)}%"></span></div><small class="metric">${done} de ${steps.length} etapas concluídas</small><div class="setup-steps">${steps.map(step => `<div class="setup-step ${step.done ? "is-done" : ""}"><span class="setup-check" aria-hidden="true">${step.done ? "✓" : "○"}</span><span><strong>${esc(step.title)}</strong><small>${esc(step.hint)}</small></span>${step.done ? '<span class="setup-complete">Concluído</span>' : `<button type="button" class="mini-btn" data-page="${step.page}" data-setup-open="${step.id}">Abrir</button>${step.id === "categories" ? `<button type="button" class="mini-btn" data-setup-complete="${step.id}">Marcar concluído</button>` : ""}`}</div>`).join("")}</div></section>`;
-}
-function productivityDashboardPreferences() {
-  if (authUser?.readOnly) return "";
-  const visible = db.settings.homeWidgets || { safeSpend: true, bestCard: true, installments: true, comparison: true };
-  const options = [["safeSpend", "Gasto seguro diário"], ["bestCard", "Melhor dia de compra"], ["installments", "Parcelas próximas do fim"], ["comparison", "Comparativo de despesas"]];
-  return `<details class="card dashboard-preferences"><summary>Personalizar indicadores da tela inicial</summary><p class="metric">Escolha o que aparece primeiro na Início. Os recursos continuam disponíveis nas respectivas abas.</p><div class="dashboard-widget-options">${options.map(([id, label]) => `<label><input type="checkbox" data-home-widget="${id}" ${visible[id] !== false ? "checked" : ""}> <span>${label}</span></label>`).join("")}</div></details>`;
-}
-enhancedHome = function () {
-  let html = productivityHomeBase();
-  if (typeof isBusinessProfile === "function" && isBusinessProfile()) return html;
-  const insertion = `${productivityOnboardingCard()}<section class="card home-actionable"><div class="section-head"><div><span class="eyebrow">PENDÊNCIAS ACIONÁVEIS</span><h3>O que merece sua atenção</h3></div></div>${productivityActionableMarkup()}</section>${productivityDashboardPreferences()}`;
-  return `${html}${insertion}`;
-};
-function productivityActionableMarkup() {
-  const uncategorized = (db.items || []).filter(item => item.kind === "expense" && inMonth(item) && !String(item.category || "").trim());
-  const openShares = typeof monthStats === "function" ? Object.entries(monthStats(selected()).groups || {}).filter(([person, group]) => person !== ownerName() && Number(group.open) > 0) : [];
-  const rows = [];
-  const invitations = businessWorkspaceCatalog?.invitations || [];
-  if (invitations.length) rows.push(`<div class="home-action-row"><span><strong>${invitations.length} convite(s) empresarial(is) aguardando resposta</strong><small>Confira a empresa e a função antes de aceitar.</small></span><button type="button" class="mini-btn" data-page="empresas">Ver convites</button></div>`);
-  if (selected() === isoMonth(new Date()) && typeof cardInvoicePaymentSummary === "function") {
-    const today = new Date(), dueSoon = (db.cards || []).flatMap(card => {
-      const dueDay = Number(card.dueDay), due = new Date(today.getFullYear(), today.getMonth(), dueDay);
-      const days = Math.ceil((new Date(due.getFullYear(), due.getMonth(), due.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
-      if (!Number.isInteger(dueDay) || days < 0 || days > 7) return [];
-      try {
-        const summary = cardInvoicePaymentSummary(card, selected());
-        return summary.remainingCents > 0 ? [{ card, due, days, amount: summary.remainingCents / 100 }] : [];
-      } catch { return []; }
-    });
-    for (const invoice of dueSoon) rows.push(`<div class="home-action-row"><span><strong>Fatura de ${esc(invoice.card.name)} vence ${invoice.days === 0 ? "hoje" : `em ${invoice.days} dia(s)`}</strong><small>Saldo aberto estimado: ${money(invoice.amount)} · confira o valor no aplicativo do cartão.</small></span><button type="button" class="mini-btn" data-page="faturas">Ver faturas</button></div>`);
-  }
-  if (uncategorized.length) rows.push(`<div class="home-action-row"><span><strong>${uncategorized.length} despesa(s) sem categoria</strong><small>Classifique para melhorar seus relatórios e orçamento.</small></span><button type="button" class="mini-btn" data-page="despesas">Revisar</button></div>`);
-  if (openShares.length) rows.push(`<div class="home-action-row"><span><strong>${openShares.length} pessoa(s) com valor a receber</strong><small>Confira os acertos pendentes de ${esc(monthLabel(selected()))}.</small></span><button type="button" class="mini-btn" data-page="cobrancas">Ver cobranças</button></div>`);
-  const queueKey = typeof accountRow === "string" ? `cdm-pending-state-${accountRow}` : "";
-  if (queueKey && localStorage.getItem(queueKey)) rows.push(`<div class="home-action-row sync-action-row"><span><strong>Há alterações aguardando sincronização</strong><small>O envio à nuvem ainda não foi confirmado para este perfil.</small></span><button type="button" class="mini-btn" data-sync-now>Sincronizar</button></div>`);
-  return rows.length ? rows.join("") : '<div class="empty home-action-empty">Nenhuma pendência acionável identificada neste mês.</div>';
-}
-const productivitySafeSpendBase = enhancementSafeSpendCard;
-enhancementSafeSpendCard = function () {
-  const today = new Date(), month = selected();
-  if (month !== isoMonth(today)) return "";
-  const budgets = db.settings.monthlyBudgets?.[month] || {};
-  const limits = Object.entries(budgets).map(([category, value]) => [category, Math.max(0, Number(value) || 0)]).filter(([, value]) => value > 0);
-  const totalLimit = limits.reduce((sum, [, value]) => sum + value, 0);
-  if (!totalLimit) return productivitySafeSpendBase();
-  const categories = new Set(limits.map(([category]) => category));
-  const budgetedItems = typeItems("expense", month).filter(item => categories.has(item.category || "Sem categoria"));
-  const spent = budgetedItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const daysLeft = Math.max(1, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1);
-  const available = totalLimit - spent, exceeded = available < 0;
-  return `<section class="card daily-safe-spend"><div><span class="eyebrow">GASTO SEGURO DIÁRIO</span><h3 class="${exceeded ? "negative" : ""}">${money(Math.max(0, available) / daysLeft)} <small>por dia</small></h3><p>${exceeded ? `As categorias orçadas ultrapassaram os limites em ${money(-available)}.` : `${money(available)} restantes nos limites configurados`} · ${daysLeft} dia(s), incluindo hoje. Considera somente categorias com limite e lançamentos comprometidos deste mês (${budgetedItems.length} item(ns)).</p></div><button class="btn secondary" data-page="orcamento">Ver orçamento</button></section>`;
-};
-function productivityApplyWidgetVisibility() {
-  const visible = db.settings.homeWidgets || {};
-  const selectors = { safeSpend: ".daily-safe-spend", bestCard: ".best-card-panel", installments: ".installment-radar", comparison: ".month-category-comparison" };
-  for (const [id, selector] of Object.entries(selectors)) document.querySelectorAll(selector).forEach(node => { node.hidden = visible[id] === false; });
 }
 function productivityLabelTables(root = document) {
   root.querySelectorAll(".table-wrap table").forEach(table => {
@@ -97,7 +40,6 @@ function productivityLabelTables(root = document) {
 const productivityRenderBase = render;
 render = function () {
   const result = productivityRenderBase();
-  productivityApplyWidgetVisibility();
   productivityLabelTables(document.querySelector("#content") || document);
   productivityRestoreImportUndo();
   return result;
@@ -134,12 +76,6 @@ document.addEventListener("click", event => {
   }
 }, true);
 document.addEventListener("change", event => {
-  const widget = event.target.closest("[data-home-widget]");
-  if (widget) {
-    db.settings.homeWidgets = { safeSpend: true, bestCard: true, installments: true, comparison: true, ...(db.settings.homeWidgets || {}), [widget.dataset.homeWidget]: widget.checked };
-    save(); productivityApplyWidgetVisibility();
-    return;
-  }
   const file = event.target;
   if (!file.matches?.("#importFile") || !file.files?.[0] || !/\.csv$/i.test(file.files[0].name)) return;
   event.preventDefault(); event.stopImmediatePropagation();

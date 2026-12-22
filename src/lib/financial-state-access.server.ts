@@ -131,6 +131,7 @@ function itemFeatures(before: State[], after: State[]) {
 }
 
 function settingsFeature(key: string) {
+  if (key === 'homeDashboard') return 'home.view';
   if (key === 'monthlyBudgets') return 'budgets.manage';
   if (key === 'invoiceReconciliation') return 'expenses.edit';
   if (key === 'companyProfile') return 'settings.companyFiscal';
