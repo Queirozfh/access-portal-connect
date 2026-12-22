@@ -292,11 +292,26 @@ function setPage(p) {
   document.querySelector(".sidebar").classList.remove("open");
   render();
 }
-document.querySelector("#nav").addEventListener("click", (e) => {
-  let b = e.target.closest("[data-page]");
-  if (b) setPage(b.dataset.page);
+// A navegação é delegada no sidebar inteiro. Isso inclui o menu Sistema e
+// qualquer item renderizado fora do elemento #nav, evitando listeners que se
+// perdem quando o conteúdo é atualizado.
+document.querySelector(".sidebar").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-page]");
+  if (item && e.currentTarget.contains(item)) {
+    e.preventDefault();
+    setPage(item.dataset.page);
+    return;
+  }
+  const groupToggle = e.target.closest(".nav-group-toggle");
+  if (groupToggle && e.currentTarget.contains(groupToggle)) {
+    const group = groupToggle.closest(".nav-group");
+    const firstItem = group?.querySelector("[data-page]:not([hidden])");
+    if (firstItem) {
+      e.preventDefault();
+      setPage(firstItem.dataset.page);
+    }
+  }
 });
-document.querySelector('[data-page="admin"]').onclick = () => setPage("admin");
 document.querySelector("#menuToggle").onclick = () => document.querySelector(".sidebar").classList.toggle("open");
 monthInput.onchange = () => {
   render();
