@@ -45,7 +45,7 @@
   function openSection(group) {
     const items = [...group.querySelectorAll('[data-page]')].filter(available);
     const target = items.find(item => item.getAttribute('aria-disabled') !== 'true') || items[0];
-    target?.click();
+    if (target) setPage(target.dataset.page);
   }
 
   function installGroups() {
@@ -75,8 +75,7 @@
       const target = event.target.closest('[data-context-page]');
       if (!target) return;
       const id = target.dataset.contextPage;
-      const source = [...document.querySelectorAll('#nav [data-page]')].find(item => item.dataset.page === id);
-      source?.click();
+      setPage(id);
       if (id === page) tabs.querySelector('[aria-current]')?.focus({ preventScroll: true });
     });
   }
@@ -307,7 +306,7 @@
           item.classList.toggle('active', id === activeId);
           item.addEventListener('click', event => {
             event.preventDefault();
-            sourcePage(id)?.click();
+            setPage(id);
             closePanel();
           });
         });

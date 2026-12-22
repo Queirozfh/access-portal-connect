@@ -330,6 +330,16 @@ describe("Painel e navegação por área", () => {
     ui.open("inicio");
     expect(document.querySelectorAll("#nav .nav-group-toggle")).toHaveLength(5);
     expect(document.querySelector("#contextNav")).toHaveAttribute("hidden");
+    for (const [area, title] of [
+      ["assets", "Patrimônio"],
+      ["cards", "Faturas"],
+      ["reports", "Relatórios"],
+      ["home", "Início"],
+      ["movements", "Despesas"],
+    ] as const) {
+      click(`[data-nav-group="${area}"] .nav-group-toggle`);
+      expect(document.querySelector("#pageTitle")).toHaveTextContent(title);
+    }
     click('[data-nav-group="movements"] .nav-group-toggle');
     expect(document.querySelectorAll("#contextNav button")).toHaveLength(3);
     click('[data-context-page="orcamento"]');

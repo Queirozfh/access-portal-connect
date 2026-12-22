@@ -19,7 +19,7 @@ function AgendaPage() {
   const workspace = useRef<HTMLDivElement>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   useEffect(() => {
-    if (workspace.current) return mountAgenda(workspace.current, setAdminOpen);
+    return workspace.current ? mountAgenda(workspace.current, setAdminOpen) : undefined;
   }, []);
 
   function closeAdmin() {
