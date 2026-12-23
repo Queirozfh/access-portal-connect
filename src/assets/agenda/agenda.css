@@ -143,6 +143,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:
 .case-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 fieldset.case-fields{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px}
 .case-actions{display:flex;justify-content:flex-end;gap:8px}
+.case-dialog p{font-size:14px;line-height:1.5}
+.btn.danger{background:#9d3038;color:#fff}
+.btn.danger:hover{background:#b83b45}
 @media(max-width:420px){.case-fields{grid-template-columns:1fr}}
 
 .storage-status{margin-bottom:16px;color:var(--gold)}

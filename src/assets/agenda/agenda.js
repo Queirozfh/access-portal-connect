@@ -82,12 +82,58 @@ export function mountAgenda(root, onAdminChange) {
   /* ---------- painel do processo ---------- */
   function sec(t,h){return'<section class="ds"><h3>'+t+"</h3>"+h+"</section>"}
   const caseDialog = $("#case-dialog");
+  const deleteCaseDialog = $("#delete-case-dialog");
   const caseForm = $("#case-form");
   const caseFields = caseForm.elements;
   caseFields.area.replaceChildren(...Object.entries(AREAS).map(([value, [label]]) => new Option(label, value)));
   caseFields.fase.replaceChildren(...FASES.map(label => new Option(label)));
 
   let editingCase = null;
+  let deletingCaseId = null;
+  let deletingCaseBusy = false;
+
+  function confirmCaseDeletion(p) {
+    if (!p || attachmentBusy || deletingCaseBusy) return;
+    deletingCaseId = p.id;
+    $("#delete-case-description").textContent = 'Você está prestes a excluir “' + p.titulo + '”.';
+    $("#delete-case-error").textContent = "";
+    deleteCaseDialog.showModal();
+  }
+
+  $("#cancel-delete-case").onclick = () => deleteCaseDialog.close();
+  deleteCaseDialog.addEventListener("cancel", event => {
+    if (deletingCaseBusy) event.preventDefault();
+  });
+  deleteCaseDialog.addEventListener("close", () => { deletingCaseId = null; });
+  $("#confirm-delete-case").onclick = async () => {
+    const p = byId(deletingCaseId);
+    if (!p || deletingCaseBusy || attachmentBusy) return;
+    deletingCaseBusy = true;
+    $("#confirm-delete-case").disabled = true;
+    $("#cancel-delete-case").disabled = true;
+    const previousCases = P;
+    const previousFees = HON;
+    P = P.filter(item => item.id !== p.id);
+    HON = HON.filter(item => item.pid !== p.id);
+    try {
+      if (await saveAgenda()) {
+        deleteCaseDialog.close();
+        ST.opener = ST.v === "quadro" ? $("#novo-caso") : root.querySelector('.tab[aria-selected="true"]');
+        closeD();
+        render();
+      } else {
+        throw new Error($("#storage-status").textContent || "Não foi possível excluir o caso.");
+      }
+    } catch (error) {
+      P = previousCases;
+      HON = previousFees;
+      $("#delete-case-error").textContent = error.message || "Não foi possível excluir o caso.";
+    } finally {
+      deletingCaseBusy = false;
+      $("#confirm-delete-case").disabled = false;
+      $("#cancel-delete-case").disabled = false;
+    }
+  };
 
   function openCaseForm(p = null) {
     editingCase = p;
@@ -189,7 +235,7 @@ export function mountAgenda(root, onAdminChange) {
    var p=byId(ST.o);if(!p)return;var a=AREAS[p.area],cs=HON.filter(function(c){return c.pid===p.id});
    var hon=cs.length?cs.map(function(c){var k=c.parcelas.filter(function(x){return x.pago}).length;return'<ul class="li"><li><span class="pap">'+c.tipo+"</span><span>"+BRL.format(c.total)+" · "+k+"/"+c.parcelas.length+" pagas</span></li></ul>"}).join(""):'<p class="num">Nenhum honorário vinculado.</p>';
    dr.innerHTML='<div class="dh"><div><span class="tag"><i style="background:'+a[1]+'"></i>'+a[0]+"</span><h2>"+esc(p.titulo)+'</h2><p class="num">'+esc(p.num)+'</p></div><button class="x" data-act="close" aria-label="Fechar">'+ico("x",16)+"</button></div>"+
-   '<button class="btn ghost" data-act="edit">Editar caso</button>'+
+   '<div class="case-actions"><button class="btn ghost" data-act="edit">Editar caso</button><button class="btn ghost" data-act="delete">Excluir caso</button></div>'+
    sec("Andamento",'<select class="in" name="fase" aria-label="Fase">'+FASES.map(function(f){return"<option"+(f===p.fase?" selected":"")+">"+f+"</option>"}).join("")+"</select>"+(p.prazo?'<p class="num">Próximo prazo: '+esc(p.prazo.t)+" · "+fd(p.prazo.d)+"</p>":""))+
    sec("Partes",'<ul class="li">'+p.partes.map(function(x,i){return'<li><span class="pap">'+esc(x.papel)+"</span><span>"+esc(x.nome)+'</span><button class="rm" data-act="rm-parte" data-i="'+i+'" aria-label="Remover">×</button></li>'}).join("")+'</ul><form class="fr" data-f="parte"><select class="in" name="papel"><option>Cliente</option><option>Parte contrária</option><option>Advogado(a) adverso(a)</option><option>Testemunha</option><option>Perito(a)</option><option>Outro</option></select><input class="in" name="nome" placeholder="Nome" required><button class="btn ghost">Adicionar</button></form>')+
    sec("Anexos",'<p class="storage-status drawer-storage-status" role="status">'+esc(storageStatus.textContent)+"</p>"+attachmentList(p))+
@@ -248,6 +294,7 @@ export function mountAgenda(root, onAdminChange) {
   dr.addEventListener("click",function(e){
    var b=e.target.closest("[data-act]");if(!b)return;var p=byId(ST.o),a=b.dataset.act,i=+b.dataset.i;
    if(a==="edit"){openCaseForm(p);return}
+   if(a==="delete"){confirmCaseDeletion(p);return}
    if(a==="close"){closeD();return}
    if(a==="hon"){closeD();ST.v="honorarios";render();return}
    if(a==="download"){agendaStorage.download(p.anexos[i]);return}
@@ -392,6 +439,7 @@ export function mountAgenda(root, onAdminChange) {
         onAdminChange(false);
         sessionUnavailable = Boolean(activeUserId);
         if (caseDialog.open) caseDialog.close();
+        if (deleteCaseDialog.open && !deletingCaseBusy) deleteCaseDialog.close();
         profile.hidden = true;
         tabs.hidden = true;
         dr.hidden = true;

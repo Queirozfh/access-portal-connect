@@ -49,3 +49,13 @@
     </div>
   </form>
 </dialog>
+<dialog class="case-dialog" id="delete-case-dialog" aria-labelledby="delete-case-heading">
+  <h2 id="delete-case-heading">Excluir caso?</h2>
+  <p id="delete-case-description"></p>
+  <p>Os prazos, anexos, partes, informações adicionais e honorários vinculados também serão excluídos. Esta ação não pode ser desfeita.</p>
+  <p class="storage-status" id="delete-case-error" role="alert"></p>
+  <div class="case-actions">
+    <button class="btn ghost" id="cancel-delete-case" type="button">Cancelar</button>
+    <button class="btn danger" id="confirm-delete-case" type="button">Excluir caso</button>
+  </div>
+</dialog>
