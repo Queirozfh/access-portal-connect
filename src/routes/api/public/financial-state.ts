@@ -5,6 +5,7 @@ import { mergeFinancialState, requiredStateFeatures, sanitizeFinancialState, val
 import { mergeFinancialStates, summarizeFinancialChanges } from '@/lib/financial-state-merge';
 import { businessWorkspaceContext } from '@/lib/business-workspaces.server';
 import { rejectCrossSiteRequest } from '@/lib/session-cookie.server';
+import { fortalezaBackupFirstKeptDate } from '@/lib/daily-backup-retention';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const ADMIN_ID = 'ad46a5e7-af23-4cff-b190-ea6b6140013d';
@@ -12,6 +13,21 @@ type BackupRpc = (
   name: 'create_daily_financial_backup_for_account',
   args: { p_account_id: string },
 ) => Promise<{ data: any; error: { code?: string; message?: string } | null }>;
+
+let lastDailyBackupCleanup = '';
+async function cleanExpiredDailyBackups(admin: typeof import('@/integrations/supabase/client.server')['supabaseAdmin']) {
+  const cutoff = fortalezaBackupFirstKeptDate();
+  if (lastDailyBackupCleanup === cutoff) return;
+  const [personal, business] = await Promise.all([
+    admin.from('app_state_daily_backup').delete().lt('backup_date', cutoff),
+    admin.from('business_workspace_daily_backups').delete().lt('backup_date', cutoff),
+  ]);
+  if (personal.error || business.error) {
+    console.error('[Daily backup retention] Cleanup failed', { personal: personal.error?.code, business: business.error?.code });
+    return;
+  }
+  lastDailyBackupCleanup = cutoff;
+}
 
 // Personal finance is always scoped to the verified session. A workspace
 // membership never changes this identifier or grants access to its owner's row.
@@ -33,6 +49,7 @@ export const Route = createFileRoute('/api/public/financial-state')({
           if (!context) return json({ error: 'Você não tem acesso a este espaço empresarial.' }, 403);
           if (context.unavailable) return json({ error: 'O plano do titular não está ativo para este espaço.' }, 403);
           const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+          await cleanExpiredDailyBackups(supabaseAdmin);
           if (!auth.readOnly && !metadataOnly) {
             const { error: backupError } = await supabaseAdmin.rpc('create_daily_business_workspace_backup', { p_workspace_id: workspaceId });
             if (backupError) console.error('[Business workspace backup] Snapshot could not be created.', { code: backupError.code });
@@ -59,6 +76,7 @@ export const Route = createFileRoute('/api/public/financial-state')({
         const isAdmin = auth.userId === ADMIN_ID || (await auth.client.rpc('has_role', { _user_id: auth.userId, _role: 'admin' })).data === true;
         const features = new Set(isAdmin ? ['admin.all', 'profile.pj'] : (await accessPolicyForUser(auth.userId)).features);
         const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+        await cleanExpiredDailyBackups(supabaseAdmin);
         const id = personalStateIdForUser(auth.userId);
         if (!auth.readOnly && !metadataOnly) {
           const { error: backupError } = await (supabaseAdmin.rpc as unknown as BackupRpc)('create_daily_financial_backup_for_account', { p_account_id: id });
