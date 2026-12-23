@@ -302,15 +302,6 @@ document.querySelector(".sidebar").addEventListener("click", (e) => {
     setPage(item.dataset.page);
     return;
   }
-  const groupToggle = e.target.closest(".nav-group-toggle");
-  if (groupToggle && e.currentTarget.contains(groupToggle)) {
-    const group = groupToggle.closest(".nav-group");
-    const firstItem = group?.querySelector("[data-page]:not([hidden])");
-    if (firstItem) {
-      e.preventDefault();
-      setPage(firstItem.dataset.page);
-    }
-  }
 });
 document.querySelector("#menuToggle").onclick = () => document.querySelector(".sidebar").classList.toggle("open");
 monthInput.onchange = () => {

@@ -51,10 +51,13 @@
   function installGroups() {
     for (const group of primary) {
       const button = group.querySelector('.nav-group-toggle');
-      button.removeAttribute('aria-expanded');
-      button.setAttribute('aria-controls', 'contextNav');
+      button.setAttribute('aria-expanded', String(!group.classList.contains('collapsed')));
       button.insertAdjacentHTML('afterbegin', financeIcon(group.dataset.navGroup));
-      button.addEventListener('click', () => openSection(group));
+      button.addEventListener('click', () => {
+        const expanded = group.classList.toggle('collapsed') === false;
+        button.setAttribute('aria-expanded', String(expanded));
+        if (expanded && !group.querySelector('[data-page].active')) openSection(group);
+      });
     }
     document.querySelectorAll('#navGroupSystem [data-page] i').forEach(icon => {
       const name = icon.parentElement.dataset.page;

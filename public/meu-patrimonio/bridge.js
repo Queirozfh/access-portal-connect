@@ -1434,7 +1434,7 @@ function safetyPage() {
     return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Exportar seus dados</h2><p>Baixe uma cópia dos registros atualmente salvos na sua conta.</p></div></div><p class="notice">O período de acesso terminou. No modo somente para consulta, você pode visualizar e exportar os dados. A restauração de cópias e todas as alterações estão desativadas.</p><div class="toolbar"><button class="btn primary" data-action="export-data">⇩ Baixar cópia JSON</button><button class="btn secondary" data-action="export-csv">⇩ Baixar CSV / Excel</button></div></section>`;
   if (typeof hasFeature === "function" && !hasFeature("account.export"))
     return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico e cópias de segurança</h2><p>Acesso restrito ao nível autorizado.</p></div></div></section>`;
-  return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico de segurança</h2><p>Últimas 7 versões anteriores · apenas desta conta</p></div><button class="btn secondary" data-action="history-refresh">↻ Atualizar</button></div><div id="historyRows" class="table-wrap"><p>Carregando versões…</p></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Cópias diárias</h2><p>O primeiro acesso do dia cria uma cópia · até 7 cópias disponíveis por até uma semana.</p></div><button class="btn secondary" data-action="backup-refresh">↻ Atualizar</button></div><div id="dailyBackupRows" class="table-wrap"><p>Carregando cópias…</p></div></section>`;
+  return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico de segurança</h2><p>Últimas 7 versões anteriores · apenas desta conta</p></div><button class="btn secondary" data-action="history-refresh">↻ Atualizar</button></div><div id="historyRows" class="table-wrap"><p>Carregando versões…</p></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Cópias diárias</h2><p>O primeiro acesso do dia cria uma cópia · até 7 cópias disponíveis por até uma semana.</p></div><button class="btn secondary" data-action="backup-refresh">↻ Atualizar</button></div><p id="dailyBackupSummary" class="metric" role="status">Conferindo cópias…</p><div id="dailyBackupRows" class="table-wrap"><p>Carregando cópias…</p></div></section>`;
 }
 async function loadHistory() {
   const target = document.querySelector("#historyRows");
@@ -1465,6 +1465,8 @@ async function loadDailyBackups() {
     });
     if (!response.ok) throw Error("Não foi possível carregar as cópias diárias.");
     const rows = await response.json();
+    const summary = document.querySelector("#dailyBackupSummary");
+    if (summary) summary.textContent = `${rows.length} de 7 cópias disponíveis · Mais recente: ${rows[0] ? new Date(`${rows[0].backup_date}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }) : "nenhuma"} · Mais antiga: ${rows.length ? new Date(`${rows[rows.length - 1].backup_date}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }) : "nenhuma"} · Sincronização: ${document.querySelector("#saveStatus")?.textContent || "indisponível"}`;
     const canRestore = !authUser?.readOnly;
     target.innerHTML = rows.length
       ? `<table><thead><tr><th>Data da cópia</th><th>Última atualização</th>${canRestore ? "<th>Ação</th>" : ""}</tr></thead><tbody>${rows.map(row => {
@@ -1476,6 +1478,8 @@ async function loadDailyBackups() {
     if (!canRestore && rows.length) target.insertAdjacentHTML("beforeend", '<p class="notice">Restauração indisponível durante o acesso somente para consulta.</p>');
   } catch (error) {
     target.textContent = error.message;
+    const summary = document.querySelector("#dailyBackupSummary");
+    if (summary) summary.textContent = "Não foi possível verificar as cópias no servidor.";
   }
 }
 async function restoreHistory(id) {
@@ -1505,7 +1509,13 @@ async function restoreHistory(id) {
 async function restoreDailyBackup(date) {
   if (authUser?.readOnly) { toast("Restauração indisponível durante o acesso somente para consulta."); return; }
   const label = new Date(`${date}T12:00:00-03:00`).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" });
-  if (!confirm(`Restaurar a cópia de ${label}? Os dados atuais serão preservados no histórico antes da restauração.`)) return;
+  const account = authUser?.email || "conta atual";
+  const currentStatus = document.querySelector("#saveStatus")?.textContent || "desconhecido";
+  if (!confirm(`Restaurar a cópia de ${label} na conta ${account}?\n\nEstado atual: ${currentStatus}. A restauração substitui os dados atuais. Uma versão anterior fica no histórico de segurança (limitado a 7).`)) return;
+  if (confirm("Deseja baixar uma cópia JSON do estado atual antes da restauração?")) {
+    exportData();
+    if (!confirm("A cópia foi solicitada ao navegador. Confirme a restauração somente depois de verificar o download. Continuar?")) return;
+  }
   try {
     await backendWrites;
     const response = await cloudFetch("/rest/v1/rpc/restore_daily_financial_backup", {

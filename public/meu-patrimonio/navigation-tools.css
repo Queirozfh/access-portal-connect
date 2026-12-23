@@ -9,14 +9,9 @@
 .nav-group-chevron{font-size:12px;letter-spacing:0;transition:transform .16s ease}
 .nav-group.collapsed .nav-group-chevron{transform:rotate(-90deg)}
 .nav-group-items{display:grid;gap:2px}
-/* O menu lateral principal permanece sempre navegável no desktop. Alguns
-   estilos de estado/mobile podem marcar o grupo como collapsed; isso não deve
-   esconder as rotas do menu principal. */
-@media(min-width:681px){
-  .sidebar .nav-group-items{display:grid!important;visibility:visible;pointer-events:auto}
-  .sidebar .nav-item{pointer-events:auto}
-}
 .nav-group.collapsed .nav-group-items{display:none}
+.sidebar .nav-group-toggle.is-current{color:var(--gold,#c39d60);background:rgba(195,157,96,.09)}
+.sidebar .nav-item.active{border-left:3px solid var(--gold,#c39d60)}
 .nav-group .nav-item{min-height:36px;margin:0;padding:8px 10px;gap:9px;font-size:12px}
 .nav-group .nav-item i{flex:none}
 .nav-label{flex:1;min-width:0}
