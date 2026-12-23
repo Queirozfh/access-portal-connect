@@ -54,9 +54,11 @@
       button.setAttribute('aria-expanded', String(!group.classList.contains('collapsed')));
       button.insertAdjacentHTML('afterbegin', financeIcon(group.dataset.navGroup));
       button.addEventListener('click', () => {
-        const expanded = group.classList.toggle('collapsed') === false;
+        const active = Boolean(group.querySelector('[data-page].active'));
+        const expanded = active ? group.classList.toggle('collapsed') === false : true;
+        if (!active) group.classList.remove('collapsed');
         button.setAttribute('aria-expanded', String(expanded));
-        if (expanded && !group.querySelector('[data-page].active')) openSection(group);
+        if (!active) openSection(group);
       });
     }
     document.querySelectorAll('#navGroupSystem [data-page] i').forEach(icon => {
@@ -185,8 +187,21 @@
     });
   }
 
+  function dataEntries() {
+    if (typeof db === 'undefined' || !db || !document.querySelector('#authScreen')?.hidden) return [];
+    const entries = [];
+    for (const item of (db.items || []).slice(0, 500)) {
+      if (!item?.name) continue;
+      entries.push({ kind: 'record', id: item.id, page: item.kind === 'income' ? 'receber' : 'despesas', label: item.name, detail: item.kind === 'income' ? 'Entrada' : 'Despesa', icon: '▤', search: `${item.name} ${item.category || ''} ${item.person || ''}` });
+    }
+    for (const person of (db.people || [])) entries.push({ kind: 'data', page: 'cobrancas', label: person, detail: 'Pessoa', icon: '◉', search: `pessoa ${person}` });
+    for (const card of (db.cards || [])) entries.push({ kind: 'data', page: 'faturas', label: card.name, detail: 'Cartão', icon: '▣', search: `cartão ${card.name}` });
+    for (const category of (db.categories || [])) entries.push({ kind: 'data', page: 'despesas', label: category, detail: 'Categoria', icon: '◷', search: `categoria ${category}` });
+    return entries;
+  }
+
   function getEntries(query) {
-    const entries = [...pageEntries(), ...actionEntries()];
+    const entries = [...pageEntries(), ...actionEntries(), ...dataEntries()];
     const needle = normalize(query);
     const matched = needle ? entries.filter((entry) => normalize(entry.search).includes(needle)) : entries;
     return matched.slice(0, 32);
@@ -209,6 +224,11 @@
     dialog?.close();
     if (item.kind === 'page') {
       setPage(item.id);
+      return;
+    }
+    if (item.kind === 'record' || item.kind === 'data') {
+      setPage(item.page);
+      if (item.kind === 'record' && item.id && typeof openItem === 'function') openItem(item.page === 'receber' ? 'income' : 'expense', item.id);
       return;
     }
     const liveButton = [...document.querySelectorAll('[data-action]')].find((button) => button.dataset.action === item.action && (button.getAttribute('aria-label') || button.title || button.textContent.trim().replace(/\s+/g, ' ')) === item.label && !button.hidden);

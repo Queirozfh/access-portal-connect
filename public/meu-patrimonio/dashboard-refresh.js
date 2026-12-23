@@ -351,6 +351,14 @@ function financialDashboard() {
       <div><button class="btn secondary" type="button" data-dash-settings>${financeIcon("settings")}Personalizar painel</button>
       <button class="btn primary" data-action="add-expense">${financeIcon("add")}Adicionar</button></div>
     </div>
+    <nav class="dash-shortcuts" aria-label="Ações rápidas">
+      <button type="button" class="btn secondary" data-action="add-expense">Nova despesa</button>
+      <button type="button" class="btn secondary" data-action="add-income">Nova entrada</button>
+      <button type="button" class="btn secondary" data-page="despesas">Registrar pagamento</button>
+      <button type="button" class="btn secondary" data-action="add-asset">Adicionar patrimônio</button>
+      <button type="button" class="btn secondary" data-page="faturas">Abrir faturas</button>
+      <button type="button" class="btn secondary" data-page="ajustes">Restaurar cópia</button>
+    </nav>
     ${dashboardHero(view,current,previous?.populated ? previous : null,forecast)}
     ${dashboardAttention(current,invoices,installments)}
     ${isBusinessProfile() ? businessHomeDetails() : ""}
