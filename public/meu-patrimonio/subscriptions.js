@@ -535,7 +535,7 @@ function adminUserDashboardMarkup() {
   return `<div class="admin-plan-toolbar"><div><h2>Usuários</h2><p>Perfil único por pessoa: acesso, assinatura, pagamentos e histórico administrativo.</p></div><button type="button" class="btn secondary" data-admin-users-reload>↻ Atualizar</button></div>
     <form class="admin-customer-invite" id="adminInviteCustomer"><label class="field"><span>Nome do cliente</span><input name="name" maxlength="60" required placeholder="Nome completo"></label><label class="field"><span>E-mail</span><input name="email" type="email" maxlength="255" required placeholder="cliente@exemplo.com"></label><button class="btn primary" type="submit">Enviar convite</button></form>
     <p class="admin-customer-invite-note">O convite cria uma conta própria no nível 1; escolha o usuário abaixo para ver e administrar tudo num só lugar.</p>
-    <div class="admin-user-picker"><label class="field"><span>Buscar usuário</span><input id="adminUserSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail" value="${esc(adminUserDashboardSearch)}"></label><label class="field"><span>Selecionar perfil</span><select id="adminUserSelect" aria-label="Selecionar usuário"></select></label></div>
+    <div class="admin-user-picker"><label class="field"><span>Buscar usuário</span><input id="adminUserSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail" value="${esc(adminUserDashboardSearch)}"></label><label class="field"><span>Situação</span><select id="adminUserStatus"><option value="all">Todos</option><option value="active">Ativos</option><option value="suspended">Suspensos</option><option value="expired">Vencidos</option></select></label><label class="field"><span>Perfil</span><select id="adminUserProfileFilter"><option value="all">PF e PJ</option><option value="PF">PF</option><option value="PJ">PJ</option></select></label><label class="field"><span>Selecionar perfil</span><select id="adminUserSelect" aria-label="Selecionar usuário"></select></label></div>
     <p class="admin-user-picker-meta" id="adminUserPickerMeta" aria-live="polite"></p>
     <div class="admin-own-data-shortcut"><span>Precisa importar ou restaurar o seu próprio backup?</span><button type="button" class="btn secondary" data-admin-open-own-data>Abrir meus dados</button></div>
     <div id="adminUserProfile"><div class="empty">Carregando perfis…</div></div>`;
@@ -740,7 +740,15 @@ function renderAdminUserDashboard() {
   const meta = document.querySelector("#adminUserPickerMeta");
   if (!input || !select || !meta) return;
   const query = adminUserDashboardSearch.trim().toLocaleLowerCase("pt-BR");
-  const filtered = adminUserDashboardClients.filter((client) => `${client.name || ""} ${client.email || ""}`.toLocaleLowerCase("pt-BR").includes(query));
+  const status = document.querySelector('#adminUserStatus')?.value || 'all';
+  const profile = document.querySelector('#adminUserProfileFilter')?.value || 'all';
+  const filtered = adminUserDashboardClients.filter((client) => {
+    if (!`${client.name || ""} ${client.email || ""}`.toLocaleLowerCase("pt-BR").includes(query)) return false;
+    if (profile !== 'all' && client.profile_type !== profile) return false;
+    const suspended = Boolean(client.suspended || client.banned);
+    const expired = Boolean(client.access_expires_at && Date.parse(client.access_expires_at) < Date.now());
+    return status === 'all' || status === 'active' && !suspended && !expired || status === 'suspended' && suspended || status === 'expired' && expired;
+  });
   const options = filtered.slice(0, 120);
   let selected = options.find((client) => client.id === adminSelectedUserId);
   if (!selected && options.length) selected = options[0];
@@ -756,6 +764,15 @@ function renderAdminUserDashboard() {
     const next = document.querySelector("#adminUserSearch");
     if (next) { next.focus(); next.setSelectionRange(start, start); }
   };
+  for (const id of ['#adminUserStatus', '#adminUserProfileFilter']) {
+    const filter = document.querySelector(id);
+    filter.onchange = () => {
+      const values = [document.querySelector('#adminUserStatus')?.value, document.querySelector('#adminUserProfileFilter')?.value];
+      renderAdminUserDashboard();
+      document.querySelector('#adminUserStatus').value = values[0];
+      document.querySelector('#adminUserProfileFilter').value = values[1];
+    };
+  }
   select.onchange = () => {
     adminSelectedUserId = select.value;
     renderAdminUserDashboard();
