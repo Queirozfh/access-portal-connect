@@ -204,12 +204,19 @@ act = function(action,id,index) {
   return baseActFinanceTools(action,id,index);
 };
 
-function addExpenseSplitControls() {
+function addExpenseSplitControls(editingItem = null) {
   const form = document.querySelector('#modalForm'), grid = form?.querySelector('.form-grid');
   if (!form || !grid || form.querySelector('[name="splitExpense"]')) return;
+  if (editingItem?.splitGroupId) {
+    const notice = document.createElement('div');
+    notice.className = 'field span2 notice';
+    notice.textContent = 'Esta despesa já está rateada. Edite cada parte individualmente.';
+    grid.append(notice);
+    return;
+  }
   const people = db.people || [], presets = financePercentages();
   const wrapper = document.createElement('div'); wrapper.className = 'field span2 expense-split-control';
-  wrapper.innerHTML = `<label class="finance-choice split-toggle"><input type="checkbox" name="splitExpense"><span>Dividir esta despesa entre pessoas</span></label><div class="split-panel" hidden><div class="field"><label for="splitModel">Modelo de rateio</label><select name="splitModel" id="splitModel"><option value="equal">Igualitário</option><option value="percent">Definir percentuais</option></select></div><div class="split-people">${people.map(person=>`<div class="split-person-row"><label class="finance-choice"><input type="checkbox" name="splitPeople" value="${financeEsc(person)}"><span>${financeEsc(person)}</span></label><label class="split-percent-field" hidden><input type="number" min="0" max="100" step="0.01" value="${presets[person]??''}" data-split-custom-percent="${financeEsc(person)}" disabled aria-label="Percentual de ${financeEsc(person)}"><span>%</span></label></div>`).join('')}</div><div class="split-percent-total" aria-live="polite" hidden></div><small>O valor digitado é o total da compra. No modo percentual, ajuste a porcentagem de cada pessoa selecionada até somar 100%. A divisão fecha o total, incluindo os centavos.</small></div>`;
+  wrapper.innerHTML = `<label class="finance-choice split-toggle"><input type="checkbox" name="splitExpense"><span>Dividir esta despesa entre pessoas</span></label><div class="split-panel" hidden><div class="field"><label for="splitModel">Modelo de rateio</label><select name="splitModel" id="splitModel"><option value="equal">Igualitário</option><option value="percent">Definir percentuais</option></select></div><div class="split-people">${people.map(person=>`<div class="split-person-row"><label class="finance-choice"><input type="checkbox" name="splitPeople" value="${financeEsc(person)}" ${editingItem?.person === person ? 'checked' : ''}><span>${financeEsc(person)}</span></label><label class="split-percent-field" hidden><input type="number" min="0" max="100" step="0.01" value="${presets[person]??''}" data-split-custom-percent="${financeEsc(person)}" disabled aria-label="Percentual de ${financeEsc(person)}"><span>%</span></label></div>`).join('')}</div><div class="split-percent-total" aria-live="polite" hidden></div><small>O valor digitado é o total da compra. No modo percentual, ajuste a porcentagem de cada pessoa selecionada até somar 100%. ${editingItem ? 'Ao salvar, o lançamento será rateado; em uma compra parcelada, o rateio será aplicado às parcelas cadastradas.' : 'A divisão fecha o total, incluindo os centavos.'}</small></div>`;
   grid.append(wrapper);
   const toggle = wrapper.querySelector('[name="splitExpense"]'), panel = wrapper.querySelector('.split-panel');
   toggle.addEventListener('change',()=>panel.hidden=!toggle.checked);
@@ -236,6 +243,7 @@ function addExpenseSplitControls() {
     if (event.submitter?.value === 'cancel') { document.querySelector('#modal')?.close('cancel'); return; }
     const selectedPeople = [...wrapper.querySelectorAll('[name="splitPeople"]:checked')].map(input=>input.value);
     if (!selectedPeople.length) { toast('Selecione ao menos uma pessoa para dividir a despesa.'); return; }
+    if (typeof hasFeature === 'function' && !hasFeature('expenses.split')) { toast('O rateio não está habilitado para o seu nível de acesso.'); return; }
     const data = Object.fromEntries(new FormData(form).entries());
     data.amount = Number(data.amount); data.installments = Number(data.installments) || 1;
     data.recurring = form.elements.recurring?.checked || false;
@@ -252,6 +260,75 @@ function addExpenseSplitControls() {
     } else {
       const each = Math.floor(totalCents/selectedPeople.length), remainder = totalCents%selectedPeople.length;
       selectedPeople.forEach((person,index)=>shares.push({person,cents:each+(index<remainder?1:0)}));
+    }
+    const payableShares = shares.filter(share => share.cents > 0);
+    if (!payableShares.length) { toast('O valor é pequeno demais para gerar partes individuais.'); return; }
+    if (editingItem) {
+      const currentIndex = db.items.findIndex(item => item.id === editingItem.id);
+      if (currentIndex < 0) { toast('A despesa não está mais disponível. Reabra a edição e tente novamente.'); return; }
+      const originalSeriesId = editingItem.seriesId || editingItem.sourceId || editingItem.id;
+      const sourceRows = !data.recurring && !editingItem.recurring && Number(editingItem.installments || 1) > 1
+        ? db.items.filter(item => item.kind === 'expense' && !item.splitGroupId && (item.seriesId || item.sourceId || item.id) === originalSeriesId)
+        : [editingItem];
+      const splitGroupId = crypto.randomUUID();
+      const personSeriesIds = new Map(payableShares.map(share => [share.person, crypto.randomUUID()]));
+      const replacements = new Map();
+      for (const source of sourceRows) {
+        const rowBase = source.id === editingItem.id ? { ...source, ...data } : { ...source };
+        const rowTotalCents = Math.round(Number(rowBase.amount || 0) * 100);
+        if (rowTotalCents <= 0) { toast('Confira os valores das parcelas antes de ratear.'); return; }
+        const rowShares = [];
+        let allocated = 0;
+        payableShares.forEach((share, index) => {
+          const cents = index === payableShares.length - 1 ? rowTotalCents - allocated : Math.floor(rowTotalCents * share.cents / totalCents);
+          if (cents > 0) rowShares.push({ person: share.person, cents });
+          allocated += cents;
+        });
+        const sourcePaidCents = Math.round(Number(source.paid || 0) * 100);
+        if (!rowBase.recurring && sourcePaidCents > rowTotalCents) { toast('O valor pago de uma parcela é maior que seu total. Ajuste os valores antes de ratear.'); return; }
+        const allocateCents = amount => {
+          const safeAmount = Math.max(0, Math.round(Number(amount || 0) * 100));
+          let amountAllocated = 0;
+          return rowShares.map((share, index) => {
+            const cents = index === rowShares.length - 1 ? safeAmount - amountAllocated : Math.floor(safeAmount * share.cents / rowTotalCents);
+            amountAllocated += cents;
+            return cents;
+          });
+        };
+        const paidAllocations = allocateCents(sourcePaidCents / 100);
+        const paymentAllocations = rowShares.map(() => []);
+        for (const payment of Array.isArray(source.payments) ? source.payments : []) {
+          allocateCents(payment.amount).forEach((cents, index) => { if (cents > 0) paymentAllocations[index].push({ ...payment, amount: cents / 100 }); });
+        }
+        const reimbursementAllocations = rowShares.map(() => []);
+        for (const reimbursement of Array.isArray(source.reimbursements) ? source.reimbursements : []) {
+          allocateCents(reimbursement.amount).forEach((cents, index) => { if (cents > 0) reimbursementAllocations[index].push({ ...reimbursement, amount: cents / 100 }); });
+        }
+        const reimbursedAllocations = allocateCents(source.reimbursed);
+        const splitEntries = rowShares.map((share, index) => {
+          const entry = {
+            ...rowBase,
+            id: index === 0 ? source.id : crypto.randomUUID(),
+            seriesId: personSeriesIds.get(share.person), sourceId: undefined, kind: 'expense',
+            person: share.person, amount: share.cents / 100,
+            part: source.id === editingItem.id ? firstPart : rowBase.part || firstPart, installments: rowBase.recurring ? 0 : rowBase.installments || data.installments,
+            paid: rowBase.recurring ? 0 : paidAllocations[index] / 100,
+            payments: paymentAllocations[index],
+            reimbursed: reimbursedAllocations[index] / 100,
+            reimbursements: reimbursementAllocations[index],
+            splitGroupId, splitModel: data.splitModel,
+            splitTotalCents: rowTotalCents, splitShareCents: share.cents,
+          };
+          delete entry.splitExpense; delete entry.splitPeople; delete entry.startPart; delete entry.splitPercentages;
+          entry.ord = Number(source.ord || 1) + index;
+          return entry;
+        });
+        replacements.set(source.id, splitEntries);
+      }
+      db.items = db.items.flatMap(item => replacements.get(item.id) || [item]);
+      const partCount = payableShares.length;
+      save(); toast(`Despesa dividida entre ${partCount} pessoas${sourceRows.length > 1 ? ` em ${sourceRows.length} parcelas` : ''}`); document.querySelector('#modal')?.close('saved'); render();
+      return;
     }
     const groupId = crypto.randomUUID(), entries = [];
     for (const share of shares) {
@@ -273,7 +350,7 @@ function addExpenseSplitControls() {
 const baseOpenItemFinanceTools = openItem;
 openItem = function(kind,id,cloneSource=null) {
   baseOpenItemFinanceTools(kind,id,cloneSource);
-  if (kind === 'expense' && !id) addExpenseSplitControls();
+  if (kind === 'expense') addExpenseSplitControls(id ? db.items.find(item => item.id === id) : null);
 };
 
 document.head.insertAdjacentHTML('beforeend', `<style>
