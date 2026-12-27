@@ -591,6 +591,136 @@ export type Database = {
         }
         Relationships: []
       }
+      hub_ibge_requests: {
+        Row: {
+          index_id: string
+          request_id: number
+          requested_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          index_id: string
+          request_id: number
+          requested_at: string
+        }
+        Update: {
+          index_id?: string
+          request_id?: number
+          requested_at?: string
+        }
+        Relationships: []
+      }
+      hub_index_health: {
+        Row: {
+          checked_at: string
+          index_id: string
+          last_channel: string | null
+          last_competence: string | null
+          last_success_at: string | null
+          ok: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at: string
+          index_id: string
+          last_channel?: string | null
+          last_competence?: string | null
+          last_success_at?: string | null
+          ok: boolean
+        }
+        Update: {
+          checked_at?: string
+          index_id?: string
+          last_channel?: string | null
+          last_competence?: string | null
+          last_success_at?: string | null
+          ok?: boolean
+        }
+        Relationships: []
+      }
+      hub_ipca_request: {
+        Row: {
+          request_id: number | null
+          requested_at: string | null
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          request_id?: number | null
+          requested_at?: string | null
+          singleton?: boolean
+        }
+        Update: {
+          request_id?: number | null
+          requested_at?: string | null
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      hub_settings_versions: {
+        Row: {
+          actor_email: string
+          created_at: string
+          created_by: string
+          id: number
+          previous_version: number
+          restored_from: number | null
+          settings: NonNullable<Json>
+          uad_effective_on: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_email: string
+          created_at?: string
+          created_by: string
+          id?: never
+          previous_version: number
+          restored_from?: number | null
+          settings: NonNullable<Json>
+          uad_effective_on?: string | null
+        }
+        Update: {
+          actor_email?: string
+          created_at?: string
+          created_by?: string
+          id?: never
+          previous_version?: number
+          restored_from?: number | null
+          settings?: NonNullable<Json>
+          uad_effective_on?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hub_settings_versions_restored_from_fkey"
+            columns: ["restored_from"]
+            isOneToOne: false
+            referencedRelation: "hub_settings_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hub_sgs_requests: {
+        Row: {
+          channel: string
+          request_id: number
+          requested_at: string
+          series_code: number
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          request_id: number
+          requested_at: string
+          series_code: number
+        }
+        Update: {
+          channel?: string
+          request_id?: number
+          requested_at?: string
+          series_code?: number
+        }
+        Relationships: []
+      }
       payment_orders: {
         Row: {
           access_level: number
@@ -953,6 +1083,24 @@ export type Database = {
         }
         Returns: undefined
       }
+      read_official_ibge: {
+        Args: { p_force?: boolean; p_index: string }
+        Returns: Json
+      }
+      read_official_ipca: { Args: { p_force?: boolean }; Returns: Json }
+      read_official_sgs: {
+        Args: { p_channel: string; p_force?: boolean; p_series: number }
+        Returns: Json
+      }
+      record_hub_index_check: {
+        Args: {
+          p_channel: string
+          p_checked_at: string
+          p_competence: string
+          p_index_id: string
+        }
+        Returns: undefined
+      }
       reserve_ai_use: { Args: { p_user_id: string }; Returns: Json }
       reset_auth_attempt: {
         Args: { p_ip_hash: string; p_kind: string }
@@ -995,6 +1143,17 @@ export type Database = {
         Returns: {
           total_count: number
           user_data: Json
+        }[]
+      }
+      search_legal_admin_accounts: {
+        Args: { p_offset: number; p_query: string }
+        Returns: {
+          banned_until: string
+          email: string
+          grant_details: Json
+          has_grant: boolean
+          id: string
+          name: string
         }[]
       }
       try_grant_provisional_access: {
