@@ -84,6 +84,13 @@ describe("Empresas compartilhadas — rota do servidor", () => {
     });
   });
 
+  it("returns a canceled invitation when current authorization is lost", async () => {
+    fixture.rpc.mockResolvedValue({ data: null, error: null });
+    const response = await post({ action: 'accept-invitation', invitation_id: invitation });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining('cancelado') });
+  });
+
   it("bloqueia mudança de função por colaborador e protege o titular contra alteração", async () => {
     const payload = { action: "change-role", workspace_id: workspace, user_id: other, role: "accountant" };
     fixture.row.mockResolvedValueOnce({ data: { role: "collaborator" }, error: null });

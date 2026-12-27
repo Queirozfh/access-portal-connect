@@ -26,3 +26,6 @@
 
 - Pending payment requests never grant entitlement; ignore historical provisional metadata in server authorization and session expiry so checkout cannot elevate access before verified payment or explicit administrator approval.
 - Keep role checks SECURITY INVOKER with caller-scoped RLS and deny anonymous execution so clients cannot probe other accounts while privileged internal checks still work.
+
+- Administrative APIs require the account role plus a server-stored, session-bound second-password unlock; hashes and recovery codes never enter financial state, because UI-only gates are bypassable.
+- Use financial_access_context as the authoritative subscription/grant/expiry resolver, including backup permission checks; historical grants are explicit rows, because metadata and signup dates must not confer stale paid access.

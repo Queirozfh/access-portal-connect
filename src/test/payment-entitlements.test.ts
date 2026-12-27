@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   metadata: {} as Record<string, unknown>,
   subscription: null as Record<string, unknown> | null,
   role: false,
+  grant: null as { level: number; expiresAt: string | null } | null,
   writes: [] as Array<{ table: string; value: unknown }>,
   updateUser: vi.fn(),
   rpc: vi.fn(),
@@ -59,8 +60,22 @@ beforeEach(() => {
   mocks.metadata = { access_level: 1 };
   mocks.subscription = null;
   mocks.role = false;
+  mocks.grant = null;
   mocks.writes.length = 0;
   vi.clearAllMocks();
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name !== 'financial_access_context') return { data: null, error: null };
+    const grantActive = mocks.grant && (!mocks.grant.expiresAt || Date.parse(mocks.grant.expiresAt) > Date.now());
+    const sub = mocks.subscription;
+    const subActive = sub && ['active', 'trialing'].includes(String(sub['status'])) && (!sub['expires_at'] || Date.parse(String(sub['expires_at'])) > Date.now());
+    const useGrant = grantActive && (!subActive || mocks.grant!.level > Number(sub!['access_level_override'] || 5));
+    return { data: {
+      level: useGrant ? mocks.grant!.level : subActive ? Number(sub['access_level_override'] || 5) : 1,
+      status: grantActive || subActive ? 'active' : 'expired',
+      source: useGrant ? 'administrative' : subActive ? 'subscription' : 'none',
+      expires_at: useGrant ? mocks.grant!.expiresAt : sub?.['expires_at'] || null,
+    }, error: null };
+  });
 });
 
 describe('paid entitlement boundaries', () => {
@@ -91,6 +106,30 @@ describe('paid entitlement boundaries', () => {
 
   it('preserves explicit administrator access grants', async () => {
     mocks.metadata = { access_level: 5 };
+    mocks.grant = { level: 5, expiresAt: null };
     expect((await accessPolicyForUser('customer')).features).toContain('profile.pj');
   });
+  it('does not reuse a stale paid level after a subscription expires', async () => {
+    mocks.metadata = { access_level: 5 };
+    mocks.subscription = { status: 'active', expires_at: '2000-01-01T00:00:00Z', access_level_override: 5 };
+    const access = await accessPolicyForUser('customer');
+    expect(access).toMatchObject({ level: 1, readOnly: true, status: 'expired', source: 'none' });
+    expect(access.features).not.toContain('account.export');
+  });
+  it('keeps a valid administrative grant independent of an expired subscription', async () => {
+    mocks.subscription = { status: 'expired', expires_at: '2000-01-01T00:00:00Z' };
+    mocks.grant = { level: 5, expiresAt: '2099-01-01T00:00:00Z' };
+    expect(await accessPolicyForUser('customer')).toMatchObject({ level: 5, source: 'administrative', readOnly: false });
+  });
+  it('ends an administrative grant at its expiry', async () => {
+    mocks.grant = { level: 5, expiresAt: '2000-01-01T00:00:00Z' };
+    expect(await accessPolicyForUser('customer')).toMatchObject({ level: 1, readOnly: true });
+  });
+
+  it('upgrades an administrative basic account when a higher paid subscription is active', async () => {
+    mocks.grant = { level: 1, expiresAt: null };
+    mocks.subscription = { status: 'active', expires_at: '2099-01-01T00:00:00Z', access_level_override: 5 };
+    expect(await accessPolicyForUser('customer')).toMatchObject({ level: 5, source: 'subscription', readOnly: false });
+  });
+
 });

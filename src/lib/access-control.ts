@@ -92,7 +92,9 @@ export const ACCESS_POLICY_VERSION = 2;
 export const SELF_SERVICE_SIGNUP_CUTOFF = '2026-11-24T00:00:00.000Z';
 
 export function defaultUserAccessLevel(createdAt?: string): number {
-  return createdAt && Date.parse(createdAt) >= Date.parse(SELF_SERVICE_SIGNUP_CUTOFF) ? 1 : 5;
+  // Historical access is now an explicit account_access_grants row, never a date-based fallback.
+  void createdAt;
+  return 1;
 }
 
 export function defaultAccessFeatures(level: number): string[] {
@@ -131,36 +133,9 @@ export async function accessPolicyForUser(userId: string) {
   ]);
   if (targetError || !target.user) throw targetError || new Error('Usuário não encontrado.');
   if (adminError || !admin.user) throw adminError || new Error('Administrador principal não encontrado.');
-  const metadata = target.user.app_metadata as {
-    access_level?: number;
-  } | undefined;
-  let subscribedLevel: number | null = null;
-  const { data: subscription } = await supabaseAdmin
-    .from('user_subscriptions')
-    .select('plan_id, status, expires_at, access_level_override')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (
-    subscription &&
-    ['active', 'trialing'].includes(subscription.status) &&
-    (!subscription.expires_at || new Date(subscription.expires_at).getTime() > Date.now())
-  ) {
-    if (subscription.access_level_override) subscribedLevel = subscription.access_level_override;
-    else if (subscription.plan_id) {
-      const { data: plan } = await supabaseAdmin
-        .from('subscription_plans')
-        .select('access_level')
-        .eq('id', subscription.plan_id)
-        .maybeSingle();
-      if (plan) subscribedLevel = plan.access_level;
-    }
-  }
-  // Accounts predating self-service registration retain their legacy full access.
-  const fallbackLevel = defaultUserAccessLevel(target.user.created_at);
-  // Pending orders and historical provisional metadata never confer entitlement.
-  const level = Math.max(1, Math.min(5,
-    subscribedLevel || Number(metadata?.access_level) || fallbackLevel,
-  ));
+  const { readFinancialEntitlement } = await import('./financial-entitlement.server');
+  const entitlement = await readFinancialEntitlement(userId);
+  const level = entitlement.level;
   const adminMetadata = admin.user.app_metadata as { access_policies?: Array<{ level: number; features: string[] }>; access_policy_version?: number } | undefined;
   const policy = adminMetadata?.access_policies?.find(item => Number(item.level) === level);
   const features = Array.isArray(policy?.features)
@@ -173,5 +148,5 @@ export async function accessPolicyForUser(userId: string) {
   }
   if (level === 5 && !features.includes('profile.pj')) features.push('profile.pj');
   const manualFeatureGrants = legalAccountEntitlement(target.user.app_metadata).enabled ? [LEGAL_FEATURE] : [];
-  return { level, features: [...new Set([...features, ...manualFeatureGrants])] };
+  return { ...entitlement, level, features: [...new Set([...features, ...manualFeatureGrants])] };
 }

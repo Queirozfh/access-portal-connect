@@ -14,6 +14,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_access_grants: {
+        Row: {
+          access_level: number
+          expires_at: string | null
+          granted_by: string | null
+          reason: string
+          source: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_level: number
+          expires_at?: string | null
+          granted_by?: string | null
+          reason?: string
+          source?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_level?: number
+          expires_at?: string | null
+          granted_by?: string | null
+          reason?: string
+          source?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_audit_log: {
         Row: {
           action: string
@@ -54,6 +85,50 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_gate_attempts: {
+        Row: {
+          attempt_key: string
+          attempts: number
+          window_started: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_key: string
+          attempts?: number
+          window_started?: string
+        }
+        Update: {
+          attempt_key?: string
+          attempts?: number
+          window_started?: string
+        }
+        Relationships: []
+      }
+      admin_password_credentials: {
+        Row: {
+          created_at: string
+          password_hash: string
+          recovery_hash: string | null
+          session_version: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          password_hash: string
+          recovery_hash?: string | null
+          session_version?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          password_hash?: string
+          recovery_hash?: string | null
+          session_version?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_recovery_snapshots: {
         Row: {
           action: string
@@ -91,6 +166,34 @@ export type Database = {
           state_snapshot?: NonNullable<Json>
           target_email?: string
           target_user_id?: string
+        }
+        Relationships: []
+      }
+      admin_unlock_sessions: {
+        Row: {
+          auth_session_hash: string
+          created_at: string
+          expires_at: string
+          session_version: number
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth_session_hash: string
+          created_at?: string
+          expires_at: string
+          session_version: number
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          auth_session_hash?: string
+          created_at?: string
+          expires_at?: string
+          session_version?: number
+          token_hash?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -829,6 +932,34 @@ export type Database = {
           },
         ]
       }
+      security_access_events: {
+        Row: {
+          created_at: string
+          event: string
+          id: number
+          ip_hash: string
+          request_path: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: never
+          ip_hash: string
+          request_path: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: never
+          ip_hash?: string
+          request_path?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       subscription_plan_versions: {
         Row: {
           change_type: string
@@ -1030,6 +1161,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      consume_admin_gate_attempt: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
       consume_auth_attempt: {
         Args: { p_ip_hash: string; p_kind: string }
         Returns: boolean
@@ -1050,6 +1185,11 @@ export type Database = {
       create_daily_financial_backup: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      financial_access_context: { Args: { p_user_id: string }; Returns: Json }
+      financial_access_context_many: {
+        Args: { p_user_ids: string[] }
+        Returns: Json
       }
       has_role: {
         Args: {

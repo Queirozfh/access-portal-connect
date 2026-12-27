@@ -144,8 +144,9 @@ async function readCloudState() {
   let source = result.state || {};
   stateUpdatedAt = result.updated_at || null;
   stateConflict = false;
-  authUser.readOnly = Boolean(authUser.readOnly || authUser.expired || result.read_only);
-  if (authUser.readOnly) authUser.expired = true;
+  authUser.readOnly = Boolean(result.read_only);
+  authUser.expired = authUser.readOnly;
+  if ("expires_at" in result) authUser.expiresAt = result.expires_at;
   originalState = source;
   activeFinanceProfile = activeBusinessWorkspaceId ? "PJ" : localStorage.getItem("cdm-active-finance-profile-" + authUser.id) === "PJ" ? "PJ" : "PF";
   KEY = financeProfileKey();
@@ -677,6 +678,12 @@ document.addEventListener('click',event=>{const wrap=document.querySelector('#ac
     await loadFeatureAccess();
     const target = document.querySelector("#accessNotice");
     if (authUser.role === "admin") {
+      if (typeof adminGateReady === "undefined" || !adminGateReady) {
+        const wrap = document.querySelector("#accessNotifications");
+        if (wrap) wrap.hidden = true;
+        if (target) target.innerHTML = "";
+        return;
+      }
       const result = await adminCall({ action: "list" });
       renderAccessNotifications(result.users, result.planRequests, result.indexIncidents);
       if (target) target.innerHTML = "";
@@ -685,7 +692,7 @@ document.addEventListener('click',event=>{const wrap=document.querySelector('#ac
       if (wrap) wrap.hidden = true;
       const remaining = authUser.expiresAt ? Math.max(0, new Date(authUser.expiresAt).getTime() - Date.now()) : null;
       if (target && authUser.readOnly) {
-        target.innerHTML = '<div class="access-read-only-alert"><div><strong>Período de acesso encerrado</strong><span>Seu acesso está somente para consulta. Você pode visualizar e exportar seus registros, mas não criar, editar, excluir ou registrar pagamentos.</span></div><button type="button" class="btn primary" data-open-subscription-plans>Ver planos</button></div>';
+        target.innerHTML = '<div class="access-read-only-alert"><div><strong>Período de acesso encerrado</strong><span>Seu acesso está somente para consulta. Você pode consultar os registros disponíveis no nível básico, mas não criar, editar, excluir, exportar ou restaurar dados até renovar ou receber uma concessão administrativa.</span></div><button type="button" class="btn primary" data-open-subscription-plans>Ver planos</button></div>';
         target.querySelector("[data-open-subscription-plans]")?.addEventListener("click", () => setPage("plano"));
       } else if (target && remaining === null) {
         target.innerHTML = "Acesso liberado pelo administrador: sem prazo";
@@ -1431,7 +1438,7 @@ function deleteCard(id) {
 }
 function safetyPage() {
   if (authUser?.readOnly)
-    return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Exportar seus dados</h2><p>Baixe uma cópia dos registros atualmente salvos na sua conta.</p></div></div><p class="notice">O período de acesso terminou. No modo somente para consulta, você pode visualizar e exportar os dados. A restauração de cópias e todas as alterações estão desativadas.</p><div class="toolbar"><button class="btn primary" data-action="export-data">⇩ Baixar cópia JSON</button><button class="btn secondary" data-action="export-csv">⇩ Baixar CSV / Excel</button></div></section>`;
+    return `<div class="spacer"></div><section class="card"><h2>Histórico e cópias de segurança</h2><p class="notice">Seu acesso venceu. Exportação e restauração ficam disponíveis somente após renovação ou concessão administrativa válida.</p></section>`;
   if (typeof hasFeature === "function" && !hasFeature("account.export"))
     return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico e cópias de segurança</h2><p>Acesso restrito ao nível autorizado.</p></div></div></section>`;
   return `<div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Histórico de segurança</h2><p>Últimas 7 versões anteriores · apenas desta conta</p></div><button class="btn secondary" data-action="history-refresh">↻ Atualizar</button></div><div id="historyRows" class="table-wrap"><p>Carregando versões…</p></div></section><div class="spacer"></div><section class="card"><div class="section-head"><div><h2>Cópias diárias</h2><p>O primeiro acesso do dia cria uma cópia · até 7 cópias disponíveis por até uma semana.</p></div><button class="btn secondary" data-action="backup-refresh">↻ Atualizar</button></div><p id="dailyBackupSummary" class="metric" role="status">Conferindo cópias…</p><div id="dailyBackupRows" class="table-wrap"><p>Carregando cópias…</p></div></section>`;

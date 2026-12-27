@@ -637,9 +637,10 @@ async function loadAdminHistory() {
   if (!root) return;
   root.innerHTML = '<p class="empty">Carregando auditoria e cópias…</p>';
   try {
-    const [auditResult, recoveryResult] = await Promise.all([
+    const [auditResult, recoveryResult, securityResult] = await Promise.all([
       adminCall({ action: "admin-audit-list" }),
       adminCall({ action: "admin-recovery-list" }),
+      adminCall({ action: "security-events" }),
     ]);
     const events = auditResult.events || [];
     const snapshots = recoveryResult.snapshots || [];
@@ -649,7 +650,9 @@ async function loadAdminHistory() {
     const auditMarkup = events.length
       ? `<div class="admin-audit-list"><h3>Alterações administrativas</h3>${events.map((event) => `<article class="admin-audit-row"><header><strong>${esc(event.target_email || "Evento do sistema")}</strong><time>${esc(subscriptionDate(event.created_at))}</time></header><p><b>${esc(event.action)}</b> · por ${esc(event.actor_email || "Admin")}</p>${event.reason ? `<small>${esc(event.reason)}</small>` : ""}<details><summary>Ver valores anteriores e novos</summary><pre>${esc(JSON.stringify({ antes: event.before_data, depois: event.after_data }, null, 2))}</pre></details></article>`).join("")}</div>`
       : '<div class="empty">Nenhuma alteração administrativa registrada.</div>';
-    root.innerHTML = `${recoveryMarkup}${auditMarkup}`;
+    const securityLabels = { 'admin.identity_denied': 'Conta sem autorização administrativa', 'admin.password_required': 'Solicitação sem segunda senha confirmada', 'admin.password_denied': 'Segunda senha incorreta', 'admin.password_attempt_limit': 'Limite de tentativas atingido', 'admin.recovery_denied': 'Recuperação recusada', 'admin.setup_success': 'Segunda senha definida', 'admin.unlock_success': 'Admin desbloqueado', 'admin.recover_success': 'Segunda senha recuperada' };
+    const securityMarkup = `<div class="admin-audit-list"><h3>Tentativas e verificações de segurança</h3>${(securityResult.events || []).length ? securityResult.events.map(event => `<article class="admin-audit-row"><header><strong>${esc(securityLabels[event.event] || event.event)}</strong><time>${esc(subscriptionDate(event.created_at))}</time></header><p>${esc(event.request_path)}</p></article>`).join('') : '<p class="empty">Nenhuma tentativa registrada.</p>'}</div>`;
+    root.innerHTML = `${securityMarkup}${recoveryMarkup}${auditMarkup}`;
   } catch (error) {
     root.innerHTML = `<div class="auth-error">${esc(error.message || "Não foi possível carregar o histórico.")}</div>`;
   }

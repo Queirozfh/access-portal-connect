@@ -12,10 +12,13 @@ export async function portalAuth(request: Request, options: { allowExpired?: boo
       return fetch(input, { ...init, headers });
     } }, auth: { persistSession: false, autoRefreshToken: false, storage: undefined },
   });
-  const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user) return null;
-  const expiry = data.user.app_metadata?.['expires_at'];
-  const expired = typeof expiry === 'string' && new Date(expiry).getTime() <= Date.now();
+  const result = await client.auth.getUser(token).catch(() => null);
+  if (!result || result.error || !result.data.user) return null;
+  const { data } = result;
+  if (data.user.banned_until && Date.parse(data.user.banned_until) > Date.now()) return null;
+  const { readFinancialEntitlement } = await import('./financial-entitlement.server');
+  const entitlement = await readFinancialEntitlement(data.user.id);
+  const expired = entitlement.readOnly;
   if (expired && !options.allowExpired) return null;
   return {
     client,

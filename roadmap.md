@@ -1,26 +1,7 @@
-- [x] Avisos de vencimento dentro do sistema para administrador e usuários.
-- [x] Tempo de acesso restante no topo de cada perfil concedido.
-- [x] Orientação de regularização de pagamento na tela suspensa.
-- [x] Verificar testes e fluxo real de acesso com prazo.
-- [x] Análise de compras planejadas com IA e dados isolados por conta.
-- [x] Substituir marca e ícones pela imagem enviada.
-- [x] Aba Patrimônio com instituições, saldos e cotação USD/BRL.
-- [x] Testar cálculos, salvamento e análise na tela.
-- [x] Aba Exportação com cópia completa e planilha de todos os dados do perfil; downloads conferidos na conta autenticada e tela verificada no celular.
-- [x] Substituir a experiência pelos arquivos Meu Patrimônio, preservando acessos e estado original.
-- [x] Verificar lançamento, leitura após recarregar, exportação e telas móveis da nova experiência.
-- [x] Restaurar a localização das funcionalidades conforme o pacote enviado e verificar as abas autenticadas.
-- [x] Permitir retornar itens pagos ao status pendente; persistência após recarga verificada.
-- [x] Controle de permissão de IA por e-mail e quatro usos mensais por usuário, renovados no dia 1º em Fortaleza; bloqueio direto e contagem no Admin verificados.
-- [x] Cobrança mensal por pessoa via WhatsApp, com itens, saldo parcial e chave Pix configurável; mensagem e cartão móvel conferidos.
-- [x] Múltiplos cartões com limites, fechamento, vencimento e comprometimento por parcelas futuras; cadastro, vínculo e recarga verificados.
-- [x] Histórico dos sete últimos salvamentos anteriores isolado por perfil; retenção, isolamento e restauração com leitura do estado recuperado verificados.
-- [x] Conferência completa por pessoa, cartão e item nos temas claro/escuro, computador/celular e após salvar ou restaurar; seletor de IA ajustado ao tema e conta temporária removida.
-- [x] Telefones por pessoa com máscara, salvamento online e cobrança direta no WhatsApp com resumo mensal e Pix; cadastro, recarga e preservação ao renomear conferidos.
-- [x] Calendário permanece aberto ao mudar o ano e inteiramente visível no celular; verificado nos dois temas e no computador.
-- [ ] Criar pedidos de planos com preço e prazo validados no servidor, somente para perfis existentes.
-- [ ] Integrar checkout InfinitePay com Pix/cartão, retorno autenticado e webhook verificado.
-- [ ] Liberar ou renovar acesso de forma idempotente após pagamento confirmado.
-- [ ] Testar regras de pagamento, isolamento, interface e build antes da publicação.
-
-- [x] Verificar somente os dois alertas selecionados: consulta de papéis isolada confirmada em sessão real; pedido não pago permanece no nível básico; 11 testes passam.
+# Melhorias de segurança em andamento
+- [x] Segunda senha do Admin e recuperação por código separado; falta somente o titular escolher a senha na tela.
+- [x] Atualizar dependências vulneráveis e conferir compatibilidade.
+- [x] Revalidar e cancelar convites empresariais sem autorização atual.
+- [x] Unificar assinatura ativa, concessão administrativa e acesso vencido.
+- [x] Tratar credenciais malformadas e registrar tentativas negadas.
+- [x] Testar regras, telas e permissões; conferir erros e salvar alterações.

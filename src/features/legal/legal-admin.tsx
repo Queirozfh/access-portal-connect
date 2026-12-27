@@ -1,3 +1,4 @@
+import { AdminPasswordGate } from './admin-password-gate';
 import { useEffect, useState, type FormEvent } from "react";
 import { brasiliaDate } from "@/lib/hub-settings";
 import type { legalAccountEntitlement } from "@/lib/legal-entitlement";
@@ -12,7 +13,11 @@ type Section = "access" | "settings" | "integrations";
 
 const statusLabels = { active: "Liberado", expired: "Vencido", revoked: "Revogado", none: "Sem liberação" };
 
-export function LegalAdmin({
+export function LegalAdmin(props: { checkSession: () => void; initialSection?: Section; scope?: "calculators" | "agenda" }) {
+  return <AdminPasswordGate><LegalAdminContents {...props} /></AdminPasswordGate>;
+}
+
+function LegalAdminContents({
   checkSession, initialSection = "access", scope = "calculators",
 }: { checkSession: () => void; initialSection?: Section; scope?: "calculators" | "agenda" }) {
   const [section, setSection] = useState<Section>(initialSection);

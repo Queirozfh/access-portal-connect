@@ -16,7 +16,7 @@ import { Route } from "@/routes/agenda-juridica_.index[.]html";
 afterEach(() => vi.unstubAllGlobals());
 
 it("opens and closes the agenda admin panel without changing the URL or remounting the agenda", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ users: [], page: 1, nextPage: null })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ configured: true, users: [], page: 1, nextPage: null })));
   const Page = Route.options.component!;
   render(<Page />);
 
@@ -26,11 +26,11 @@ it("opens and closes the agenda admin panel without changing the URL or remounti
   fireEvent.click(admin);
 
   expect(workspace.hidden).toBe(true);
-  expect(await screen.findByRole("heading", { name: "Admin Jurídico" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Admin protegido" })).toBeTruthy();
   expect(window.location.href).toBe(url);
 
   fireEvent.click(screen.getByRole("button", { name: "Voltar à Agenda" }));
-  expect(screen.queryByRole("heading", { name: "Admin Jurídico" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Admin protegido" })).toBeNull();
   expect(workspace.hidden).toBe(false);
   expect(screen.getByRole("button", { name: "Admin" })).toBe(admin);
   expect(window.location.href).toBe(url);

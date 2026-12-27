@@ -1,0 +1,7 @@
+CREATE OR REPLACE FUNCTION public.financial_access_context_many(p_user_ids uuid[]) RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$ SELECT COALESCE(jsonb_object_agg(user_id::text, public.financial_access_context(user_id)), '{}'::jsonb) FROM (SELECT DISTINCT unnest(p_user_ids[1:1000]) user_id) ids; $$;
+REVOKE ALL ON FUNCTION public.financial_access_context_many(uuid[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.financial_access_context_many(uuid[]) TO service_role;
+CREATE OR REPLACE FUNCTION public.business_owner_has_admin_level_five_grant(p_owner uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$ SELECT public.financial_access_context(p_owner)->>'source'='administrative' AND public.financial_access_context(p_owner)->>'status'='active' AND public.financial_access_context(p_owner)->>'level'='5'; $$;
+CREATE OR REPLACE FUNCTION public.business_owner_has_active_level_five(p_owner uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$ SELECT public.financial_access_context(p_owner)->>'status' IN ('active','trialing') AND public.financial_access_context(p_owner)->>'level'='5'; $$;
+REVOKE ALL ON FUNCTION public.business_owner_has_admin_level_five_grant(uuid), public.business_owner_has_active_level_five(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.business_owner_has_admin_level_five_grant(uuid), public.business_owner_has_active_level_five(uuid) TO service_role;

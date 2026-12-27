@@ -1,3 +1,5 @@
+import { adminIsUnlocked } from '@/lib/admin-gate.server';
+import { recordSecurityEvent } from '@/lib/security-events.server';
 import { createFileRoute } from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -58,12 +60,25 @@ async function withLegalSession(
   try {
     const access = await checkLegalAccess(client, data.user);
     if (!access.allowed) {
+      if (adminOnly) await recordSecurityEvent(request, "admin.identity_denied", data.user.id);
       return privateJson({
         error: access.expired ? "Seu acesso às Calculadoras Jurídicas venceu. Solicite a renovação ao administrador."
           : "Esta conta precisa de liberação individual do administrador.",
       }, 403, cookie);
     }
-    if (adminOnly && !access.isAdmin) return privateJson({ error: "Acesso restrito a administradores." }, 403, cookie);
+    if (adminOnly) {
+      const expiry = data.user.app_metadata?.['expires_at'];
+      const expired = typeof expiry === 'string' && (!Number.isFinite(Date.parse(expiry)) || Date.parse(expiry) <= Date.now());
+      if (!access.isAdmin || expired) {
+        await recordSecurityEvent(request, 'admin.identity_denied', data.user.id);
+        return privateJson({ error: "Acesso restrito a administradores ativos." }, 403, cookie);
+      }
+      const sessionCheck = new URL(request.url).searchParams.get('resource') === 'agenda-admin-session';
+      if (!sessionCheck && !await adminIsUnlocked(request, data.user, data.session.access_token)) {
+        await recordSecurityEvent(request, 'admin.password_required', data.user.id);
+        return privateJson({ error: 'Desbloqueie o Admin com sua segunda senha.', code: 'ADMIN_LOCKED' }, 403, cookie);
+      }
+    }
     return await handle(data.user, access.isAdmin, cookie);
   } catch (cause) {
     console.error("[legal] Could not process authenticated request", cause instanceof Error ? cause.name : "Unknown");

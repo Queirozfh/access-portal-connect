@@ -1,3 +1,5 @@
+vi.mock('@/lib/security-events.server', () => ({ recordSecurityEvent: async () => {} }));
+vi.mock('@/lib/admin-gate.server', () => ({ requireAdminAccess: async () => ({ userId: 'actor' }) }));
 import { beforeEach, expect, it, vi } from "vitest";
 
 const fixtures = vi.hoisted(() => ({

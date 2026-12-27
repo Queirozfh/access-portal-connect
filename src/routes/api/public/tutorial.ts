@@ -1,3 +1,4 @@
+import { requireAdminAccess } from '@/lib/admin-gate.server';
 import { createFileRoute } from '@tanstack/react-router';
 import { portalAuth } from '@/lib/portal-auth.server';
 
@@ -46,7 +47,7 @@ export const Route = createFileRoute('/api/public/tutorial')({
       PUT: async ({ request }) => {
         const access = await authorize(request);
         if (!access.ok) return access.response;
-        if (!access.isAdmin) return json({ error: 'Somente o administrador pode editar o tutorial.' }, 403);
+        if (!access.isAdmin || !await requireAdminAccess(request)) return json({ error: 'Desbloqueie o Admin com sua segunda senha.', code: 'ADMIN_LOCKED' }, 403);
         let body: { content?: unknown };
         try { body = await request.json(); } catch { return json({ error: 'Conteúdo inválido.' }, 400); }
         if (typeof body.content !== 'string') return json({ error: 'Informe o texto do tutorial.' }, 400);

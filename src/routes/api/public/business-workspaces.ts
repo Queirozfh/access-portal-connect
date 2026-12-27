@@ -144,6 +144,7 @@ export const Route = createFileRoute('/api/public/business-workspaces')({
           if (!UUID.test(invitationId) || !auth.user.email) return json({ error: 'Convite inválido.' }, 400);
           const { data: workspaceId, error } = await supabaseAdmin.rpc('accept_business_workspace_invitation', { p_invitation_id: invitationId, p_user_id: auth.userId, p_email: auth.user.email });
           if (error) { const failure = dbError(error, 'Não foi possível aceitar o convite.'); return json({ error: failure.error }, failure.status); }
+          if (!workspaceId) return json({ error: 'O convite foi cancelado porque perdeu validade ou autorização.' }, 409);
           return json({ ok: true, workspaceId });
         }
         if (action === 'decline-invitation') {

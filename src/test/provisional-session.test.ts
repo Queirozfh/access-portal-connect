@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({ metadata: {} as Record<string, unknown> }));
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: {
   getUser: async () => ({ data: { user: { id: 'customer', app_metadata: mocks.metadata } }, error: null }),
 } }) }));
+vi.mock('@/lib/financial-entitlement.server', () => ({ readFinancialEntitlement: async () => ({ readOnly: true, status: 'expired', level: 1 }) }));
 import { portalAuth } from '@/lib/portal-auth.server';
 
 afterEach(() => vi.unstubAllEnvs());

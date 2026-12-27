@@ -1,3 +1,5 @@
+import { recordSecurityEvent } from '@/lib/security-events.server';
+import { requireAdminAccess } from '@/lib/admin-gate.server';
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -52,7 +54,11 @@ async function handle(request: Request) {
       const grant = agendaGrant(auth.user.app_metadata);
       return reply({ userId: auth.userId, isAdmin: isAdmin === true, allowed: isAdmin === true || grant.enabled });
     }
-    if (!isAdmin) return reply({ error: "Acesso restrito a administradores." }, 403);
+    if (!isAdmin) {
+      await recordSecurityEvent(request, "admin.identity_denied", auth.userId);
+      return reply({ error: "Acesso restrito a administradores." }, 403);
+    }
+    if (!await requireAdminAccess(request)) return reply({ error: "Desbloqueie o Admin com sua segunda senha.", code: "ADMIN_LOCKED" }, 403);
 
     const change = request.method === "PATCH" ? changeField.safeParse(await request.json().catch(() => null)) : null;
     const targetEmail = emailField.safeParse(change ? change.data?.email : email);

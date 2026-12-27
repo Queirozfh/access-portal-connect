@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { adminUnlockCookie } from '@/lib/admin-gate.server';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/integrations/supabase/types';
 import { legalSessionCookie } from '@/lib/legal-session.server';
@@ -9,6 +10,7 @@ export const Route = createFileRoute('/api/public/logout')({
     const headers = new Headers({ 'Cache-Control': 'no-store' });
     if (rejectCrossSiteRequest(request)) return Response.json({ error: 'Origem inválida.' }, { status: 403, headers });
     headers.append('Set-Cookie', clearRefreshCookie());
+    headers.append('Set-Cookie', adminUnlockCookie());
     headers.append('Set-Cookie', legalSessionCookie());
     const refreshToken = readRefreshCookie(request);
     const url = process.env['SUPABASE_URL'], key = process.env['SUPABASE_PUBLISHABLE_KEY'];

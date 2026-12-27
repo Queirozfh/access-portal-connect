@@ -1,6 +1,7 @@
+import { saveAdministrativeGrant, readFinancialEntitlement, readFinancialEntitlements } from '@/lib/financial-entitlement.server';
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
+import { requireAdminAccess } from "@/lib/admin-gate.server";
+import { rejectCrossSiteRequest } from "@/lib/session-cookie.server";
 import { aiMonth, MONTHLY_AI_LIMIT } from "@/lib/ai-quota";
 import { legalAccountEntitlement } from "@/lib/legal-entitlement";
 import {
@@ -12,41 +13,17 @@ import {
 } from "@/lib/access-control";
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "Cache-Control": "private, no-store" } });
 
-async function requireAdmin(request: Request) {
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (token.split(".").length !== 3) return null;
-  const url = process.env["SUPABASE_URL"]!,
-    key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-  const sb = createClient<Database>(url, key, {
-    global: {
-      headers: { Authorization: `Bearer ${token}` },
-      fetch: (input, init) => {
-        const h = new Headers(init?.headers);
-        h.set("apikey", key);
-        return fetch(input, { ...init, headers: h });
-      },
-    },
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await sb.auth.getClaims(token);
-  if (error || !data?.claims?.sub) return null;
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(String(data.claims.sub));
-  const bannedUntil = userData.user?.banned_until ? new Date(userData.user.banned_until).getTime() : 0;
-  if (userError || !userData.user || bannedUntil > Date.now()) return null;
-  const { data: ok } = await sb.rpc("has_role", { _user_id: data.claims.sub, _role: "admin" });
-  return ok ? data.claims.sub : null;
-}
 
 export const Route = createFileRoute("/api/public/admin-users")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const adminId = await requireAdmin(request);
-        if (!adminId) return json({ error: "Acesso negado." }, 403);
+        if (rejectCrossSiteRequest(request)) return json({ error: "Origem inválida." }, 403);
+        const identity = await requireAdminAccess(request);
+        if (!identity) return json({ error: "Desbloqueie o Admin com sua segunda senha.", code: "ADMIN_LOCKED" }, 403);
+        const adminId = identity.userId;
         let body: {
           action?: string;
           amount?: number;
@@ -319,7 +296,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
                 access_origin: isActive ? "Assinatura ativa" : manualGrantActive ? "Concessão administrativa" : manualGrant ? "Concessão administrativa expirada" : "Teste / nível básico",
               };
             });
-            return json({ clients, plans: plans || [] });
+            const currentRights = await readFinancialEntitlements(clients.map(client => client.id));
+            return json({ clients: clients.map(client => ({ ...client, ...currentRights.get(client.id) })), plans: plans || [] });
           }
           case "invite-customer": {
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255)
@@ -350,6 +328,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
               await supabaseAdmin.from("app_state").delete().eq("id", data.user.id);
               return json({ error: "O convite foi iniciado, mas não foi possível preparar o perfil. Tente novamente." }, 503);
             }
+            await saveAdministrativeGrant(data.user.id, 1, null, adminId, "Conta convidada pelo administrador");
             if (!(await recordAdminEvent("customer.invited", data.user.id, null, { email, name, access_level: 1 }, email)))
               console.error("[admin] Failed to write customer invitation audit event");
             return json({ ok: true, email, name });
@@ -596,7 +575,8 @@ export const Route = createFileRoute("/api/public/admin-users")({
               .sort((a, b) => String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")));
             const { listIndexIncidents } = await import("@/lib/hub-operations.server");
             const indexIncidents = await listIndexIncidents().catch(() => []);
-            return json({ users, planRequests, indexIncidents, pagination: { page, perPage, hasMore: hasMoreUsers } });
+            const currentRights = await readFinancialEntitlements(users.map(user => user.id));
+            return json({ users: users.map(user => ({ ...user, ...currentRights.get(user.id) })), planRequests, indexIncidents, pagination: { page, perPage, hasMore: hasMoreUsers } });
           }
           case "access-policies": {
             const { data, error } = await a.getUserById(ACCESS_ADMIN_USER_ID);
@@ -670,6 +650,11 @@ export const Route = createFileRoute("/api/public/admin-users")({
               console.error("[admin] Failed to write permissions matrix audit event");
             return json({ ok: true });
           }
+          case "security-events": {
+            const { data: events, error } = await supabaseAdmin.from("security_access_events").select("id, user_id, event, request_path, created_at").order("created_at", { ascending: false }).limit(200);
+            if (error) return json({ error: "Não foi possível consultar tentativas de acesso." }, 503);
+            return json({ events });
+          }
           case "access-level": {
             const level = Number(body.access_level);
             if (!/^[0-9a-f-]{36}$/i.test(id) || !Number.isInteger(level) || level < 1 || level > 5 || id === adminId)
@@ -696,6 +681,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
             }
             const { error } = await a.updateUserById(id, { app_metadata: nextMetadata });
             if (error) return json({ error: "Não foi possível atribuir o nível." }, 500);
+            await saveAdministrativeGrant(id, level, typeof nextMetadata["expires_at"] === "string" ? nextMetadata["expires_at"] : null, adminId, String(body.reason || "Nível concedido pelo administrador"));
             if (!(await recordAdminEvent("access.level_changed", id, { access_level: metadata["access_level"] ?? null, expires_at: metadata["expires_at"] ?? null }, { access_level: level, expires_at: nextMetadata["expires_at"] ?? null })))
               console.error("[admin] Failed to write access level audit event");
             return json({ ok: true, level });
@@ -777,6 +763,7 @@ export const Route = createFileRoute("/api/public/admin-users")({
                   500,
                 );
               }
+              await saveAdministrativeGrant(data.user.id, level, null, adminId, "Conta criada pelo administrador");
               if (!(await recordAdminEvent("customer.created", data.user.id, null, { email, name, access_level: level }, email)))
                 console.error("[admin] Failed to write customer creation audit event");
             }
@@ -864,6 +851,9 @@ export const Route = createFileRoute("/api/public/admin-users")({
               app_metadata: { ...(cu?.user?.app_metadata || {}), expires_at: exp },
             });
             if (error) return json({ error: error.message }, 400);
+            const currentAccess = await readFinancialEntitlement(id);
+            const savedLevel = Number(cu?.user?.app_metadata?.["access_level"]);
+            await saveAdministrativeGrant(id, Number.isInteger(savedLevel) && savedLevel >= 1 && savedLevel <= 5 ? savedLevel : currentAccess.level, exp, adminId, "Prazo concedido pelo administrador");
             if (!(await recordAdminEvent("access.expiry_changed", id, { expires_at: cu?.user?.app_metadata?.["expires_at"] || null }, { expires_at: exp })))
               console.error("[admin] Failed to write expiry audit event");
             return json({ ok: true, expires_at: exp });

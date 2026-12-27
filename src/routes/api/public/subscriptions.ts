@@ -1,3 +1,6 @@
+import { recordSecurityEvent } from '@/lib/security-events.server';
+import { requireAdminAccess } from '@/lib/admin-gate.server';
+import { readFinancialEntitlement } from '@/lib/financial-entitlement.server';
 import { createFileRoute } from "@tanstack/react-router";
 import { portalAuth } from "@/lib/portal-auth.server";
 import { ACCESS_FEATURES, ACCESS_FEATURE_GROUPS, configuredAccessFeatures } from "@/lib/access-control";
@@ -175,19 +178,9 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             related = (data || []) as PlanRow[];
           }
           const allRows = new Map([...planRows, ...related].map((plan) => [plan.id, plan]));
-          const metadata = (auth.user.app_metadata || {}) as Record<string, unknown>;
-          const legacyExpiry = typeof metadata['expires_at'] === "string" ? metadata['expires_at'] : null;
-          const fallbackLevel = Math.max(1, Math.min(5, Number(metadata['access_level']) || 1));
-          const expiresAt = subscription?.expires_at || legacyExpiry;
-          const status = subscription
-            ? expiresAt && new Date(expiresAt).getTime() <= Date.now()
-              ? "expired"
-              : subscription.status
-            : expiresAt
-              ? new Date(expiresAt).getTime() <= Date.now()
-                ? "expired"
-                : "trialing"
-              : "active";
+          const entitlement = await readFinancialEntitlement(auth.userId);
+          const expiresAt = entitlement.expiresAt;
+          const status = entitlement.status;
           const currentPlanRow = subscription?.plan_id ? allRows.get(subscription.plan_id) : null;
           const pendingPlanRow = subscription?.pending_plan_id ? allRows.get(subscription.pending_plan_id) : null;
           const [decoratedPlans, currentPlan, pendingPlan] = await Promise.all([
@@ -218,12 +211,13 @@ export const Route = createFileRoute("/api/public/subscriptions")({
               expiresAt,
               currentAccessLevel: isAdmin
                 ? 5
-                : subscription?.access_level_override || currentPlan?.access_level || fallbackLevel,
+                : entitlement.level,
               paymentRequest,
               legacy: !subscription,
+              accessOrigin: entitlement.source,
             },
             admin: Boolean(isAdmin),
-            expired: Boolean(auth.expired),
+            expired: entitlement.readOnly,
             paymentProvider: { name: "InfinitePay", available: true, mode: "store_manual", recurring: false },
           });
         } catch (error) {
@@ -478,7 +472,11 @@ export const Route = createFileRoute("/api/public/subscriptions")({
             return json(result, result.paid ? 200 : 202);
           }
 
-          if (!isAdmin) return json({ error: "Acesso negado." }, 403);
+          if (!isAdmin) {
+            await recordSecurityEvent(request, "admin.identity_denied", auth.userId);
+            return json({ error: "Acesso restrito a administradores." }, 403);
+          }
+          if (!await requireAdminAccess(request)) return json({ error: "Desbloqueie o Admin com sua segunda senha.", code: "ADMIN_LOCKED" }, 403);
           const adminData = supabaseAdmin as any;
           const recordPlanAdminEvent = async (action: string, beforeData: unknown, afterData: unknown, targetUserId: string | null = null) => {
             const { data: actor } = await supabaseAdmin.auth.admin.getUserById(auth.userId);

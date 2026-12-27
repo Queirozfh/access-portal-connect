@@ -53,6 +53,7 @@ beforeAll(() => {
         backendSyncEnabled = true;
       },
       enter(profile, role, features) {
+        adminGateReady = false;
         cloudSession = { at: "test-token", exp: Date.now() + 600000 };
         authUser = { id: "ui-fixture", role, features, accessLevel: 5, name: "Conta de teste" };
         activeFinanceProfile = profile;
@@ -121,7 +122,7 @@ describe("Navegação integrada do Meu Patrimônio", () => {
     ["tutorial", /tutorial|guia/i],
     ["plano", /plano/i],
     ["ajustes", /configura|ajustes|preferências/i],
-    ["admin", /administração|painel|usuários/i],
+    ["admin", /admin protegido/i],
   ] as const)("renderiza a aba %s com as extensões reais do aplicativo", (name, marker) => {
     ui.enter("PF", name === "admin" ? "admin" : "member", ALL_ACCESS_FEATURES);
     ui.open(name);

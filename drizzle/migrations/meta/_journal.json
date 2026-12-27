@@ -141,6 +141,41 @@
       "when": 1797253200000,
       "tag": "0019_hub_administration",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798342158500,
+      "tag": "0020_admin_gate_and_unified_financial_entitlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798342190512,
+      "tag": "0021_admin_gate_recovery_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798342424809,
+      "tag": "0022_consistent_access_lists_and_workspace_rights",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798342657667,
+      "tag": "0023_align_backup_policies_and_invitation_trials",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798342687601,
+      "tag": "0024_prefer_highest_current_financial_entitlement",
+      "breakpoints": true
     }
   ]
 }
