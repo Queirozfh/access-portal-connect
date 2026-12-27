@@ -122,11 +122,14 @@ function itemFeatures(before: State[], after: State[]) {
     if (['ord', 'order', 'sortOrder'].some(key => changed.has(key)))
       required.add(income ? 'receivable.edit' : 'expenses.reorder');
     if (changed.has('cardId')) required.add('expenses.assignCard');
-    if (['split', 'splits', 'splitWith', 'shares'].some(key => changed.has(key))) required.add('expenses.split');
-    const nonPaymentChanges = [...changed].some(key => !['paid', 'payments', 'received', 'receivedAt', 'paidAt', 'paymentHistory', 'ord', 'order', 'sortOrder', 'cardId', 'split', 'splits', 'splitWith', 'shares'].includes(key));
+    if (['split', 'splits', 'splitWith', 'shares', 'splitGroupId', 'splitModel', 'splitTotalCents', 'splitShareCents'].some(key => changed.has(key))) required.add('expenses.split');
+    const nonPaymentChanges = [...changed].some(key => !['paid', 'payments', 'received', 'receivedAt', 'paidAt', 'paymentHistory', 'ord', 'order', 'sortOrder', 'cardId', 'split', 'splits', 'splitWith', 'shares', 'splitGroupId', 'splitModel', 'splitTotalCents', 'splitShareCents'].includes(key));
     if (nonPaymentChanges) required.add(income ? 'receivable.edit' : 'expenses.edit');
   }
-  for (const [id, item] of newById) if (!oldById.has(id)) addFeature(item);
+  for (const [id, item] of newById) if (!oldById.has(id)) {
+    addFeature(item);
+    if (item.kind === 'expense' && item.splitGroupId) required.add('expenses.split');
+  }
   return required;
 }
 
